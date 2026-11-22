@@ -19,10 +19,13 @@ if (require.main !== module) {
 
 async function main() {
   // 先恢复有效封禁与安全配置，再监听端口：避免启动瞬间被封禁 IP 乘窗口请求、
-  // 或首请求读到默认安全配置（WAF 开关/白名单在保存后重启必须立即生效）
-  await loadPersistedBans();
-  await loadPersistedTickets();
-  await securitySettings.reload().catch(() => {});
+  // 或首请求读到默认安全配置（WAF 开关/白名单在保存后重启必须立即生效）。
+  // 三项互相独立，必须并发：串行 await 会把冷启动变成 3 次 DB 往返（P6 预算 2s）。
+  await Promise.all([
+    loadPersistedBans(),
+    loadPersistedTickets(),
+    securitySettings.reload().catch(() => {}),
+  ]);
 
 // 定时清理（每 6 小时一次，unref 不阻止进程退出）：
 // 过期会话 / 已撤销超 24h 的会话 / 过期封禁 / 90 天前审计日志 / 2 年前访问明细

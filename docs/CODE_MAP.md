@@ -21,13 +21,13 @@ Vue 3 + Vite + Pinia 前端 与 Express + Knex + MySQL 8 后端组成的**个人
 | 目录 | 文件 | 行数 | 说明 |
 |---|---:|---:|---|
 | `server/src` | 61 | 14,317 | 18 个路由 + 12 个中间件 + 26 个工具 + 迁移/种子 |
-| `server/test` | 83 | 14024 | **91 个 `*.test.js`**（79 个在离线链、19 个在集成链，**其中 7 个两条链都跑**；并集 = 90，无孤儿）+ `run.js` + `helpers/` + WAF 语料 + `run-mac.sh` |
-| `server/scripts` | 18 | 3,009 | 基线/门禁：`bench-read-paths.js`（SQL 条数与 EXPLAIN）+ `bench-read-prod.js`（生产读路径 p95）+ `check-read-plans.js`（查询计划）+ `check-prod-cache.js`（边缘缓存）+ `e2e-smoke.js`；另有变异测试、数据清理与 MySQL 探针 |
+| `server/test` | 84 | 14024 | **92 个 `*.test.js`**（80 个在离线链、19 个在集成链，**其中 7 个两条链都跑**；并集 = 91，无孤儿）+ `run.js` + `helpers/` + WAF 语料 + `run-mac.sh` |
+| `server/scripts` | 20 | 3,308 | 基线/门禁：`bench-read-paths.js`（SQL 条数与 EXPLAIN）+ `bench-read-prod.js`（生产读路径 p95）+ `check-read-plans.js`（查询计划）+ `check-prod-cache.js`（边缘缓存）+ `check-cold-start.js`（冷启动 ready/RSS/慢查询）+ `e2e-smoke.js`；另有变异测试、数据清理与 MySQL 探针 |
 | `web/src` | 102 | 33,083 | 35 个视图 + 14 个组件 + 30 个工具 + 5 store + 2 composables + 3 个图片资源（不计行） |
 | `web/public` | 15 | 467 | `theme-init.js` / `boot-guard.js` / `anti-debug.js`（不进打包）+ 图标/manifest（8 个二进制不计行） |
 | `web/scripts` | 44 | 19,900 | **40 道构建门禁** + `check-doc-numbers.mjs` + `bump-assets.mjs` + `check-theme-parity.mjs` + `lib/sourceText.mjs` + `audit-comment-reliance.mjs`（审计工具，非门禁）+ `audit-flake.mjs`（flaky 检测工具，进 flaky 检测用途，不进 build 链）
 + `test-form-token-fast.mjs`（`test-form-token.mjs` 的快速变体，省略 2.1s 等待用于日常反馈，不进 build 链） |
-| **合计** | **290** | **79,957** | 另有 `deploy/`（nginx/systemd/备份）与 `blog.sql` |
+| **合计** | **293** | **80,200** | 另有 `deploy/`（nginx/systemd/备份）与 `blog.sql` |
 
 > 数字口径：文本按真实行数统计（`.js` / `.mjs` / `.vue` / `.css` / `.html` / `.json` / `.txt` / `.svg` / `.sh`）；
 > 二进制（png/webp/jpg）计入**文件数**但不计行数 —— 这解释了为什么 `web/public` 有 15 个文件却只有 467 行。
@@ -125,7 +125,7 @@ cd server && npm i && npm run migrate && npm run seed && npm run dev
 cd web && npm i && npm run dev        # 127.0.0.1:5173，/api 反代到 3000
 
 # 门禁（都很长，且是发版前置）
-cd server && npm test                 # 79 个离线套件 + waf-fuzz --assert（零外部依赖）
+cd server && npm test                 # 80 个离线套件 + waf-fuzz --assert（零外部依赖）
 cd server && npm run test:all         # 19 个集成套件（会清库，仅限 _scratch 库）
 cd web    && npm run build            # 先跑 38 道静态门禁 → vite 双入口构建 → 2 道产物门禁
 ```
@@ -134,7 +134,7 @@ cd web    && npm run build            # 先跑 38 道静态门禁 → vite 双�
 
 | 链 | 内容 | 依赖 | 为什么这样分 |
 |---|---|---|---|
-| `npm test` | 79 个 `*.test.js` + `waf-fuzz --assert` | **无**（纯函数 / 源码契约 / 规则断言，DB 全部用 `require.cache` 注入替身） | 最快、最稳，改一处红一条。这一层能在没有 MySQL 的机器上跑 |
+| `npm test` | 80 个 `*.test.js` + `waf-fuzz --assert` | **无**（纯函数 / 源码契约 / 规则断言，DB 全部用 `require.cache` 注入替身） | 最快、最稳，改一处红一条。这一层能在没有 MySQL 的机器上跑 |
 | `npm run test:all` | `test/run.js` 硬编码的 19 个 | 本机 MySQL + 可重启的 API | 真实链路：登录 → 票据 → 写库 → 封禁。**会清库**，别在有数据的机器上跑 |
 
 **孤儿检测**：磁盘上存在但两条链都没登记的 `*.test.js` 会被拦下并把退出码置 1 ——
@@ -702,7 +702,7 @@ test-gate-integrity      **元门禁**：每道门禁能让 build 变红、在�
 
 ### 15.5 计数现状
 
-离线套件 **79**、集成套件 **19**、构建门禁 **37**、`*.test.js` **91**。
+离线套件 **80**、集成套件 **19**、构建门禁 **40**、`*.test.js` **92**。
 
 ### 15.6 2026-11-08 后续一批（继续深挖）
 
@@ -724,4 +724,4 @@ test-gate-integrity      **元门禁**：每道门禁能让 build 变红、在�
 | 健康探针语义 | `/live` 若查库，DB 抖动会引发重启循环；`/ready` 若不查库，流量会打到未就绪实例 | `health.test.js`（10 条：`/live` 断言 `db.raw` 零调用；`/ready` 503 形状） |
 | 点赞防刷并发 | `canLike` 是「读过期 → 写过期」两步，从未在并发下验证 | `likeGuard.test.js` 同步 10 连调只放行 1 次 |
 
-计数：离线套件 **79**、集成套件 **19**、构建门禁 **37**、`*.test.js` **91**。
+计数：离线套件 **80**、集成套件 **19**、构建门禁 **40**、`*.test.js` **92**。
