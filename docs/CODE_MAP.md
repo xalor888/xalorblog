@@ -22,7 +22,7 @@ Vue 3 + Vite + Pinia 前端 与 Express + Knex + MySQL 8 后端组成的**个人
 |---|---:|---:|---|
 | `server/src` | 61 | 14,317 | 18 个路由 + 12 个中间件 + 26 个工具 + 迁移/种子 |
 | `server/test` | 83 | 14024 | **91 个 `*.test.js`**（79 个在离线链、19 个在集成链，**其中 7 个两条链都跑**；并集 = 90，无孤儿）+ `run.js` + `helpers/` + WAF 语料 + `run-mac.sh` |
-| `server/scripts` | 2 | 490 | `bench-read-paths.js`（SQL 基线）+ `e2e-smoke.js`（端到端冒烟） |
+| `server/scripts` | 18 | 3,009 | 基线/门禁：`bench-read-paths.js`（SQL 条数与 EXPLAIN）+ `bench-read-prod.js`（生产读路径 p95）+ `check-read-plans.js`（查询计划）+ `check-prod-cache.js`（边缘缓存）+ `e2e-smoke.js`；另有变异测试、数据清理与 MySQL 探针 |
 | `web/src` | 102 | 33,083 | 35 个视图 + 14 个组件 + 30 个工具 + 5 store + 2 composables + 3 个图片资源（不计行） |
 | `web/public` | 15 | 467 | `theme-init.js` / `boot-guard.js` / `anti-debug.js`（不进打包）+ 图标/manifest（8 个二进制不计行） |
 | `web/scripts` | 44 | 19,900 | **40 道构建门禁** + `check-doc-numbers.mjs` + `bump-assets.mjs` + `check-theme-parity.mjs` + `lib/sourceText.mjs` + `audit-comment-reliance.mjs`（审计工具，非门禁）+ `audit-flake.mjs`（flaky 检测工具，进 flaky 检测用途，不进 build 链）
@@ -125,8 +125,8 @@ cd server && npm i && npm run migrate && npm run seed && npm run dev
 cd web && npm i && npm run dev        # 127.0.0.1:5173，/api 反代到 3000
 
 # 门禁（都很长，且是发版前置）
-cd server && npm test                 # 57 个离线套件 + waf-fuzz --assert（零外部依赖）
-cd server && npm run test:all         # test/run.js 的 16 个（含 9 个必须 DB 的集成套件）
+cd server && npm test                 # 79 个离线套件 + waf-fuzz --assert（零外部依赖）
+cd server && npm run test:all         # 19 个集成套件（会清库，仅限 _scratch 库）
 cd web    && npm run build            # 先跑 38 道静态门禁 → vite 双入口构建 → 2 道产物门禁
 ```
 
@@ -134,8 +134,8 @@ cd web    && npm run build            # 先跑 38 道静态门禁 → vite 双�
 
 | 链 | 内容 | 依赖 | 为什么这样分 |
 |---|---|---|---|
-| `npm test` | 46 个 `*.test.js` + `waf-fuzz --assert` | **无**（纯函数 / 源码契约 / 规则断言，DB 全部用 `require.cache` 注入替身） | 最快、最稳，改一处红一条。这一层能在没有 MySQL 的机器上跑 |
-| `npm run test:all` | `test/run.js` 硬编码的 16 个 | 本机 MySQL + 可重启的 API | 真实链路：登录 → 票据 → 写库 → 封禁。**会清库**，别在有数据的机器上跑 |
+| `npm test` | 79 个 `*.test.js` + `waf-fuzz --assert` | **无**（纯函数 / 源码契约 / 规则断言，DB 全部用 `require.cache` 注入替身） | 最快、最稳，改一处红一条。这一层能在没有 MySQL 的机器上跑 |
+| `npm run test:all` | `test/run.js` 硬编码的 19 个 | 本机 MySQL + 可重启的 API | 真实链路：登录 → 票据 → 写库 → 封禁。**会清库**，别在有数据的机器上跑 |
 
 **孤儿检测**：磁盘上存在但两条链都没登记的 `*.test.js` 会被拦下并把退出码置 1 ——
 防止「写了个集成测试、跑了一次绿了、忘了登记，于是它再也不会跑」。
@@ -497,6 +497,10 @@ cd web && npm run build
 | `server/src/utils/etag.js` | 弱比较（`W/` 前缀、逗号列表、`*`） |
 | `server/src/middleware/compress.js` | brotli + gzip 协商（异步 zlib、q 值、`q=0` 拒绝） |
 | `server/scripts/bench-read-paths.js` | `npm run bench`：SQL 条数 + 耗时基线 + EXPLAIN 索引验证 |
+| `server/scripts/check-read-plans.js` | `npm run bench:plans`：真实路由查询的 EXPLAIN 门禁（禁全表扫描 / filesort，失败退出 1） |
+| `server/scripts/bench-read-prod.js` | `npm run bench:prod`：生产只读热路径走完整 PoW+签名链，每条采样 30 次并断言 p95 ≤120ms |
+| `server/scripts/check-prod-cache.js` | `npm run check:cache`：边缘实际头与 `x-site-cache-status`，断言 immutable/no-store 与 HIT ≥90% |
+| `server/scripts/lib/readPlanRules.js` / `cacheRules.js` | 上述两个生产门禁的纯判据（离线测试可直接验证判红逻辑） |
 | `web/src/utils/socialExtra.js` | 社交链接读写归一，规则与服务端一致 |
 | `web/scripts/lib/sourceText.mjs` | 断言用的剥注释工具（带 11 条自检） |
 

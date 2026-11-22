@@ -49,6 +49,9 @@ npm test          # 79 个离线套件 + WAF 模糊测试（零 DB、零端口�
 DB_NAME=xalor_blog_scratch npm run test:all  # 19 个集成套件（会写库：库名必须以 _scratch 结尾，否则拒绝执行）
 npm run e2e       # 端到端冒烟：PoW → 票据 → X-Sig 签名 → 业务接口（只读，不碰库）
 npm run bench     # 观测：只读接口的 SQL 条数 / 耗时 / EXPLAIN（不是门禁）
+npm run bench:plans  # 查询计划门禁：热读 SQL 不得全表扫描 / filesort（需 DB）
+npm run bench:prod   # 生产只读热路径采样：每条 30 次，p95 ≤120ms（需可访问生产）
+npm run check:cache  # 边缘缓存契约：/assets immutable、HTML/API no-store、ESA HIT ≥90%
 ```
 
 `npm run e2e` 自己起服务（随机端口）走完整信任链，12 条断言（含 4 条反向：

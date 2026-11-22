@@ -72,3 +72,34 @@
   - ego-browser 实测 `blog.xalor.cn` 与 `xalor.cn` 均正常渲染、无白屏；页面内 3 张图片 `complete=true`、naturalWidth 256/512，`width/height` 属性生效，无横向滚动。
   - 线上数据仍为 `articles=0 / notes=0 / comments=0`（部署前既有状态）。浏览器自动化未持 PoW 票据，文章/手记接口对未过闸请求返回 403（安全边界预期行为），因此博客文章区停在骨架态；本轮未改动数据加载链路，内容态需在有数据且持票据的环境复核。
 - 下一轮建议：P4 热读接口生产采样 p95 ≤120ms + `EXPLAIN` 无 filesort/全表扫描（`server/scripts/bench-read-paths.js` 已有基线能力，先补门禁/采样脚本）；或 U1 设计令牌单一来源。P3 已在 §5 勾选。
+
+## Round 3 — P4 热读延迟/查询计划 + P5 缓存契约（2026-11-23）
+- 支柱：P 性能。
+- 改动：
+  1. 新增 `server/scripts/check-read-plans.js` + `lib/readPlanRules.js`（`npm run bench:plans`）：对 6 条**真实路由查询**（文章详情/归档/文章列表/手记列表/手记计数/主页最近文章）跑 `EXPLAIN FORMAT=TRADITIONAL`，任何 `type=ALL`、`Using filesort`、空计划都退出 1；另查索引目录（`articles_slug_unique`、`idx_articles_status_published_at`、`idx_notes_public_sort`），防止空表把 slug 查询短路成 `no matching row in const table` 的「空绿」。
+  2. 新增 `server/scripts/bench-read-prod.js`（`npm run bench:prod`）：走完整 PoW → 票据 → `X-Pass/X-Timestamp/X-Nonce/X-Sig` 链，对 `/api/articles/archive`、`/api/notes?page=1`、`/api/home/summary` 各预热 3 次后采样 **30 次**；请求间隔 1s，避免把 `readLimiter`（40 次/30 秒）的 429 误当成慢。断言全部 200 且每条 p95 ≤120ms，支持 `--base` 在源站回环或边缘测。
+  3. 新增 `server/scripts/check-prod-cache.js` + `lib/cacheRules.js`（`npm run check:cache`）：从两站 HTML 解析真实 `/assets/*` 入口，校验 `public, max-age=31536000, immutable` 与 HTML/API `no-store`；每个资源**预热 1 次**后连续请求 3 次，按 ESA `x-site-cache-status` 统计 HIT 率 ≥90%。
+  4. 把元门禁补齐：`benchExplains.test.js` 增加 E 组（判据必须拒绝 ALL/filesort/空计划、索引列序漂移、门禁只读且失败退出 1）；`deployScripts.test.js` 增加 F 组（两个 `/assets/` location、`try_files =404`、location 内 `add_header` 切断继承时必须重复安全头）。`deploy/nginx.conf.example` 补上两个 `/assets/` location —— 生产 nginx 已有该块，示例却缺失，照示例重装会丢 1 年缓存。
+- 指标（部署后实测）：
+  | 项 | 结果 | 门槛 |
+  |---|---:|---:|
+  | `GET /api/articles/archive` p95 | **4.0ms**（p50 2.7 / n=30） | ≤120ms |
+  | `GET /api/notes?page=1` p95 | **8.3ms**（p50 5.2 / n=30） | ≤120ms |
+  | `GET /api/home/summary` p95 | **4.3ms**（p50 2.4 / n=30） | ≤120ms |
+  | EXPLAIN 违例 | **0 / 6 条** | 0 |
+  | 必需索引目录 | **3 / 3** | 3/3 |
+  | ESA 重复请求 HIT | **15/15 = 100%**（5 个入口资源 ×3） | ≥90% |
+  | `/assets/*` Cache-Control | `public, max-age=31536000, immutable` | 同左 |
+  | HTML / API Cache-Control | `no-store` | no-store |
+  - 数据口径：生产 `articles=0 / notes=0`（部署前既有状态），archive 35B、notes 109B，因此 p95 是**应用层地板值**，不是内容态上限；索引目录与 EXPLAIN 门禁保证有数据时仍走同一索引。真实内容态的 p95 需在有数据后复测（已写入下一轮建议）。
+  - 口径说明：本机 → ESA 的端到端实测约 **0.49–0.50s**，与 brief §4「上海→ESA TTFB 0.45–1.35s，网络主导」一致；P4 的 120ms 预算按**源站应用层**（`127.0.0.1:3000`，排除公网）判定。`bench-read-prod.js --base https://blog.xalor.cn` 可做边缘对照，但不会把公网延迟记成应用回归。
+- 证据：
+  - `cd web && npm run build` → exit 0；40 道门禁全过；`check-perf-budget` 41/0；`check-image-budget` 27/0；首屏 gzip 博客 164.8KB / 主页 129.2KB / 后台 135.1KB。日志 `/tmp/xalor-web-build-r3.log`。
+  - `cd server && npm test` → exit 0（79 个离线套件 + `waf-fuzz --assert`：1326 变体 / 拦截 1223 / 良性语料 0 拦截）。日志 `/tmp/xalor-server-test-r3-final.log`。
+  - 生产查询计划：`node scripts/check-read-plans.js --assert` → 索引 3/3、EXPLAIN 6/6、违例 0，手工计划均为 `ref + Backward index scan` 或 `Using index`。
+  - 生产采样：`node scripts/bench-read-prod.js --host blog.xalor.cn --assert --json` → 3 条 ×30 全 200，p95 4.0/8.3/4.3ms，违例 0；PoW 20bit / 117ms（票据未打印）。日志 `/tmp/xalor-prod-sample-r3.log`。
+  - 生产缓存：`node scripts/check-prod-cache.js --assert --json` → HTML/API no-store、5 个唯一入口资源 immutable、HIT 100%。日志 `/tmp/xalor-cache-r3.log`。
+  - 浏览器（ego-browser）实测 `blog.xalor.cn`、`xalor.cn`、后台登录页：均正常渲染、无白屏；博客 3 张 / 主页 3 张图片 `complete=true`、`naturalWidth=256/512`、`width/height` 生效；三页均无横向滚动；后台登录页标题「后台登录」、用户名/密码框与返回首页链接齐全。
+- 部署：已按 §7 执行。备份 `releases/pre-20261123_073856.tgz`（含 web/dist + server/src + server/scripts + deploy）与数据库 `xalor_db_20261123_073856.sql`；`rsync --rsync-path="sudo rsync"` 同步 dist/server/deploy；`xalor-blog` 重启后 active，MainPID RSS 121,960KB（<300MB）。
+- 线上验收：`/api/health/ready` → `{status:ok,db:up}`；两站入口哈希与本地一致（`index-L4DcruTC.js` / `home-o2MpoWh3.js`）；P4/P5 三套生产门禁在部署后复跑全绿。
+- 下一轮建议：U1 设计令牌单一来源（先加 `check-tokens.mjs` 与令牌清单，再替换 456 处裸 hex，分小步提交）；或 P6 冷启动（重启计时 + RSS/慢查询）。P4/P5 已在 §5 勾选。
