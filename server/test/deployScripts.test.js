@@ -26,6 +26,8 @@ function ok(name, cond, detail = '') {
 const DEPLOY = path.join(__dirname, '..', '..', 'deploy');
 const backup = fs.readFileSync(path.join(DEPLOY, 'backup.sh'), 'utf8');
 const unit = fs.readFileSync(path.join(DEPLOY, 'xalor-blog.service'), 'utf8');
+const nginxExample = fs.readFileSync(path.join(DEPLOY, 'nginx.conf.example'), 'utf8');
+const { isImmutableAsset, isNoStore, hitRatio } = require('../scripts/lib/cacheRules');
 
 console.log('=== A. backup.sh 的防护 ===');
 ok('有 set -euo pipefail（任一命令失败就停）', /set -euo pipefail/.test(backup));
@@ -92,6 +94,33 @@ console.log('\n=== E. 自检：判据能区分好坏写法 ===');
   ok('自检：source .env 能被识别', /^\s*source\s/m.test(bad));
   ok('自检：正规写法不会被误判为 source',
     !/^\s*source\s/m.test(stripCommentLines(backup)));
+}
+
+console.log('\n=== F. 缓存契约（P5）：nginx 示例必须真的长缓存 /assets ===');
+{
+  // 数出 `location ^~ /assets/` 出现的次数：博客与主页两个 server 块各一份
+  const assetBlocks = [...nginxExample.matchAll(/location \^~ \/assets\/ \{([\s\S]*?)\n    \}/g)].map((m) => m[1]);
+  ok(`示例里有两个 /assets/ location（实际 ${assetBlocks.length}）`, assetBlocks.length === 2, `实际 ${assetBlocks.length}`);
+  for (const [i, block] of assetBlocks.entries()) {
+    ok(`assets 块 #${i + 1}: Cache-Control 为 public + 1 年 + immutable`,
+      isImmutableAsset((block.match(/add_header Cache-Control "([^"]+)"/) || [])[1]));
+    ok(`assets 块 #${i + 1}: 缺失资源返回 404（不落 SPA 兜底）`,
+      /try_files\s+\$uri\s+=404;/.test(block));
+    // add_header 在 location 内出现后，上层安全头不再继承 —— 必须重复声明
+    ok(`assets 块 #${i + 1}: 重复声明 X-Content-Type-Options（否则继承被切断）`,
+      /add_header X-Content-Type-Options "nosniff" always;/.test(block));
+    ok(`assets 块 #${i + 1}: 重复声明 Referrer-Policy`,
+      /add_header Referrer-Policy "strict-origin-when-cross-origin" always;/.test(block));
+  }
+  ok('HTML/API 的 no-store 判据能认出来', isNoStore('no-store') && !isNoStore('public, max-age=60'));
+  ok('自检：只有 max-age 没有 immutable 会被判红', !isImmutableAsset('public, max-age=31536000'));
+  ok('自检：HIT 率只数 HIT，MISS/UNKNOWN 不计',
+    hitRatio(['HIT', 'MISS', 'HIT', 'UNKNOWN']) === 0.5);
+
+  // 自检：如果 assets 块只写 Cache-Control（生产现状），上面的「重复声明」判据会红
+  const badBlock = 'add_header Cache-Control "public, max-age=31536000, immutable";\n        try_files $uri =404;';
+  ok('自检：只写 Cache-Control 的块缺少安全头，会被判红',
+    !/add_header X-Content-Type-Options/i.test(badBlock));
 }
 
 console.log(`\ndeployScripts 套件结果: ${pass} 通过, ${fail} 失败`);

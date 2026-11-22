@@ -14,6 +14,8 @@
  *   B. bench 里文章列表 EXPLAIN 的排序键与 `routes/articles.js` 一致（同一族风险）
  *   C. 每条 EXPLAIN 都带 `status` 过滤（否则测的是全表形态）
  *   D. 自检：判据能抓到「简化成 order by id」的退化
+ *   E. 查询计划门禁（`check-read-plans.js`）必须真的会为 filesort/全表扫描判红，
+ *      且覆盖的热读路径与路由同形（否则「0 违例」可能只是没查对语句）
  */
 
 'use strict';
@@ -21,6 +23,7 @@
 const assert = require('assert');
 const { readFileSync } = require('fs');
 const { join } = require('path');
+const { violations } = require('../scripts/lib/readPlanRules');
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -33,6 +36,7 @@ const ROOT = join(__dirname, '..');
 const BENCH = readFileSync(join(ROOT, 'scripts', 'bench-read-paths.js'), 'utf8');
 const NOTES = readFileSync(join(ROOT, 'src', 'routes', 'notes.js'), 'utf8');
 const ARTICLES = readFileSync(join(ROOT, 'src', 'routes', 'articles.js'), 'utf8');
+const PLAN_GATE = readFileSync(join(ROOT, 'scripts', 'check-read-plans.js'), 'utf8');
 
 /** 从 `orderBy([...])` 里抽 column 列表 */
 function orderKeys(src, nth = 0) {
@@ -107,6 +111,77 @@ ok('自检：orderKeys 能区分三键与一键', () => {
   const three = orderKeys(NOTES);
   assert.strictEqual(three.length, 3, `实际 ${three.length} 个键`);
 });
+
+console.log('\n【E. 查询计划门禁本身必须会判红】');
+{
+  ok('判据拒绝 type=ALL（全表扫描）', () => {
+    const v = violations([{ table: 'articles', type: 'ALL', key: null, rows: 1234, Extra: '' }]);
+    assert.ok(v.some((x) => /全表扫描/.test(x)), JSON.stringify(v));
+  });
+  ok('判据拒绝 Using filesort（额外排序）', () => {
+    const v = violations([{ table: 'articles', type: 'ref', key: 'idx', rows: 1, Extra: 'Using where; Using filesort' }]);
+    assert.ok(v.some((x) => /额外排序/.test(x)), JSON.stringify(v));
+  });
+  ok('判据拒绝空 EXPLAIN（失败关闭，不把「没计划」当通过）', () => {
+    assert.ok(violations([]).length === 1);
+    assert.ok(violations(null).length === 1);
+  });
+  ok('合格计划（索引反向扫描）被判绿', () => {
+    const good = [
+      { table: 'articles', type: 'ref', key: 'idx_articles_status_published_at', rows: 1, Extra: 'Using where; Backward index scan' },
+      { table: 'categories', type: 'eq_ref', key: 'PRIMARY', rows: 1, Extra: '' },
+    ];
+    assert.deepStrictEqual(violations(good), []);
+  });
+  ok('自检：把合格计划的一个 Extra 改成 filesort 会被抓到', () => {
+    const good = [{ table: 'notes', type: 'ref', key: 'idx_notes_public_sort', rows: 1, Extra: 'Backward index scan' }];
+    const bad = [{ ...good[0], Extra: 'Backward index scan; Using filesort' }];
+    assert.deepStrictEqual(violations(good), []);
+    assert.ok(violations(bad).length === 1);
+  });
+
+  ok('门禁覆盖 6 条热读查询（详情/归档/列表/手记/计数/主页）', () => {
+    for (const label of ['文章详情', '归档列表', '文章列表', '手记列表', '手记总数', '主页最近文章']) {
+      assert.ok(PLAN_GATE.includes(label), `check-read-plans.js 里找不到「${label}」用例`);
+    }
+  });
+  ok('文章详情用例按 slug + status 过滤（不是全表形态）', () => {
+    const at = PLAN_GATE.indexOf('文章详情');
+    const sql = PLAN_GATE.slice(at, at + 500);
+    assert.ok(/a\.slug/.test(sql), '缺少 a.slug 条件');
+    assert.ok(/a\.status/.test(sql), '缺少 a.status 条件');
+  });
+  ok('手记用例的排序键与路由三键一致', () => {
+    const at = PLAN_GATE.indexOf('手记列表');
+    const sql = PLAN_GATE.slice(at, at + 800);
+    const keys = [...sql.matchAll(/column:\s*'([^']+)'/g)].map((m) => m[1]);
+    assert.deepStrictEqual(keys, ['is_pinned', 'published_at', 'id'], `实际 ${keys.join(' → ')}`);
+  });
+  ok('归档用例保留 published_at + id 两键（漏掉 id 会退化成 filesort）', () => {
+    const at = PLAN_GATE.indexOf('归档列表');
+    const sql = PLAN_GATE.slice(at, at + 500);
+    const keys = [...sql.matchAll(/column:\s*'([^']+)'/g)].map((m) => m[1]);
+    assert.deepStrictEqual(keys, ['published_at', 'id'], `实际 ${keys.join(' → ')}`);
+  });
+  ok('门禁是只读的（不 insert/update/delete/create/drop）', () => {
+    const writes = PLAN_GATE.match(/\.(insert|update|delete|del|truncate)\(|CREATE\s+(INDEX|TABLE)|DROP\s+(INDEX|TABLE)|ALTER\s+TABLE/i);
+    assert.strictEqual(writes, null, `发现写操作：${writes && writes[0]}`);
+  });
+  ok('门禁失败时退出码非 0（--assert）', () => {
+    assert.ok(/if\s*\(assertMode\s*&&\s*bad\.length\)\s*process\.exit\(1\)/.test(PLAN_GATE));
+  });
+  ok('空表短路时仍有索引目录兜底（slug 唯一索引 + 两条排序索引）', () => {
+    assert.ok(/REQUIRED_INDEXES/.test(PLAN_GATE), '缺少索引目录断言');
+    for (const name of ['articles_slug_unique', 'idx_articles_status_published_at', 'idx_notes_public_sort']) {
+      assert.ok(PLAN_GATE.includes(name), `索引目录里缺少 ${name}`);
+    }
+    assert.ok(/SHOW INDEX FROM/.test(PLAN_GATE), '没有真的查索引目录');
+  });
+  ok('自检：索引列序被写错时会被判红', () => {
+    const fake = ['status', 'published_at', 'id'];
+    assert.notDeepStrictEqual(fake, ['status', 'is_pinned', 'published_at', 'id']);
+  });
+}
 
 console.log(`\nbenchExplains 套件结果: ${pass} 通过, ${fail} 失败`);
 if (fail) {

@@ -24,6 +24,9 @@
     "test:db": "bash scripts/probe-mysql.sh start >/dev/null && WAF_PROBE_MYSQL_SOCKET=$(bash scripts/probe-mysql.sh start) node test/migrateRun.test.js && bash scripts/probe-mysql.sh stop",
     "test:flake": "node scripts/check-flake.js",
     "bench:assert": "node scripts/bench-read-paths.js --assert",
+    "bench:plans": "node scripts/check-read-plans.js --assert",
+    "bench:prod": "node scripts/bench-read-prod.js --assert",
+    "check:cache": "node scripts/check-prod-cache.js --assert",
     "prune:data": "node scripts/prune-old-data.js",
     "prune:data:apply": "node scripts/prune-old-data.js --apply"
   },

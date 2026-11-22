@@ -71,6 +71,18 @@ server {
 
     include /path/to/xalorblog/deploy/nginx-locations.inc;
 
+    # 文件名带内容哈希 → 可长缓存；但 add_header 在 location 内一旦出现就不再继承
+    # 上层的安全头，所以这里必须把 CSP/nosniff/Referrer-Policy 再写一遍。
+    # try_files =404 防止 SPA 兜底把「缺失的 .js」当成 index.html 返回（MIME 错配）。
+    location ^~ /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        try_files $uri =404;
+    }
+
     # 博客入口：/ 与所有未知路径都落到 index.html
     location = /index.html {
         add_header Cache-Control "no-store";
@@ -94,6 +106,19 @@ server {
     # 个人主页入口是 home.html：默认文档与 SPA 兜底都要指向它
     index home.html;
     server_tokens off;
+
+    # 文件名带内容哈希 → 可长缓存；但 add_header 在 location 内一旦出现就不再继承
+    # 上层的安全头，所以这里必须把 CSP/nosniff/Referrer-Policy 再写一遍。
+    # try_files =404 防止 SPA 兜底把「缺失的 .js」当成 index.html 返回（MIME 错配）。
+    location ^~ /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        try_files $uri =404;
+    }
+
 
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     add_header X-Frame-Options "DENY" always;
