@@ -115,9 +115,13 @@ export default defineConfig(({ mode }) => {
           home: fileURLToPath(new URL('./home.html', import.meta.url)),
         },
         output: {
+          // 只固定框架 vendor。**不要**把 markdown 栈手工分组：把它设成
+          // `markdown: ['marked', 'highlight.js', 'dompurify']` 会让 Rollup 把
+          // CJS 互操作 helper 也放进那个 chunk，两个入口为此静态 import 整个
+          // 渲染栈（实测两个入口首屏各多 27.8KB gz），连不渲染正文的主页也要下载。
+          // 交给 Rollup 按真实动态 import 切分，渲染栈只随文章/手记/后台编辑器加载。
           manualChunks: {
             vendor: ['vue', 'vue-router', 'pinia'],
-            markdown: ['marked', 'highlight.js', 'dompurify'],
           },
         },
       },

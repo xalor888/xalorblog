@@ -45,8 +45,8 @@
 
 ## 5. 验收清单（全部满足才算 COMPLETE）
 ### P 性能
-- [ ] P1 新增 `web/scripts/check-perf-budget.mjs` 并接入 build：按入口统计初始 JS+CSS gzip 体积；博客 ≤200KB、主页 ≤160KB、后台 ≤140KB；单初始 chunk ≤120KB gz。
-- [ ] P2 路由级懒加载；首屏不加载编辑器/表格/日期选择器等后台重组件。
+- [x] P1 新增 `web/scripts/check-perf-budget.mjs` 并接入 build：按入口统计初始 JS+CSS gzip 体积；博客 ≤200KB、主页 ≤160KB、后台 ≤140KB；单初始 chunk ≤120KB gz。
+- [x] P2 路由级懒加载；首屏不加载编辑器/表格/日期选择器等后台重组件。
 - [ ] P3 图片预算：首屏图 ≤150KB，静态图 >200KB 必须 WebP/AVIF；全部 `width/height` 或 `aspect-ratio`；首屏外 `loading=lazy`。
 - [ ] P4 热读接口 p95 ≤120ms（脚本对生产只读接口采样 30 次）；`EXPLAIN` 无 filesort/全表扫描。
 - [ ] P5 缓存：`/assets/*` immutable 1y、HTML no-store、`/api/*` no-store；ESA 重复请求资源 HIT ≥90%。

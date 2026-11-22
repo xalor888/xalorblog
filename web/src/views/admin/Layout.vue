@@ -122,7 +122,7 @@
 // ElMessageBox 的样式（含 el-button / el-input / el-overlay / el-dialog 依赖链）。
 // 放在这里而不是 main.js：放进入口会让这 35,933 字节进首屏，而首屏并不需要它们。
 import 'element-plus/es/components/message-box/style/css';
-import { ref, computed, watch, watchEffect } from 'vue';
+import { ref, computed, defineAsyncComponent, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
@@ -132,7 +132,11 @@ import { useAdminStore } from '@/stores/admin';
 import { adminHref } from '@/utils/adminPath';
 import { useIsMobile } from '@/composables/useMedia';
 import ShortcutHelp from '@/components/ui/ShortcutHelp.vue';
-import AiPanel from './AiPanel.vue';
+// AiPanel 是后台最重的非首屏组件（正个 AI 面板 + Markdown 渲染栈）。首屏只需要一个
+// 触发按钮，面板在第一次打开时才需要代码 —— 用异步组件把它挡在后台首屏闭包之外。
+// 静态 import 时 admin Layout 会连带 marked/hljs/dompurify（约 57KB gz），
+// 后台首屏预算 140KB 根本放不下；check-perf-budget.mjs 会验证这一点。
+const AiPanel = defineAsyncComponent(() => import('./AiPanel.vue'));
 
 const route = useRoute();
 const router = useRouter();

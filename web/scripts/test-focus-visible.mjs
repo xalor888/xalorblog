@@ -1205,18 +1205,19 @@ console.log('\n【代码块复制：真实点击成功、1.6s 复位、且状态
   // 1.8s 后按钮回到「复制」—— 但 **status 里那串字残留不散**，
   // 读屏再次导航到该按钮会念出过期结果。修：resetCopyButton 里也清 status。
   const md = read('../src/utils/markdown.js');
+  const mdi = read('../src/utils/markdownInteractions.js');
   ok('有 data-copy 按钮', /data-copy/.test(md));
   ok('状态元素是 role=status + aria-live=polite', /role="status"/.test(md) && /aria-live="polite"/.test(md));
   // 复位必须同时清按钮文字、类名、以及 status 文本
-  const reset = (md.match(/function resetCopyButton[\s\S]{0,600}/) || [''])[0];
+  const reset = (mdi.match(/function resetCopyButton[\s\S]{0,600}/) || [''])[0];
   ok('复位清按钮文字', /btn\.textContent = '复制'/.test(reset));
   ok('复位清类名', /classList\.remove\('copied', 'copy-failed'\)/.test(reset));
   ok('复位也清 status（否则念出过期结果）', /code-copy-status/.test(reset) && /textContent = ''/.test(reset),
      reset.slice(-80));
   // 连点保护：data-copying 挡住重复复制，也不叠定时器
-  ok('连点不加倍复制', /dataset\.copying === '1'/.test(md));
+  ok('连点不加倍复制', /dataset\.copying === '1'/.test(mdi));
   // 取 textContent 而非 innerText —— 缩进会丢
-  ok('取 textContent（保缩进）', /code\.textContent/.test(md) && !/pre code'\)\.innerText/.test(md));
+  ok('取 textContent（保缩进）', /code\.textContent/.test(mdi) && !/pre code'\)\.innerText/.test(mdi));
 }
 
 console.log('\n【Markdown 正常语法不被误伤，任务列表的 aria-label 不能二次转义】');
@@ -3110,6 +3111,13 @@ console.log('\n【快捷键帮助弹层：模态语义与焦点陷阱】');
 console.log('\n【代码块复制：播报要落在独立的状态元素上】');
 {
   const md = read('../src/utils/markdown.js');
+  // 交互逻辑已拆到轻量模块：App.vue 若直接 import markdown.js，会把 marked/hljs/dompurify
+  // 整个渲染栈（~107KB gz）拖进两个站的首屏。体积门禁看结果，这里钉住代码边界。
+  const mdi = read('../src/utils/markdownInteractions.js');
+  ok('App.vue 的全局交互来自轻量模块（不 import 渲染栈）',
+    /markdownInteractions/.test(read('../src/App.vue')) && !/utils\/markdown'/.test(read('../src/App.vue')));
+  ok('渲染模块不再监听 document 点击（职责已拆开）',
+    !/document\.addEventListener\('click'/.test(md) && /document\.addEventListener\('click'/.test(mdi));
   // 实测：aria-live 挂在**可聚焦按钮**上是无效用法 ——
   // 读屏把交互元素当作「用户已知区域」，按钮内文字变化多数不朗读；
   // 而且按钮名变成「已复制」后，再聚焦时丢失了「复制」这个含义。
@@ -3128,11 +3136,11 @@ console.log('\n【代码块复制：播报要落在独立的状态元素上】')
   );
   ok(
     '播报内容先清空再写入（否则相同文本不会重复播报）',
-    /status\.textContent = '';/.test(md) && /requestAnimationFrame/.test(md)
+    /status\.textContent = '';/.test(mdi) && /requestAnimationFrame/.test(mdi)
   );
-  ok('成功与失败都有具体播报文案', md.includes('代码已复制到剪贴板') && md.includes('复制失败，请手动选择代码'));
-  ok('视觉反馈仍然改按钮文字', /btn\.textContent = ok \? '已复制 ✓' : '复制失败'/.test(md));
-  ok('连点防护（data-copying 门闩）', /btn\.dataset\.copying === '1'/.test(md));
+  ok('成功与失败都有具体播报文案', mdi.includes('代码已复制到剪贴板') && mdi.includes('复制失败，请手动选择代码'));
+  ok('视觉反馈仍然改按钮文字', /btn\.textContent = okResult \? '已复制 ✓' : '复制失败'/.test(mdi));
+  ok('连点防护（data-copying 门闩）', /btn\.dataset\.copying === '1'/.test(mdi));
   ok(
     '复制到剪贴板有 execCommand 兜底（老浏览器/非安全上下文）',
     /function execCommandCopy\(text\)/.test(read('../src/utils/clipboard.js'))

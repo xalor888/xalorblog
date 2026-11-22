@@ -31,11 +31,25 @@ function ok(name, cond, detail = '') {
 }
 
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const buildChain = pkg.scripts.build.split(' && ').filter((x) => x.includes('scripts/'));
+const buildParts = pkg.scripts.build.split(' && ').map((x) => x.trim());
+const buildChain = buildParts.filter((x) => x.includes('scripts/'));
 // 只取**文件名**：有些门禁带参数（`bump-assets.mjs --check`），
 // 而下面要 `readFileSync(join(here, g))` —— 带参数会拼出不存在的路径然后崩。
 // 参数本身是门禁的一部分（--check 与不带参数的行为不同），但它不参与文件名。
 const gates = buildChain.map((x) => x.replace('node scripts/', '').trim().split(/\s+/)[0]);
+
+// 构建后门禁（post-build gates）：必须拿到 vite 的真实产物才能判断。
+// 体积预算就是第一种：没有 manifest 就没有「首屏闭包」，拿旧产物算等于假绿。
+// 因此 build 链末项从 `vite build` 变成 `vite build && node scripts/check-perf-budget.mjs`；
+// 而 `test:scripts`（「不想跑构建时只跑门禁」）只承诺**构建前**那一批，
+// 不能假装自己验证了产物 —— 两处的一致性判据要按「构建前 / 构建后」分开。
+const viteIdx = buildParts.findIndex((x) => x === 'vite build');
+const preBuildParts = viteIdx >= 0 ? buildParts.slice(0, viteIdx) : buildParts;
+const postBuildParts = viteIdx >= 0 ? buildParts.slice(viteIdx + 1) : [];
+const preBuildGates = preBuildParts.filter((x) => x.includes('scripts/'))
+  .map((x) => x.replace('node scripts/', '').trim().split(/\s+/)[0]);
+const postBuildGates = postBuildParts.filter((x) => x.includes('scripts/'))
+  .map((x) => x.replace('node scripts/', '').trim().split(/\s+/)[0]);
 
 console.log('\n【门禁清单：必须能失败、必须有断言】');
 {
@@ -81,12 +95,29 @@ console.log('\n【门禁清单：必须能失败、必须有断言】');
   {
     const tsGates = String(pkg.scripts['test:scripts'] || '')
       .split(' && ').map((x) => x.replace('node scripts/', '').trim().split(/\s+/)[0]).filter(Boolean);
-    ok('test:scripts 与 build 链的门禁完全一致（防止两处漂移）',
-      JSON.stringify(tsGates) === JSON.stringify(gates),
-      `test:scripts ${tsGates.length} 个 / build ${gates.length} 个；`
-      + `只在一处有：${[...tsGates.filter((x) => !gates.includes(x)), ...gates.filter((x) => !tsGates.includes(x))].join(', ') || '无差异但顺序不同'}`);
-  }
+    ok('test:scripts 与 build 的**构建前**门禁完全一致（防止两处漂移）',
+      JSON.stringify(tsGates) === JSON.stringify(preBuildGates),
+      `test:scripts ${tsGates.length} 个 / 构建前 ${preBuildGates.length} 个；`
+      + `只在一处有：${[...tsGates.filter((x) => !preBuildGates.includes(x)), ...preBuildGates.filter((x) => !tsGates.includes(x))].join(', ') || '无差异但顺序不同'}`);
 
+    ok('`vite build` 在 build 链里且只出现一次',
+      buildParts.filter((x) => x === 'vite build').length === 1,
+      String(buildParts.filter((x) => x === 'vite build').length));
+
+    ok('构建后门禁在 `vite build` 之后执行（拿到真实产物才判断）',
+      viteIdx >= 0 && postBuildGates.length >= 1,
+      `vite build 位置 ${viteIdx}；构建后 ${postBuildGates.length} 道`);
+
+    ok('体积预算门禁确实排在构建之后', postBuildGates.includes('check-perf-budget.mjs'),
+      postBuildGates.join(', '));
+
+    // 自检：解析器能从一条真实形状的链里分出「构建前 / 构建后」。
+    const fakeParts = 'node scripts/a.mjs && vite build && node scripts/b.mjs'.split(' && ');
+    const fakeIdx = fakeParts.findIndex((x) => x === 'vite build');
+    const fakeBefore = fakeParts.slice(0, fakeIdx).filter((x) => x.includes('scripts/')).length;
+    const fakeAfter = fakeParts.slice(fakeIdx + 1).filter((x) => x.includes('scripts/')).length;
+    ok('自检：构建前/构建后分界判据正确', fakeBefore === 1 && fakeAfter === 1, `${fakeBefore}/${fakeAfter}`);
+  }
   const cannotFail = [];
   const noAssert = [];
   const noSelfCheck = [];

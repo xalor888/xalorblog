@@ -16,7 +16,7 @@
 import { onMounted } from 'vue';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import RouteProgress from '@/components/ui/RouteProgress.vue';
-import { initMarkdownInteractions } from '@/utils/markdown';
+import { initMarkdownInteractions } from '@/utils/markdownInteractions';
 
 const messageConfig = { placement: 'top-right', offset: 72, grouping: true };
 

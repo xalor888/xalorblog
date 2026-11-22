@@ -25,7 +25,7 @@ Vue 3 + Vite + Pinia 前端 与 Express + Knex + MySQL 8 后端组成的**个人
 | `server/scripts` | 2 | 490 | `bench-read-paths.js`（SQL 基线）+ `e2e-smoke.js`（端到端冒烟） |
 | `web/src` | 102 | 33,083 | 35 个视图 + 14 个组件 + 30 个工具 + 5 store + 2 composables + 3 个图片资源（不计行） |
 | `web/public` | 15 | 467 | `theme-init.js` / `boot-guard.js` / `anti-debug.js`（不进打包）+ 图标/manifest（8 个二进制不计行） |
-| `web/scripts` | 42 | 19,900 | **38 道构建门禁** + `check-doc-numbers.mjs` + `bump-assets.mjs` + `check-theme-parity.mjs` + `lib/sourceText.mjs` + `audit-comment-reliance.mjs`（审计工具，非门禁）+ `audit-flake.mjs`（flaky 检测工具，进 flaky 检测用途，不进 build 链）
+| `web/scripts` | 43 | 19,900 | **39 道构建门禁** + `check-doc-numbers.mjs` + `bump-assets.mjs` + `check-theme-parity.mjs` + `lib/sourceText.mjs` + `audit-comment-reliance.mjs`（审计工具，非门禁）+ `audit-flake.mjs`（flaky 检测工具，进 flaky 检测用途，不进 build 链）
 + `test-form-token-fast.mjs`（`test-form-token.mjs` 的快速变体，省略 2.1s 等待用于日常反馈，不进 build 链） |
 | **合计** | **290** | **79,957** | 另有 `deploy/`（nginx/systemd/备份）与 `blog.sql` |
 
@@ -143,7 +143,7 @@ cd web    && npm run build            # 先跑 20 道静态门禁 → vite 双�
 而那条命令会清库、实际上从不运行；**同一套判据已搬进离线链**（`test/orphanSuites.test.js`），
 现在每次 `npm test` 都查，还多查两件事：注册表里有没有指向已删除文件的条目、离线链有没有重复注册。
 
-### 36 道 web 门禁
+### 39 道 web 门禁
 顺序即执行顺序（`check-disk-space` 在最前 —— 磁盘满时先给出清晰诊断；
 `test-gate-integrity` 紧随其后，它是元门禁）：
 
@@ -153,10 +153,15 @@ check-disk-space → test-gate-integrity → check-doc-numbers → bump-assets -
 → test-focus-visible → test-vhtml-safety → test-request-cancel → test-anti-debug → test-copy-guard → test-secure-storage → test-form-token → test-admin-path → test-signed-fetch → test-format → test-request-signature → test-ai-bridge → test-use-media → test-focus-trap-coverage → test-focus-trap-api → test-derived-tokens → test-a11y-interactive → test-lifecycle-cleanup
 → test-markdown-cache → test-error-states → test-social-extra → test-dead-code
 → test-message-box-style → test-heading-order → test-icon-buttons → test-form-errors
+→ check-perf-budget
 ```
 
-`npm run test:scripts` 跑**同一批 36 道**（去掉末尾的 `vite build`），
-两者的漂移由 `test-gate-integrity` 钉住 —— 它原先只串了 8 道却叫「测试所有脚本」。
+`check-perf-budget` 必须排在 `vite build` 之后：它读取 `dist/.vite/manifest.json`
+解析每个入口的首屏 chunk 闭包，拿旧产物算等于假绿。
+
+`npm run test:scripts` 跑**构建前的 38 道**（去掉末尾的 `vite build` 与构建后的
+`check-perf-budget`）；构建后的体积门禁必须读真实产物，不能假装由脚本链验证。
+两处的漂移由 `test-gate-integrity` 分开钉住 —— 它原先只串了 8 道却叫「测试所有脚本」。
 
 **每道都带自检**：先证明规则能抓到真问题，再用它审代码 —— 一道不会红的门禁没有价值
 （这条判据由元门禁检查：没有自检的会被列出来，能让 build 变红的才算数）。

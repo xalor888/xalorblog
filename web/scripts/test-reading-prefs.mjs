@@ -188,7 +188,10 @@ console.log('\n【代码块复制 / 图片属性 / 目录滚动】');
   const { dirname, resolve } = await import('node:path');
   const here = dirname(fileURLToPath(import.meta.url));
   const md = readFileSync(resolve(here, '../src/utils/markdown.js'), 'utf8');
-  // 复制实现已合并到 utils/clipboard.js（markdown.js 的代码块按钮也调它）——
+  // 复制交互已从渲染栈拆到轻量模块（App.vue 首屏不再下载 marked/hljs/dompurify）；
+  // 渲染产物（data-copy/role=status）仍在 markdown.js，事件与反馈在 mdi。
+  const mdi = readFileSync(resolve(here, '../src/utils/markdownInteractions.js'), 'utf8');
+  // 复制实现已合并到 utils/clipboard.js（两个模块的代码块按钮都调它）——
   // 断言必须钉唯一实现，否则合并后就变成「在一个不再包含该代码的文件里找 execCommand」。
   const clip = readFileSync(resolve(here, '../src/utils/clipboard.js'), 'utf8');
   const detail = readFileSync(resolve(here, '../src/views/site/ArticleDetail.vue'), 'utf8');
@@ -199,14 +202,14 @@ console.log('\n【代码块复制 / 图片属性 / 目录滚动】');
   eq('复制走 execCommand 时读取真实返回值（不能只看有没有抛异常）',
     /execCommand\(['"]copy['"]\)/.test(clip) && /ok = document\.execCommand\(['"]copy['"]\) === true/.test(clip), true);
   eq('复制成功与失败都有反馈（不是静默）',
-    /已复制/.test(md) && /复制失败/.test(md), true);
+    /已复制/.test(mdi) && /复制失败/.test(mdi), true);
   eq('复制反馈 1.6s 后复位',
-    /COPY_FEEDBACK_MS\s*=\s*1600/.test(md), true);
+    /COPY_FEEDBACK_MS\s*=\s*1600/.test(mdi), true);
   // innerText 会把缩进塌成单空格，代码块复制最要紧的正是缩进
   eq('读代码用 textContent 而不是 innerText（保缩进）',
-    /textContent/.test(md) && !/code\.innerText/.test(md), true);
+    /code\.textContent/.test(mdi) && !/code\.innerText/.test(mdi), true);
   eq('连点不会叠定时器（用 WeakMap 按按钮存）',
-    /copyTimers\s*=\s*new WeakMap/.test(md), true);
+    /copyTimers\s*=\s*new WeakMap/.test(mdi), true);
 
   // --- 图片属性 ---
   eq('loading 与 decoding 独立补齐（eager 的图也要有 decoding）',
