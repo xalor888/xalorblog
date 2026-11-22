@@ -8,7 +8,7 @@
       :aria-label="`查看第 ${i + 1} 张图片`"
       @click="open(i)"
     >
-      <img :src="src" alt="" loading="lazy" decoding="async" />
+      <img :src="src" alt="" width="400" height="400" loading="lazy" decoding="async" />
     </button>
     <ImageLightbox ref="lightboxRef" />
   </div>

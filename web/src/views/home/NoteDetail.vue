@@ -30,7 +30,7 @@
 
       <article v-else class="note-article sg-liquid">
         <header class="na-head">
-          <img class="na-avatar" :src="avatar" alt="" />
+          <img class="na-avatar" :src="avatar" alt="" width="44" height="44" loading="lazy" decoding="async" />
           <div class="na-who">
             <span class="na-name">{{ authorName }}</span>
             <span class="na-meta">

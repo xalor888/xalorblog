@@ -40,6 +40,10 @@
               :src="form.avatar"
               alt="头像预览"
               class="avatar-preview"
+              width="56"
+              height="56"
+              loading="lazy"
+              decoding="async"
               @error="$event.target.style.display = 'none'"
               @load="$event.target.style.display = ''"
             />

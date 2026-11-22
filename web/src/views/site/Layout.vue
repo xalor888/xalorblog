@@ -17,7 +17,7 @@
       <div class="nav-progress" :style="{ transform: `scaleX(${scrollPercent / 100})` }"></div>
       <div class="container nav-inner">
         <router-link to="/" class="brand">
-          <img src="/logo-256.webp" alt="logo" class="brand-mark-img" />
+          <img src="/logo-256.webp" alt="logo" class="brand-mark-img" width="34" height="34" loading="eager" fetchpriority="high" decoding="async" />
           <span class="brand-text">{{ site.settings.site_name || 'Xalor的小站' }}</span>
         </router-link>
 
@@ -192,7 +192,7 @@
         <div class="footer-grid">
           <div class="footer-col brand-col">
             <div class="footer-brand">
-              <img src="/logo-256.webp" alt="" class="footer-logo" />
+              <img src="/logo-256.webp" alt="" class="footer-logo" width="28" height="28" loading="lazy" decoding="async" />
               <span class="footer-name">{{ site.settings.site_name }}</span>
             </div>
             <p class="footer-desc">{{ site.settings.site_desc }}</p>

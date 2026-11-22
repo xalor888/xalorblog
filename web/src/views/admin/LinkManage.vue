@@ -33,7 +33,7 @@
           <template #default="{ row }">
             <div class="site-cell">
               <div class="site-avatar">
-                <img v-if="row.avatar" :src="row.avatar" alt="" />
+                <img v-if="row.avatar" :src="row.avatar" alt="" width="40" height="40" loading="lazy" decoding="async" />
                 <span v-else>{{ (row.name || '?').charAt(0).toUpperCase() }}</span>
               </div>
               <div class="site-info">

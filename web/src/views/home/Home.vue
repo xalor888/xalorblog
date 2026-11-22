@@ -15,7 +15,7 @@
             <span class="orbit-sheen" aria-hidden="true"></span>
           </div>
           <div class="orbit-core">
-            <img class="hero-avatar" :src="avatar" :alt="siteName" />
+            <img class="hero-avatar" :src="avatar" :alt="siteName" width="140" height="140" loading="eager" fetchpriority="high" decoding="async" />
             <span class="hero-status" :class="statusClass" :title="statusText"></span>
           </div>
         </div>
@@ -92,7 +92,7 @@
                 <span v-if="p.summary" class="post-summary">{{ p.summary }}</span>
               </div>
               <time class="post-time" :datetime="p.published_at">{{ timeAgo(p.published_at) }}</time>
-              <img v-if="p.cover" class="post-cover" :src="p.cover" alt="" loading="lazy" />
+              <img v-if="p.cover" class="post-cover" :src="p.cover" alt="" width="52" height="38" loading="lazy" decoding="async" />
             </a>
           </li>
         </ul>
@@ -107,7 +107,7 @@
           </header>
           <div class="link-grid">
             <a v-for="l in links" :key="l.id" class="link-item" :href="l.url" target="_blank" rel="noopener noreferrer" :title="l.description">
-              <img v-if="l.avatar" class="link-avatar" :src="l.avatar" alt="" loading="lazy" />
+              <img v-if="l.avatar" class="link-avatar" :src="l.avatar" alt="" width="20" height="20" loading="lazy" decoding="async" />
               <span v-else class="link-avatar fallback">{{ (l.name || '?').slice(0, 1) }}</span>
               <span class="link-name">{{ l.name }}</span>
             </a>

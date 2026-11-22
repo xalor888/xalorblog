@@ -7,7 +7,7 @@
     <header ref="navRef" class="home-nav sg-liquid" :class="{ scrolled }">
       <div class="home-container nav-inner">
         <router-link to="/" class="brand">
-          <img class="brand-avatar" :src="avatar" alt="" />
+          <img class="brand-avatar" :src="avatar" alt="" width="28" height="28" loading="eager" fetchpriority="high" decoding="async" />
           <span class="brand-name">{{ siteName }}</span>
         </router-link>
 
@@ -77,7 +77,7 @@
     <footer class="home-footer">
       <div class="home-container footer-inner">
         <div class="footer-brand">
-          <img class="footer-avatar" :src="avatar" alt="" />
+          <img class="footer-avatar" :src="avatar" alt="" width="40" height="40" loading="lazy" decoding="async" />
           <div>
             <p class="footer-name">{{ siteName }}</p>
             <p class="footer-desc">{{ siteDesc }}</p>

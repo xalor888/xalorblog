@@ -67,7 +67,7 @@
           <div class="side-sticky">
             <div class="side-card author-card">
               <div class="author-halo">
-                <img class="author-avatar" :src="site.settings.avatar || '/logo-256.webp'" alt="" />
+                <img class="author-avatar" :src="site.settings.avatar || '/logo-256.webp'" alt="" width="96" height="96" loading="lazy" decoding="async" />
               </div>
               <!-- 作者卡里的站点名是**重复** hero 里的 h1，不是这一节的标题。
                    占一个 heading 层级会让读屏用户听到两遍同样的标题；改成普通段落。

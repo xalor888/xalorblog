@@ -137,8 +137,11 @@
           <img
             :src="article.cover"
             :alt="article.title"
-            decoding="async"
+            width="800"
+            height="450"
+            loading="eager"
             fetchpriority="high"
+            decoding="async"
             @error="$event.target.closest('.detail-cover').classList.add('cover-failed')"
           />
           <div class="cover-err" aria-hidden="true">

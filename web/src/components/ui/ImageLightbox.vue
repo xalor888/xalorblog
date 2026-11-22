@@ -35,6 +35,11 @@
           <img
             :src="src"
             :alt="alt"
+            :width="naturalW || undefined"
+            :height="naturalH || undefined"
+            loading="lazy"
+            decoding="async"
+            @load="onImgLoad"
             class="lb-img"
             :style="imgStyle"
             :class="{ zoomed: zoom > 1 }"
@@ -66,6 +71,9 @@ const src = ref('');
 const alt = ref('');
 const zoom = ref(1);
 const dragging = ref(false);
+/** 图片自然尺寸：灯箱是覆盖层，拿到真实比例才能避免缩放时挤压变形 */
+const naturalW = ref(0);
+const naturalH = ref(0);
 const stageRef = ref(null);
 /** 灯箱根元素（焦点陷阱的作用域边界） */
 const panelRef = ref(null);
@@ -74,6 +82,11 @@ let dragStart = null;
 const imgStyle = computed(() => ({
   transform: zoom.value > 1 ? `scale(${zoom.value})` : 'none',
 }));
+
+function onImgLoad(e) {
+  naturalW.value = e.target?.naturalWidth || 0;
+  naturalH.value = e.target?.naturalHeight || 0;
+}
 
 // 记住「是谁打开的灯箱」，关闭后把焦点还回去 —— 否则焦点落在 body，
 // 键盘用户会从页面顶部重新 Tab 一遍。
@@ -93,6 +106,8 @@ function open(s, a, opener) {
   src.value = s;
   alt.value = a || '';
   zoom.value = 1;
+  naturalW.value = 0;
+  naturalH.value = 0;
   dragging.value = false;
   dragStart = null;
   // 打开它的那张 <img>：关闭时优先还焦到它，其次到它最近的可聚焦祖先。
@@ -159,6 +174,8 @@ function zoomBy(delta) {
 
 function resetZoom() {
   zoom.value = 1;
+  naturalW.value = 0;
+  naturalH.value = 0;
   dragging.value = false;
   dragStart = null;
 }
@@ -322,6 +339,8 @@ defineExpose({ open });
 }
 
 .lb-img {
+  width: auto;
+  height: auto;
   max-width: min(90vw, 1100px);
   max-height: 80vh;
   object-fit: contain;

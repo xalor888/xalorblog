@@ -134,7 +134,7 @@
               </el-button>
             </el-upload>
             <div v-if="form.cover" class="cover-preview">
-              <img :src="form.cover" alt="封面预览" @error="coverBroken = true" @load="coverBroken = false" />
+              <img :src="form.cover" alt="封面预览" width="800" height="450" loading="lazy" decoding="async" @error="coverBroken = true" @load="coverBroken = false" />
               <span v-if="coverBroken" class="cover-broken">图片无法加载</span>
               <button class="cover-remove" title="移除封面" @click="removeCover">
                 <XIcon name="X" :size="13" />

@@ -1,7 +1,7 @@
 <template>
   <article class="note-card sg-liquid" :class="{ pinned: note.is_pinned }">
     <header class="nc-head">
-      <img class="nc-avatar" :src="avatar" alt="" loading="lazy" />
+      <img class="nc-avatar" :src="avatar" alt="" width="38" height="38" loading="lazy" decoding="async" />
       <div class="nc-who">
         <span class="nc-name">{{ authorName }}</span>
         <span class="nc-meta">
@@ -22,7 +22,7 @@
       <!-- 卡片只出首图 + 余数角标：九宫格与灯箱留给详情页，
            列表里铺满九宫格会把时间线拉得很长，也失去「扫一眼」的节奏 -->
       <div v-if="note.cover" class="nc-cover">
-        <img :src="note.cover" alt="" loading="lazy" decoding="async" />
+        <img :src="note.cover" alt="" width="800" height="450" loading="lazy" decoding="async" />
         <span v-if="note.image_count > 1" class="nc-count">+{{ note.image_count - 1 }}</span>
       </div>
     </router-link>

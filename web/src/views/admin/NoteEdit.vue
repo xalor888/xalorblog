@@ -31,7 +31,7 @@
         </div>
         <div class="image-grid">
           <div v-for="(src, i) in form.images" :key="src + i" class="image-cell">
-            <img :src="src" alt="" />
+            <img :src="src" alt="" width="120" height="120" loading="lazy" decoding="async" />
             <button class="image-remove" title="移除" @click="removeImage(i)"><XIcon name="X" :size="12" /></button>
           </div>
           <label v-if="form.images.length < MAX_IMAGES" class="image-add" :class="{ uploading }">

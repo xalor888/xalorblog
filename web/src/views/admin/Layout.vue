@@ -8,7 +8,7 @@
     <!-- 侧边栏 -->
     <aside class="admin-side" :class="{ collapsed: collapsed && !isMobile, 'mobile-open': mobileOpen }">
       <router-link :to="adminHref('dashboard')" class="side-brand">
-        <img src="/logo-256.webp" alt="logo" class="brand-mark-img" />
+        <img src="/logo-256.webp" alt="logo" class="brand-mark-img" width="32" height="32" loading="eager" fetchpriority="high" decoding="async" />
         <span v-show="!collapsed || isMobile" class="brand-text">管理后台</span>
       </router-link>
 

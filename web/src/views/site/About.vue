@@ -9,7 +9,7 @@
       <!-- 个人卡片 -->
       <div class="profile card" v-reveal>
         <div class="profile-avatar">
-          <img v-if="site.settings.avatar" :src="site.settings.avatar" alt="avatar" />
+          <img v-if="site.settings.avatar" :src="site.settings.avatar" alt="avatar" width="108" height="108" loading="lazy" decoding="async" />
           <span v-else>X</span>
         </div>
         <h2 class="profile-name">{{ site.settings.site_name }}</h2>

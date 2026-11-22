@@ -53,7 +53,7 @@
               <div v-if="m.images" class="ai-imgs">
                 <div v-if="!m.images.items.length" class="ai-imgs-empty">未找到匹配图片，请更换关键词后重试</div>
                 <div v-for="(img, j) in m.images.items" :key="j" class="ai-img-card" :class="{ saving: img.saving }">
-                  <img :src="img.thumb" :alt="img.title" loading="lazy" referrerpolicy="no-referrer" />
+                  <img :src="img.thumb" :alt="img.title" width="240" height="180" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
                   <div class="ai-img-meta">
                     <span class="ai-img-title" :title="img.title">{{ img.title }}</span>
                     <span class="ai-img-license">{{ img.license }} · {{ img.creator }}</span>

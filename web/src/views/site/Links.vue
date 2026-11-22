@@ -20,7 +20,7 @@
       <div v-else-if="links.length" class="link-grid" v-reveal="'stagger'">
         <a v-for="l in links" :key="l.id" :href="l.url" target="_blank" rel="noopener noreferrer nofollow" class="link-card card fade-up">
           <div class="link-avatar" :style="{ background: avatarColor(l.name) }">
-            <img v-if="l.avatar && !failedAvatars.has(l.id)" :src="l.avatar" :alt="l.name" @error="failedAvatars.add(l.id)" />
+            <img v-if="l.avatar && !failedAvatars.has(l.id)" :src="l.avatar" :alt="l.name" width="50" height="50" loading="lazy" decoding="async" @error="failedAvatars.add(l.id)" />
             <span v-if="!l.avatar || failedAvatars.has(l.id)">{{ (l.name || '?').charAt(0).toUpperCase() }}</span>
           </div>
           <div class="link-info">

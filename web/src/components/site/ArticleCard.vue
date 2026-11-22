@@ -4,6 +4,8 @@
       <img
         :src="article.cover"
         :alt="article.title"
+        width="800"
+        height="450"
         loading="lazy"
         decoding="async"
         class="cover-img"

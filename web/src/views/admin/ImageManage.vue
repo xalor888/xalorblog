@@ -33,7 +33,7 @@
           <!-- img 不能直接键盘化（它没有可激活语义），用 button 包裹：
                按钮给出「可点」语义与焦点，img 的 alt 继续给读屏念文件名。 -->
           <button type="button" class="thumb-btn" :aria-label="'预览：' + f.name" @click="preview(f.name)">
-            <img :src="`/uploads/${f.name}`" :alt="f.name" loading="lazy" />
+            <img :src="`/uploads/${f.name}`" :alt="f.name" width="96" height="96" loading="lazy" decoding="async" />
           </button>
           <span v-if="f.used" class="used-badge">引用中</span>
           <span v-else class="free-badge">未引用</span>
@@ -75,7 +75,7 @@
       @opened="onPreviewOpened"
       @closed="onPreviewClosed"
     >
-      <img :src="`/uploads/${previewName}`" class="preview-img" :alt="previewName" />
+      <img :src="`/uploads/${previewName}`" class="preview-img" :alt="previewName" width="720" height="480" loading="lazy" decoding="async" />
     </el-dialog>
   </div>
 </template>
