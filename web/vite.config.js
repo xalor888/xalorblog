@@ -87,6 +87,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      // 构建清单：check-perf-budget.mjs 用它解析「每个入口/后台首屏」的
+      // 完整 chunk 闭包（HTML 里只列 modulepreload，动态路由 chunk 不在其中）。
+      manifest: true,
       target: 'es2020',
       // terser 混淆：生产代码压缩 + 剥离注释与 console（构建期剥离比运行时 anti-debug
       // 钩子更彻底——即使反调试被绕过，控制台也无任何输出可利用）
