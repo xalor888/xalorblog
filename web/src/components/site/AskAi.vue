@@ -42,25 +42,64 @@
 
         <div v-for="(m, i) in messages" :key="i" class="ask-row" :class="m.role">
           <div class="ask-wrap">
-            <!-- 流式期间渲染纯文本：markdown 是块级元素，会把光标挤到下一行（看着像错位） -->
             <div v-if="m.role === 'assistant'" class="ask-bubble">
-              <template v-if="m.streaming"
-                ><span v-if="m.status && !m.content" class="ask-status">{{ m.status }}</span
-                ><span class="ask-raw">{{ m.content }}</span
-                ><span class="ask-cursor"></span
-              ></template>
+              <!-- 工具时间线：让读者看到「查了什么、花了多久、拿到几条」，而不是一句会消失的「正在搜索」 -->
+              <ul v-if="m.tools && m.tools.length" class="ask-tools" aria-label="工具调用">
+                <li v-for="t in m.tools" :key="t.id" class="ask-tool" :class="t.state">
+                  <span class="ask-tool-dot" aria-hidden="true"></span>
+                  <span class="ask-tool-label">{{ t.label || t.name }}</span>
+                  <span v-if="t.state === 'running'" class="ask-tool-state">执行中…</span>
+                  <span v-else-if="t.state === 'ok'" class="ask-tool-state">{{ t.count ? t.count + ' 条 · ' : '' }}{{ t.ms }}ms</span>
+                  <span v-else class="ask-tool-state">失败</span>
+                </li>
+              </ul>
+
+              <!-- 流式期间渲染纯文本：markdown 是块级元素，会把光标挤到下一行（看着像错位） -->
+              <template v-if="m.streaming">
+                <span v-if="!m.content && !m.tools.length" class="ask-status">正在思考…</span>
+                <span v-else-if="!m.content" class="ask-status">正在整理…</span>
+                <span v-if="m.content" class="ask-raw">{{ m.content }}</span>
+                <span v-if="m.content" class="ask-cursor"></span>
+              </template>
               <div v-else-if="m.content" class="ask-md" v-html="renderMarkdown(m.content)"></div>
+
+              <p v-if="m.cancelled" class="ask-note">已停止回答</p>
+              <p v-if="m.error" class="ask-note ask-error">{{ m.error.message }}</p>
+              <p v-if="m.limit" class="ask-note">{{ m.limit }}</p>
+
+              <!-- 引用：文章给 slug 链接 + 摘要片段；网页给原链接 -->
+              <div v-if="m.citations.length" class="ask-cites">
+                <span class="ask-cites-title">参考</span>
+                <a
+                  v-for="c in m.citations"
+                  :key="c.slug || c.url"
+                  class="ask-cite"
+                  :href="citationHref(c)"
+                  :target="c.kind === 'web' ? '_blank' : undefined"
+                  :rel="c.kind === 'web' ? 'noopener noreferrer' : undefined"
+                >
+                  <span class="ask-cite-title">{{ c.title }}</span>
+                  <span v-if="c.snippet" class="ask-cite-snippet">{{ c.snippet }}</span>
+                </a>
+              </div>
+
+              <!-- 追问建议：完成后可一键接着问 -->
+              <div v-if="!m.streaming && m.suggestions.length" class="ask-follow">
+                <button v-for="s in m.suggestions" :key="s" class="ask-suggest ask-follow-btn" type="button" @click="send(s)">
+                  {{ s }}
+                </button>
+              </div>
             </div>
             <div v-else class="ask-bubble">{{ m.content }}</div>
-            <!-- 回答完成：一键复制 -->
-            <button
-              v-if="m.role === 'assistant' && !m.streaming && m.content"
-              class="ask-copy"
-              type="button"
-              @click="copyAnswer(m)"
-            >
-              {{ m.copied ? '已复制' : '复制' }}
-            </button>
+
+            <!-- 回答完成：停止 / 重试 / 复制；失败与取消都能重试，不必重打开面板 -->
+            <div v-if="m.role === 'assistant'" class="ask-actions">
+              <button v-if="m.streaming" class="ask-copy" type="button" @click="cancel(m)">停止</button>
+              <button v-else-if="canRetry(m)" class="ask-copy" type="button" @click="retry(m)">重试</button>
+              <button v-if="!m.streaming && m.content" class="ask-copy" type="button" @click="copyAnswer(m)">
+                {{ m.copied ? '已复制' : '复制' }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -90,6 +129,14 @@ import { signedFetch } from '@/utils/signedFetch';
 import { ensurePass } from '@/utils/pass';
 import { renderMarkdown } from '@/utils/markdown';
 import { copyText } from '@/utils/clipboard';
+import {
+  applyAgentEvent,
+  buildAskHistory,
+  canRetry,
+  citationHref,
+  createReplyState,
+  parseSseFrames,
+} from '@/utils/askAgent';
 
 const props = defineProps({
   slug: { type: String, required: true },
@@ -105,7 +152,7 @@ const panelRef = ref(null);
 const bottomOffset = ref(20);
 /** 按钮并进右下角浮层栈；栈不存在时退回 body（避免 Teleport 目标缺失告警） */
 const dockTarget = ref('body');
-const messages = ref([]); // { role, content, streaming?, copied? }
+const messages = ref([]);
 const draft = ref('');
 const pending = ref(false);
 const listEl = ref(null);
@@ -191,27 +238,12 @@ async function copyAnswer(m) {
   }, 1600);
 }
 
-/** 发问：preset 来自一键问题按钮；不传则取输入框内容（表单提交） */
-async function send(preset) {
-  const question = String(preset ?? draft.value ?? '').trim();
-  if (!question || pending.value) return;
-  draft.value = '';
-  messages.value.push({ role: 'user', content: question });
-  messages.value.push({ role: 'assistant', content: '', streaming: true });
-  // 必须从数组里把响应式代理**读回来**再改，不能留着一个原始对象引用。
-  //
-  // 为什么：push 进去的是裸对象，Vue 只在读数组元素时才包一层代理，
-  // 原始引用本身没有被代理。写 reply.content 改的是裸对象，
-  // 依赖收集到的却是代理 —— 于是流式正文一个字都不上屏：
-  // 气泡始终是空的「正在思考…」，直到别处的响应式变化顺带触发重渲染，
-  // 整段回答才「突然整块冒出来」。实测（裸对象写入 0 次重渲染 / 代理写入 1 次）。
-  const reply = messages.value[messages.value.length - 1];
+/** 把一条助手消息真正跑完：SSE 解析/状态合并交给 utils/askAgent.js，组件只管画 */
+async function runStream(question, reply) {
   pending.value = true;
-  await scrollToEnd();
-
   controller = new AbortController();
   try {
-    const history = messages.value.filter((m) => !m.streaming && m.content).slice(-6);
+    const history = buildAskHistory(messages.value);
     const res = await signedFetch(`${API_PREFIX}/ai/ask`, {
       method: 'POST',
       body: { slug: props.slug, question, history },
@@ -220,11 +252,13 @@ async function send(preset) {
     });
 
     if (res.status === 429) {
-      reply.content = '问得有点频繁，歇一会儿再问。';
+      reply.error = { code: 'RATE_LIMITED', message: '问得有点频繁，歇一会儿再问。', retryable: true };
+      reply.streaming = false;
       return;
     }
     if (!res.ok || !res.body) {
-      reply.content = '暂时问不了，稍后再试。';
+      reply.error = { code: 'HTTP_ERROR', message: '暂时问不了，稍后再试。', retryable: true };
+      reply.streaming = false;
       return;
     }
 
@@ -235,41 +269,65 @@ async function send(preset) {
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buf.indexOf('\n\n')) !== -1) {
-        const chunk = buf.slice(0, idx);
-        buf = buf.slice(idx + 2);
-        const line = chunk.split('\n').find((l) => l.startsWith('data:'));
-        if (!line) continue;
-        let ev = null;
-        try {
-          ev = JSON.parse(line.slice(5).trim());
-        } catch (e) {
-          continue;
-        }
-        if (ev.type === 'text') {
-          reply.status = ''; // 收到正文即清除检索状态提示
-          reply.content += ev.text;
-          scrollToEnd();
-        } else if (ev.type === 'status') {
-          // 服务端工具执行中（检索站内文章 / 搜索网页）：临时状态行
-          reply.status = String(ev.text || '');
-          scrollToEnd();
-        } else if (ev.type === 'error') {
-          reply.status = '';
-          reply.content = reply.content || ev.message || '回答失败';
-        }
+      // 解析器返回「完整帧」与「剩余半帧」：半帧不能丢，否则跨 chunk 的事件会少一条
+      const parsed = parseSseFrames(buf);
+      buf = parsed.rest;
+      for (const ev of parsed.events) {
+        applyAgentEvent(reply, ev);
+        if (ev.type === 'text' || ev.type === 'tool' || ev.type === 'error') scrollToEnd();
       }
     }
-    if (!reply.content) reply.content = '（没有返回内容）';
+    if (!reply.content && !reply.error) {
+      applyAgentEvent(reply, { type: 'error', code: 'EMPTY_ANSWER', message: '没有返回内容，请重试', retryable: true });
+    }
   } catch (e) {
-    if (!reply.content) reply.content = '连接中断，请重试。';
+    if (controller?.signal.aborted || e?.name === 'AbortError') {
+      reply.cancelled = true;
+    } else {
+      reply.error = { code: 'NETWORK', message: '连接中断，请重试。', retryable: true };
+    }
   } finally {
     reply.streaming = false;
     pending.value = false;
     controller = null;
     scrollToEnd();
   }
+}
+
+/** 发问：preset 来自一键问题/追问按钮；不传则取输入框内容（表单提交） */
+async function send(preset) {
+  const question = String(preset ?? draft.value ?? '').trim();
+  if (!question || pending.value) return;
+  draft.value = '';
+  messages.value.push({ role: 'user', content: question });
+  // 必须从数组里把响应式代理**读回来**再改，不能留着一个原始对象引用。
+  //
+  // 为什么：push 进去的是裸对象，Vue 只在读数组元素时才包一层代理，
+  // 原始引用本身没有被代理。写 reply.content 改的是裸对象，
+  // 依赖收集到的却是代理 —— 于是流式正文一个字都不上屏。
+  // 实测（裸对象写入 0 次重渲染 / 代理写入 1 次）。
+  messages.value.push(createReplyState(question));
+  const reply = messages.value[messages.value.length - 1];
+  await scrollToEnd();
+  await runStream(question, reply);
+}
+
+/** 重试：复用原提问，替换掉那条失败/取消的回答，不重复插入用户消息 */
+async function retry(m) {
+  if (!m || pending.value || !m.question) return;
+  const idx = messages.value.indexOf(m);
+  if (idx < 0) return;
+  messages.value.splice(idx, 1, createReplyState(m.question));
+  const reply = messages.value[idx];
+  await scrollToEnd();
+  await runStream(m.question, reply);
+}
+
+/** 停止：中断请求；服务端 req close 会 abort 上游，不再继续烧 token */
+function cancel(m) {
+  if (!m || !m.streaming) return;
+  m.cancelled = true;
+  if (controller) controller.abort();
 }
 
 /** 面板贴在右下角浮层栈上方：栈里按钮数量不固定，所以量实际高度而不是写死数值 */
@@ -299,6 +357,7 @@ onUnmounted(() => {
     clearInterval(retryTimer);
     retryTimer = null;
   }
+  if (controller) controller.abort();
 });
 </script>
 
@@ -373,6 +432,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-x: hidden;
 }
 
 .ask-hint {
@@ -417,10 +477,11 @@ onUnmounted(() => {
   justify-content: flex-end;
 }
 
-/* 气泡 + 复制按钮 的容器 */
+/* 气泡 + 操作行 的容器 */
 .ask-wrap {
   position: relative;
   max-width: 88%;
+  min-width: 0;
 }
 
 .ask-bubble {
@@ -481,11 +542,122 @@ onUnmounted(() => {
   background: none;
 }
 
-/* 复制按钮：贴在气泡右下角外侧，不抢内容位置 */
+/* 工具时间线：一行一次调用，完成后保留（读者可回看查了什么） */
+.ask-tools {
+  list-style: none;
+  margin: 0 0 7px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ask-tool {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 0.72rem;
+  color: var(--text-3);
+}
+
+.ask-tool-dot {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.ask-tool.running .ask-tool-dot {
+  background: var(--accent);
+  opacity: 1;
+  animation: ask-pulse 1.2s var(--ease) infinite;
+}
+
+.ask-tool.error .ask-tool-dot {
+  background: var(--danger);
+}
+
+.ask-tool-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ask-tool-state {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
+.ask-follow {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.ask-follow-btn {
+  font-size: 0.76rem;
+  padding: 5px 9px;
+}
+
+/* 引用列表 */
+.ask-cites {
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--sg-edge);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ask-cites-title {
+  font-size: 0.7rem;
+  color: var(--text-3);
+}
+
+.ask-cite {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  color: var(--text-2);
+  text-decoration: none;
+  transition: background var(--dur) var(--ease);
+}
+
+.ask-cite:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--accent-text);
+}
+
+.ask-cite-title {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.ask-cite-snippet {
+  font-size: 0.7rem;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 操作行：停止 / 重试 / 复制 */
+.ask-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 3px;
+}
+
 .ask-copy {
-  position: absolute;
-  right: 0;
-  bottom: -22px;
   font-size: 0.7rem;
   color: var(--text-3);
   padding: 1px 4px;
@@ -498,7 +670,17 @@ onUnmounted(() => {
 }
 
 .ask-row.assistant {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
+}
+
+.ask-note {
+  margin: 6px 0 0;
+  font-size: 0.76rem;
+  color: var(--text-3);
+}
+
+.ask-error {
+  color: var(--danger);
 }
 
 /* 打字光标：紧跟文本末尾的内联光标（早先钉在气泡右下角，看着就是「错位」） */
@@ -528,6 +710,12 @@ onUnmounted(() => {
 @keyframes ask-blink {
   to {
     visibility: hidden;
+  }
+}
+
+@keyframes ask-pulse {
+  50% {
+    opacity: 0.35;
   }
 }
 

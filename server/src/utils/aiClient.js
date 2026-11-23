@@ -223,15 +223,21 @@ async function* streamChat({ messages, tools = null, maxTokens = null, signal = 
     for (const cur of toolAcc.values()) {
       if (!cur.name) continue;
       let args = {};
+      let argsError = false;
       try {
-        args = JSON.parse(cur.args || '{}');
+        const parsed = JSON.parse(cur.args || '{}');
+        // 工具参数必须是普通对象：模型偶尔给出 "[]" / "null" / 字符串，
+        // 静默当成 {} 会让「畸形参数」看起来像「没传参数」，下游无从分辨。
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) argsError = true;
+        else args = parsed;
       } catch (e) {
-        args = {};
+        argsError = true;
       }
       // id 兜底：个别兼容实现不给 id，客户端回传工具结果时需要稳定标识
       const id = cur.id || `tc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
       // raw = 原始参数 JSON 串：调用方（SSE 转发）要用它重建 assistant.tool_calls
-      yield { type: 'tool', id, name: cur.name, args, raw: cur.args || '{}' };
+      // argsError = 原始参数不是合法 JSON 对象（公开 Agent 会据此拒绝执行，不猜参数）
+      yield { type: 'tool', id, name: cur.name, args, raw: cur.args || '{}', argsError };
     }
     if (usage) yield { type: 'usage', usage };
   } finally {

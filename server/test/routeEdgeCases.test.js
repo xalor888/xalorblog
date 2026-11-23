@@ -29,6 +29,7 @@ function assert(name, cond, extra = '') {
 
 const articlesSrc = stripCommentLines(fs.readFileSync(path.join(__dirname, '../src/routes/articles.js'), 'utf8'));
 const aiSrc = stripCommentLines(fs.readFileSync(path.join(__dirname, '../src/routes/ai.js'), 'utf8'));
+const aiAgentSrc = stripCommentLines(fs.readFileSync(path.join(__dirname, '../src/utils/aiAgent.js'), 'utf8'));
 
 console.log('=== escapeLike：通配符必须按字面匹配 ===');
 assert('_ 被转义（未转义时 LIKE 退化为任意单字符，检索变成全表匹配）',
@@ -37,18 +38,17 @@ assert('% 被转义', escapeLike('%') === '\\%', `得到 ${JSON.stringify(escape
 assert('反斜杠自身被转义（否则可构造 \\_ 反逃逸）', escapeLike('\\') === '\\\\');
 assert('普通文本原样保留', escapeLike('Vue 组合式') === 'Vue 组合式');
 
-console.log('\n=== ai.js：站内检索工具也要转义 ===');
-assert('引入了 escapeLike', /require\([\'"]\.\.\/utils\/sanitize[\'"]\)[\s\S]{0,80}escapeLike|escapeLike[\s\S]{0,80}require/.test(aiSrc),
+console.log('\n=== 阅读助手工具（aiAgent.js）：站内检索也要转义 ===');
+assert('引入了 escapeLike', /require\([\'"]\.\.\/utils\/sanitize[\'"]\)[\s\S]{0,80}escapeLike|escapeLike[\s\S]{0,80}require/.test(aiAgentSrc),
   '未引入就只能裸拼 LIKE');
-// 取 search_site_articles 分支的 like 构造行，断言它包了 escapeLike
-const toolBlock = aiSrc.indexOf("if (name === 'search_site_articles')");
-assert('能找到 search_site_articles 分支', toolBlock !== -1);
-if (toolBlock !== -1) {
-  const window = aiSrc.slice(toolBlock, toolBlock + 900);
-  assert('该分支的 LIKE 参数经过 escapeLike',
-    /const like = `%\$\{escapeLike\(/.test(window),
-    '读者传 "_" / "%" 时结果会变成「最近 5 篇」而不是「匹配 5 篇」');
-}
+// 取 searchSite 的 like 构造行，断言它包了 escapeLike
+const toolBlock = aiAgentSrc.indexOf('const like = `%${escapeLike(query)}%`');
+assert('能找到站内检索的 LIKE 构造处', toolBlock !== -1);
+assert('该 LIKE 参数经过 escapeLike',
+  /const like = `%\$\{escapeLike\(query\)\}%`/.test(aiAgentSrc.slice(Math.max(0, toolBlock - 120), toolBlock + 120)),
+  '读者传 "_" / "%" 时结果会变成「最近 5 篇」而不是「匹配 5 篇」');
+assert('ai.js 不再自己执行工具（循环已收口到 Agent）',
+  !/if \(name === 'search_site_articles'\)/.test(aiSrc) && aiSrc.includes('runReaderAgent'));
 
 console.log('\n=== articles.js /archive：published_at 为空时不能造伪分组 ===');
 assert('投影里带上 created_at 作为兜底',
