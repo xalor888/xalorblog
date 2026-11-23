@@ -212,3 +212,49 @@
   - 生产文章/手记仍为 0（部署前既有状态），本轮响应式验收覆盖首页/主页/空态；有内容后的文章页窄屏需在 U4/U6 一并复核。
   - 首页（主页）在 390 首次冷加载时图片/摘要约 2s 才完成（本地 preview 与生产均观察到 1.6s 时未完成、2.5s 完成），属接口/网络时序而非布局溢出；CLS 与骨架留待 U4。
   - 下一轮建议：U3 可访问性门禁扩展（焦点可见、AA 对比度、标题层级、reduced-motion、图标 aria-label 已有部分，需补齐并审计真实缺口）。
+
+## Round 7 — U3 可访问性门禁扩展（导航状态 / 键盘可达 / 地标 / 跳过导航）（2026-11-23）
+- 支柱：U UI（第三项）。
+- 改动：
+  1. 扩展第 31 道门禁 `web/scripts/test-a11y-interactive.mjs`（39 → **59** 条断言，新增 6 组扫描器 + 9 条自检），在原有「非原生元素带 @click 必须有 role+tabindex+键盘」之外补上五类**能抓到真问题**的判据：
+     - **导航当前页**：导航项只有 `:class="{ active: ... }"` / `active-class="active"` 时，必须显式绑定条件式 `:aria-current="... ? 'page' : undefined"`。不能依赖 Vue Router 的默认行为 —— 它只在**精确匹配**时补 `aria-current`，而 `/articles` 在 `/article/:slug` 详情页不是精确匹配，恰好最需要它的页面缺失；
+     - **键盘可达**：带 `@click` 却没有 `href` / `role` / `tabindex` 的 `<a>` 是鼠标专用控件，必须改 `<button>`；
+     - **aria-hidden 里不得藏可聚焦控件**（蜜罐 input 的 `tabindex="-1"` 显式放行，否则会误报反爬字段）；
+     - **禁止正数 tabindex**（保持文档自然 Tab 顺序）；
+     - **`<nav>` 必须有可读名称**；
+     - **跳过导航**：有 `<main>` 的布局必须提供 skip-link、href 指向真实 main id、main 带 `tabindex="-1"`；并禁止非布局文件另造 `<main>`（嵌套地标无效）。
+     规则先写成会失败的断言（首轮 16 红），再逐项修实现；每条规则都有「反例必红 / 正例放过」自检。
+  2. 修复 13 处真实缺陷：
+     - 两站桌面 + 移动导航共 **5** 处补 `aria-current`（含后台侧栏）；后台用最长前缀匹配的 `activeMenuPath` 计算，避免 `articles` 与 `articles/new` 同时被念成当前页；
+     - 后台「退出登录」由无 `href` 的 `<a @click>` 改为 `<button type="button">`（原实现 Tab 到不了、回车无效）；搜索结果的 `<a>` 补真实 `href="/#/article/<slug>"` + `@click.prevent`，键盘/读屏/中键新标签页都可用；
+     - 4 处 `<nav>` 补 `aria-label`（两站主导航、后台导航、文章「相邻文章」）；
+     - 后台布局补 skip-link + `<main id="admin-main" tabindex="-1">` + JS 聚焦（侧栏 15 个入口不再需要 Tab 几十次）；`ArticleEdit` 的嵌套 `<main>` 改为 `<section aria-label="编辑区">`。
+     原有五项可访问性门禁保持全绿并计入证据：`test-focus-visible`（焦点可见）、`test-contrast-tokens`（WCAG AA + reduced-motion 全局兜底）、`test-heading-order`（标题层级）、`test-icon-buttons`（图标 aria-label）、`test-form-errors`（表单错误三件套）。
+  3. 同步更新 `docs/CODE_MAP.md` §14.3 对 `test-a11y-interactive` 的口径说明（门禁数量/文件数不变：42 道 / 46 个 mjs）。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | `test-a11y-interactive` 断言 | 39 | **59**（自检 19 条） | 不降 |
+  | 门禁首轮红项 | 0（没有这些判据） | 13 处真实缺陷 → **0** | 0 |
+  | 导航当前页 `aria-current` | 仅精确匹配时由 Router 自动补（详情页缺失） | **两站 5 组导航全部显式绑定** | 每组 1 个 |
+  | 键盘不可达 `<a>` | 2（后台退出、搜索结果） | **0** | 0 |
+  | 无名称 `<nav>` | 4 | **0** | 0 |
+  | 嵌套 `<main>` / 无 skip-link 布局 | 1 + 1 | **0 / 0** | 0 |
+  | 首屏 JS+CSS gz（blog/home/admin） | 166.0 / 130.6 / 136.4KB | **166.0 / 130.6 / 136.4KB**（零变化） | 200/160/140 |
+- 证据：
+  - `cd web && npm run build` → exit 0；42 道门禁全过；`test-a11y-interactive` **59/0**、`check-perf-budget` 41/0（blog 166.0 / home 130.6 / admin 136.4KB）、`check-image-budget` 27/0。日志 `/tmp/xalor-web-build-r7b.log`。
+  - `cd web && npm run test:scripts` → exit 0（构建前 40 道全过）。日志 `/tmp/xalor-pregate-r7-a.log`。
+  - `cd server && npm test` → exit 0：80 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 良性 0 拦截）。日志 `/tmp/xalor-server-test-r7.log`。
+  - 元门禁：`test-gate-integrity` 33/0、`check-doc-numbers` 22/0（文档数字与 build 链一致）。
+  - 本地 preview 运行时审计（`vite preview :4173`）：两站 `nav aria-label=主导航`、当前页各 1 个 `aria-current=page`（桌面 + 390 抽屉）、每页恰好 1 个 `<main>`、skip-link 聚焦后落到 `main-content` / `home-main`、可见元素无可读名称为 0；reduced-motion 模拟下 `transition-duration=1e-05s`、`scroll-behavior=auto`。日志 `/tmp/xalor-r7-a11y-local.out`。
+- 部署：已按 §7 执行。备份 `releases/pre-20261123_090858.tgz`（web/dist + server/src + deploy）与数据库 `xalor_db_20261123_090858.sql`；`rsync --rsync-path="sudo rsync"` 同步；`xalor-blog` 重启后 active（MainPID 1314075）。
+- 线上验收：
+  - `/api/health/ready` → `{code:0,message:"ok",data:{status:"ok",db:"up"}}`；两站入口哈希与本地一致（`index-BkXMgZwY.js` / `home-BLFmLUb2.js` / `markdown-CqEgagGj.js` / `markdown-D1dn3N9S.css`）。
+  - ego-browser 生产实测 4 页（blog `/` `/articles`、home `/` `/#/notes`）：`nav` 标签均为「主导航」，每页 `aria-current` 在导航内**恰好 1 个**（HOME / POSTS / 首页 / 手记），`<main>` 每页 1 个，横向溢出 0，可见元素无可读名称 0，无白屏；skip-link 聚焦后焦点落到 `main-content`（`focusedBefore:true` / `focusLandedOnMain:true`）。
+  - 生产 390 抽屉：`aria-label=移动端导航`、当前项「POSTS文章」、`aria-expanded=true`、焦点在抽屉内；截图 `/tmp/xalor-r7-prod-menu-390.png`（截图取证会强制一帧，此前读到的 `opacity:0` 是后台标签页 rAF 未推进的测量假象，帧推进后 `opacity:1`）。
+  - 生产 reduced-motion：`matchMedia=true`、导航 `transition-duration=1e-05s`、`scroll-behavior:auto`。
+  - 缓存回归：`node scripts/check-prod-cache.js --assert --json` → HTML/API `no-store`、5 个入口资源 immutable 1y、ESA HIT **15/15 = 100%**。日志 `/tmp/xalor-cache-r7.log`。
+- 限制与下一轮：
+  - 后台**已登录**页面在自动化下会被反调试盾牌挡住（这是既有安全边界，按红线未削弱），因此后台侧栏的 `aria-current` / skip-link / 退出按钮只做了静态门禁与登录页 DOM 验证（`#login-username`/`#login-password` 存在、`h1=后台登录`、0 溢出），没有在线点验登录后的仪表盘。
+  - 生产文章/手记仍为 0（部署前既有状态），详情页导航当前态的线上验证用 `/articles` 覆盖；有内容后需补 `/article/:slug` 的真实页面验收。
+  - 下一轮建议：U4 每个数据视图的 loading 骨架 / 空态 / 错误态 / 重试 + 首屏 CLS <0.1（先补可失败的状态机门禁与尺寸预留断言）。
