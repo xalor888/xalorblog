@@ -50,7 +50,7 @@
 - [x] P3 图片预算：首屏图 ≤150KB，静态图 >200KB 必须 WebP/AVIF；全部 `width/height` 或 `aspect-ratio`；首屏外 `loading=lazy`。
 - [x] P4 热读接口 p95 ≤120ms（脚本对生产只读接口采样 30 次）；`EXPLAIN` 无 filesort/全表扫描。
 - [x] P5 缓存：`/assets/*` immutable 1y、HTML no-store、`/api/*` no-store；ESA 重复请求资源 HIT ≥90%。
-- [ ] P6 冷启动：服务 ready <2s；常驻内存 <300MB；无慢查询告警。
+- [x] P6 冷启动：服务 ready <2s；常驻内存 <300MB；无慢查询告警。
 
 ### U UI
 - [ ] U1 设计令牌单一来源：颜色/间距/字号/圆角/阴影/动效；`scripts/check-tokens.mjs` 禁止令牌文件外出现裸 hex。

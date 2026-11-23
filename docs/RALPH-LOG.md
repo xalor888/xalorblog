@@ -103,3 +103,32 @@
 - 部署：已按 §7 执行。备份 `releases/pre-20261123_073856.tgz`（含 web/dist + server/src + server/scripts + deploy）与数据库 `xalor_db_20261123_073856.sql`；`rsync --rsync-path="sudo rsync"` 同步 dist/server/deploy；`xalor-blog` 重启后 active，MainPID RSS 121,960KB（<300MB）。
 - 线上验收：`/api/health/ready` → `{status:ok,db:up}`；两站入口哈希与本地一致（`index-L4DcruTC.js` / `home-o2MpoWh3.js`）；P4/P5 三套生产门禁在部署后复跑全绿。
 - 下一轮建议：U1 设计令牌单一来源（先加 `check-tokens.mjs` 与令牌清单，再替换 456 处裸 hex，分小步提交）；或 P6 冷启动（重启计时 + RSS/慢查询）。P4/P5 已在 §5 勾选。
+
+## Round 4 — P6 冷启动/常驻内存/慢查询门禁（2026-11-23）
+- 支柱：P 性能（最后一项）。
+- 改动：
+  1. 新增 `server/scripts/check-cold-start.js`（`npm run check:cold`）+ 纯判据 `scripts/lib/runtimeRules.js`：
+     - 通过 SSH（`BatchMode=yes`）在生产机回环 `127.0.0.1:3000` 上计时 `systemctl restart xalor-blog` → `/api/health/ready` 200 的耗时，排除 ESA/公网；
+     - 从 `systemctl show -p MainPID` + `/proc/<pid>/status` 读 `VmRSS`（预热 20 次请求后取值），不拿 `ps` 估算；
+     - 慢查询：读 `Slow_queries` 与 `slow_query_log`，窗口增量与累计值都必须为 0；
+     - 固定 Host 头白名单（防 shell 注入）、不读凭据文件、不打印 `.env`、不把密码放进命令行或环境变量；
+     - `--assert` 下任一违例退出 1；SSH/解析失败退出 2，不吞错。
+  2. 新增 `server/test/coldStart.test.js`（28 条）：先证明判据会为「ready 超 2s / RSS 超 300MB / 计数回退 / 读数为空 / 服务不 active」变红，再检查脚本没有削弱边界（无 sshpass、只重启 xalor-blog 不动 MySQL、只读凭据）。
+  3. 启动恢复从 3 次串行 DB 往返改为一个 `Promise.all`（封禁 / 票据 / 安全配置仍全部在 `listen` 之前完成，安全语义不变）——门禁先加「串行写法会被判红」的断言，再改实现。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | ready（restart→200，生产回环） | 1628 / 1711ms | **1610ms** | <2000ms |
+  | 常驻 RSS（预热后） | 111.6–113.8MB | **113.9MB** | <300MB |
+  | `Slow_queries` 窗口增量 / 累计 | 0 / 0 | **0 / 0** | 0 |
+  | 启动 DB 恢复往返 | 3 次串行 | **1 次并发** | — |
+  - 口径限制：生产 MySQL `slow_query_log=OFF`（部署前既有状态，未改动 MySQL 配置），因此「无慢查询」以 `Slow_queries` 计数器与窗口增量为准；若未来开启慢日志，同一判据仍成立。
+- 证据：
+  - `cd server && npm test` → exit 0：**80 个离线套件** + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 良性语料 0 拦截）。日志 `/tmp/xalor-server-test-r4.log`。
+  - `cd web && npm run build` → exit 0；40 道门禁全过；`check-perf-budget` 41/0、`check-image-budget` 27/0。日志 `/tmp/xalor-web-build-r4.log`。
+  - 部署前冷启动采样：ready 1628ms / 1711ms，RSS 111.6 / 113.8MB，Slow_queries 0→0；日志 `/tmp/xalor-cold-r4.log`。
+  - 部署后 `node scripts/check-cold-start.js --ssh xalor-sv --assert --json` → exit 0：ready **1610ms**、RSS **113.9MB**、slow 0→0、active。日志 `/tmp/xalor-cold-r4-postdeploy.log`。
+  - 回归：生产 `bench:plans` 索引 3/3、EXPLAIN 6/6、违例 0（日志 `/tmp/xalor-plans-r4-prod.log`）；`bench:prod` p95 archive 4.1ms / notes 6.9ms / summary 4.2ms（30 次采样，日志 `/tmp/xalor-bench-r4-prod.log`）；`check:cache` HTML/API no-store、5 个入口 immutable、ESA HIT 15/15=100%（日志 `/tmp/xalor-cache-r4.log`）。
+- 部署：已按 §7 执行。备份 `releases/pre-20261123_075653.tgz`（web/dist + server/src + server/scripts + deploy）与数据库 `xalor_db_20261123_075656.sql`；rsync 同步后 `xalor-blog` active。
+- 线上验收：`/api/health/ready` → `{status:ok,db:up}`；ego-browser 实测博客、主页、后台登录页三页均正常渲染、无白屏：博客/主页各 3 张图 `complete=true`、无横向滚动；后台登录页标题「后台登录 · Xalor的小站」，用户名/密码框与返回首页链接齐全（截图 `/tmp/xalor-r4-blog.png`、`/tmp/xalor-r4-home.png`、`/tmp/xalor-r4-admin.png`）。
+- 下一轮建议：U1 设计令牌单一来源。当前 `main.css` 已有 225 个 token，但 `main.css` 外仍有约 250 处裸 hex（68 个唯一值，其中 55 个尚未 token 化）。建议先加 `check-tokens.mjs`（严格白名单 + 自检 + `var()` 解析校验），再按文件分批替换；`theme-init.js`/`index.html`/`home.html` 的首帧颜色需要生成式镜像或明确的第二令牌源，不能简单删除。
