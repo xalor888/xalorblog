@@ -169,3 +169,46 @@
   - 本轮把**颜色**做到了机械强制单一来源；间距/字号/圆角/阴影/动效刻度已在 `tokens.css` 定义并由门禁保证「六族齐全」，但既有组件里的字面量尺寸（约 448 处 font-size、349 处 border-radius、1200 处 spacing）尚未逐条替换为 token —— 这些是 U2/U5 迁移的一部分，不影响 U1 的颜色硬门禁。
   - 线上文章/手记仍为 0（部署前既有状态），内容态截图与真实文章阅读体验留待有数据后验收。
   - 下一轮建议：U2 响应式 390/768/1024/1440 无横向滚动、触控目标 ≥44px、双站导航一致（先写可失败的量测门禁，再改布局）。
+
+## Round 6 — U2 响应式 / 触控目标 / 双站导航一致性（2026-11-23）
+- 支柱：U UI（第二项）。
+- 改动：
+  1. 新增第 42 道构建门禁 `web/scripts/test-responsive-nav.mjs`（构建前执行，60 条断言，含 18 条自检）：
+     - 两站移动导航断点必须相同，且判据用花括号配平读取 media block（不会把相邻的 1100px 规则误读成导航断点）；
+     - `(pointer: coarse)` 与 `≤900px` 两条路径都要求 `.icon-btn` / `.hamburger` / `.nav-link` / `.mobile-link` / `.brand` 达到 44×44，选择器按完整 token 匹配（`.nav-link` 不会命中 `.nav-links`）；
+     - 两站移动菜单的开合语义逐项对齐：`aria-expanded`、`aria-controls` 指向真实 `id`、标签随状态切换、遮罩可点击、ESC 关闭、打开后焦点进面板、关闭后焦点回汉堡；
+     - 跨站导航目标双向存在：主页 → 博客「文章/友链/关于」，博客 → 主页 + 这三个路由；
+     - 横向溢出的最后一道闸：`html { overflow-x: clip }` 与 `.site-main` / `.home-main` 的 `min-width: 0`。
+     同步 `build` / `test:scripts`（构建前 40 道、总计 42 道）、`CODE_MAP` 清单与统计、README 门禁数。
+  2. 个人主页（xalor.cn）移动导航补齐到与博客同一套交互：`aria-controls="home-mobile-nav"` + 抽屉 `id`、开合标签随状态切换、遮罩、ESC、打开后焦点进第一个链接、关闭后焦点还给汉堡。原先只有 `mobileOpen = !mobileOpen`，键盘用户打开后 Tab 会跑到抽屉背后的正文。
+  3. 两站导航断点统一为 `900px`（主页原 860px）：同一种交互不再在 860–900px 窗口里一边汉堡、一边挤扁的横排链接。主页抽屉从「导航条下方的内联下拉」改为与博客一致的固定层 + 遮罩，`top` 紧贴 62px 顶栏、`max-height: 100dvh - 62px`、`overscroll-behavior: contain`。
+  4. 全局 `main.css` 增加两段触控目标兜底：`(pointer: coarse)` 与 `(max-width: 900px)` 各一段，将 `.icon-btn` / `.hamburger` / `.brand` / `.nav-link` / `.mobile-link` / `.mobile-action` / `.footer-link` / `.social-link` / `.ticker-close` / `.dock-btn` 的最小热区抬到 44×44，视觉尺寸不变。实测 CDP `mobile=true` 时 `(pointer: coarse)` 仍为 false，所以窄屏必须独立兜底，只写 coarse 会在模拟器/部分安卓浏览器漏掉。
+  5. 博客 1024px 导航右侧实测溢出 2px（8 个链接 + 5 个图标按钮刚好卡边，滚动条再吃掉 10px）：新增 `@media (max-width: 1100px)` 把 `.nav-link` 横向 padding 从 11px 压到 9px、`.nav-actions` gap 4→2，不提前切汉堡（1024 横屏平板仍用横排导航）。修复后 1024/1440 的 `scrollWidth` 与 `clientWidth` 一致，无溢出元素。
+  6. 博客主内容区补 `min-width: 0`（flex item 默认 `min-width:auto` 会被长标题/表格撑出视口，再被 `overflow-x: clip` 裁掉）。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 构建门禁 | 41 道（构建前 39） | **42 道（构建前 40）** | 不降 |
+  | 移动导航断点 | 博客 900 / 主页 860 | **两站 900** | 一致 |
+  | 390px 博客触控目标 | brand 34×34 / icon 38×38 / 汉堡 36×36 | **全部 ≥44×44** | ≥44 |
+  | 390px 主页触控目标 | icon 34×34 / 汉堡 34×34 | **全部 ≥44×44** | ≥44 |
+  | 主页移动菜单语义 | 仅 aria-expanded | **9/9 项与博客对齐** | 全对齐 |
+  | 博客 1024px 导航溢出 | 右侧 2px | **0** | 0 |
+  | 390/768/1024/1440 横向滚动 | 未统一量测 | **8/8 组合 scrollWidth == clientWidth，0 溢出元素** | 0 |
+  | 首屏 JS+CSS gz（blog/home/admin） | 165.8 / 130.1 / 136.0KB | **166.0 / 130.5 / 136.1KB** | 200/160/140 |
+- 证据：
+  - `cd web && npm run build` → exit 0；42 道门禁全过；`test-responsive-nav` **60/0**、`check-tokens` 30/0、`check-perf-budget` 41/0、`check-image-budget` 27/0。日志 `/tmp/xalor-web-build-r6c.log`。
+  - `cd web && npm run test:scripts` → exit 0（构建前 40 道；38 份结果全 PASS）。日志 `/tmp/xalor-pregate-r6-final.log`。
+  - `cd server && npm test` → exit 0：80 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 良性 0）。日志 `/tmp/xalor-server-test-r6-final.log`。
+  - 本地 preview（`vite preview :4173`）实测：390/768 两站 `.nav-link/.icon-btn/.hamburger/.brand` 全部 ≥44；1024/1440 无溢出元素；两站菜单打开后 `opacity:1`、`focusInside:true`、`aria-expanded:true`，ESC 后 `aria-expanded:false`、焦点回汉堡。日志 `/tmp/xalor-responsive-r6c.log`。
+- 部署：已按 §7 执行。备份 `releases/pre-20261123_085116.tgz`（web/dist + server/src + server/scripts + deploy）与数据库 `xalor_db_20261123_085116.sql`；rsync 使用 `--rsync-path="sudo rsync"`；`xalor-blog` 重启后 active。
+- 线上验收：
+  - `/api/health/ready` → `{code:0,message:ok,data:{status:ok,db:up}}`。
+  - ego-browser 生产实测（移动 UA 390/768、桌面 UA 1024/1440）：`blog.xalor.cn` 与 `xalor.cn` 共 8/8 组合 `scrollWidth == clientWidth`（390=390、768=768、1024=1014、1440=1430，差值来自滚动条），`0` 个横向溢出元素，`overflow-x: clip` 生效；390 下两站导航可点目标全部 ≥44，无小目标；无白屏，页面标题与正文正常。
+  - 生产移动菜单：博客 `id=mobile-nav`、主页 `id=home-mobile-nav`，两者 `scrim:true`、`aria-expanded:true`、标签「关闭菜单」、`opacity:1`、焦点在抽屉内，链接数 9 / 5；ESC 后 `open:false`、`aria-expanded:false`、焦点回到汉堡。
+  - 生产 1024px 两站导航 `0` 溢出（原博客右侧 2px 已消除）。截图 `/tmp/xalor-r6-prod-blog-390.png`、`/tmp/xalor-r6-prod-home-390.png`、`/tmp/xalor-r6-prod-blog-1440.png`、`/tmp/xalor-r6-prod-home-1440.png`、`/tmp/xalor-r6-prod-blog-menu.png`、`/tmp/xalor-r6-prod-home-menu.png`。
+- 限制与下一轮：
+  - 44px 是**触控/窄屏**下限；1024/1440 桌面且 `pointer:fine` 时导航链接仍是 34–38px 的设计尺寸（鼠标精度足够），未强行放大。判定口径：`(pointer: coarse)` 或 `≤900px` 两条路径都必须达标，门禁同时锁两条。
+  - 生产文章/手记仍为 0（部署前既有状态），本轮响应式验收覆盖首页/主页/空态；有内容后的文章页窄屏需在 U4/U6 一并复核。
+  - 首页（主页）在 390 首次冷加载时图片/摘要约 2s 才完成（本地 preview 与生产均观察到 1.6s 时未完成、2.5s 完成），属接口/网络时序而非布局溢出；CLS 与骨架留待 U4。
+  - 下一轮建议：U3 可访问性门禁扩展（焦点可见、AA 对比度、标题层级、reduced-motion、图标 aria-label 已有部分，需补齐并审计真实缺口）。
