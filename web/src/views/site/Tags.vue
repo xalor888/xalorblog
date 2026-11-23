@@ -7,7 +7,21 @@
         <p class="lead">共 {{ tags.length }} 个标签</p>
       </div>
 
-      <div class="cloud" v-reveal>
+      <SkeletonList v-if="loading" :count="4" :cover="false" class="tags-loading" />
+
+      <div v-else-if="failed" class="empty-state state-error" role="alert">
+        <div class="icon-wrap"><XIcon name="ShieldAlert" :size="30" /></div>
+        <p>标签加载失败，可能是网络波动或服务暂时不可用</p>
+        <button class="search-btn retry-btn" @click="load">重试</button>
+      </div>
+
+      <div v-else-if="!tags.length" class="empty-state">
+        <div class="icon-wrap"><XIcon name="Tags" :size="30" /></div>
+        <p>还没有任何标签</p>
+        <p class="empty-hint">文章发布后，标签会自动出现在这里</p>
+      </div>
+
+      <div v-else class="cloud" v-reveal>
         <!-- 零文章的标签渲染成 span 而不是链接。
              实测标签云里「# 旅行 0」「# 产品 0」是可点击的 router-link，
              点进去得到一个「没有匹配的文章」空页 —— 读者点了个东西，什么也没有。
@@ -56,6 +70,8 @@ watchEffect(() => {
 });
 
 const tags = ref([]);
+const loading = ref(true);
+const failed = ref(false);
 
 // 按文章数分为 4 档字重，形成自然的云形
 function weightClass(count) {
@@ -67,11 +83,19 @@ function weightClass(count) {
   return 'sm';
 }
 
-onMounted(async () => {
+async function load() {
+  loading.value = true;
+  failed.value = false;
   try {
     tags.value = await tagApi.list();
-  } catch (e) { /* 拦截器已提示 */ }
-});
+  } catch (e) {
+    failed.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
 </script>
 
 <style scoped>

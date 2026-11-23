@@ -17,8 +17,18 @@
       <button class="dash-retry" type="button" :disabled="refreshing" @click="loadAll">重试</button>
     </div>
 
+    <!-- 首屏骨架：仪表盘的初值全是 0，取数期间直接显示会像「今天什么都没有」。
+         先渲染与统计卡同高的占位，数据到达后原地替换（CLS 不把下方内容推开）。 -->
+    <div v-if="refreshing && initialLoading" class="dash-skeleton card" role="status" aria-live="polite">
+      <span class="sr-only">数据加载中，请稍候</span>
+      <div v-for="i in 4" :key="i" class="dash-skel-row" aria-hidden="true">
+        <span class="dash-skel-icon"></span>
+        <span class="dash-skel-line"></span>
+      </div>
+    </div>
+
     <!-- 统计卡片（带 link 的可点击直达对应管理页） -->
-    <div class="stat-grid">
+    <div v-if="!initialLoading" class="stat-grid">
       <component
         :is="s.link ? 'router-link' : 'div'"
         v-for="s in statCards"
@@ -37,7 +47,7 @@
     </div>
 
     <!-- 待审事项 -->
-    <div class="pending-row">
+    <div v-if="!initialLoading" class="pending-row">
       <!-- 取数失败时计数显示「—」而不是 0：0 的意思是「没有待审的」，与「没取到」相反 -->
       <router-link :to="adminHref('comments')" class="pending-card card">
         <div class="pending-left">
@@ -70,7 +80,7 @@
       <p>安全数据加载失败，已拦截与封禁数据不可用</p>
       <button class="dash-retry" type="button" :disabled="refreshing" @click="loadAll">重试</button>
     </div>
-    <div class="sec-overview">
+    <div v-if="!initialLoading" class="sec-overview">
       <router-link :to="adminHref('security')" class="sec-overview-card card">
         <div class="so-icon"><XIcon name="ShieldCheck" :size="19" /></div>
         <div class="so-body">
@@ -99,7 +109,7 @@
     </div>
 
     <!-- 图表 -->
-    <div class="chart-grid">
+    <div v-if="!initialLoading" class="chart-grid">
       <div class="chart-card card">
         <div class="chart-head">
           <h3 class="chart-title">访问趋势</h3>
@@ -182,14 +192,14 @@
 
     <!-- 热门文章 + 最新动态：取数失败时给占位，而不是让这两块整片消失
          （消失会被读成「最近什么都没发生」）。成功时按原条件渲染。 -->
-    <div v-if="loadError" class="chart-card card top-card">
+    <div v-if="loadError && !initialLoading" class="chart-card card top-card">
       <h3 class="chart-title">热门文章 / 最新动态</h3>
       <div class="load-inline">
         <p>列表数据加载失败</p>
         <button class="dash-retry" type="button" :disabled="refreshing" @click="loadAll">重试</button>
       </div>
     </div>
-    <template v-else>
+    <template v-else-if="!initialLoading">
       <!-- 热门文章 TOP -->
       <div v-if="topArticles.length" class="chart-card card top-card">
         <h3 class="chart-title">热门文章 TOP {{ topArticles.length }}</h3>
@@ -363,6 +373,8 @@ function catWidth(count) {
 }
 
 const refreshing = ref(false);
+/** 首次取数完成前不渲染 0 值卡片，避免把「还没取到」演成「今天全是 0」 */
+const initialLoading = ref(true);
 
 async function loadAll() {
   if (refreshing.value) return;
@@ -405,6 +417,7 @@ async function loadAll() {
     securityError.value = true;
   } finally {
     refreshing.value = false;
+    initialLoading.value = false;
   }
 }
 
@@ -425,6 +438,40 @@ onMounted(loadAll);
 </script>
 
 <style scoped>
+.dash-skeleton {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.dash-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 54px;
+}
+.dash-skel-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  flex: none;
+}
+.dash-skel-line {
+  width: 46%;
+  height: 16px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
+  background-size: 200% 100%;
+  animation: dash-shimmer 1.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-skel-line { animation: none; }
+}
+@keyframes dash-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
 .dashboard {
   display: flex;
   flex-direction: column;

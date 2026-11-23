@@ -258,3 +258,51 @@
   - 后台**已登录**页面在自动化下会被反调试盾牌挡住（这是既有安全边界，按红线未削弱），因此后台侧栏的 `aria-current` / skip-link / 退出按钮只做了静态门禁与登录页 DOM 验证（`#login-username`/`#login-password` 存在、`h1=后台登录`、0 溢出），没有在线点验登录后的仪表盘。
   - 生产文章/手记仍为 0（部署前既有状态），详情页导航当前态的线上验证用 `/articles` 覆盖；有内容后需补 `/article/:slug` 的真实页面验收。
   - 下一轮建议：U4 每个数据视图的 loading 骨架 / 空态 / 错误态 / 重试 + 首屏 CLS <0.1（先补可失败的状态机门禁与尺寸预留断言）。
+
+## Round 8 — U4 数据视图四态 / 骨架尺寸预留 / CLS（2026-11-23）
+- 支柱：U UI（第四项）。
+- 改动：
+  1. 新增第 43 道构建门禁 `web/scripts/test-data-states.mjs`（**141 条断言，含 20 条自检**），把「每个数据视图必须有 loading 骨架 / 空态 / 错误态 / 重试」变成可失败契约：
+     - 登记 **10 个公开内容视图**（博客首页、文章列表/详情、归档、标签、友链、留言；主页、手记列表/详情），逐项要求骨架、独立空态、失败标志被模板使用、失败分支**同一开标签** `role="alert"`、重试按钮真的调用取数函数；
+     - 登记 **9 个后台列表**（文章/评论/留言/友链/审计/标签/分类/手记/图片），要求 `loadFailed` 在 catch 里置位且取数前复位、共享失败横幅、加载骨架、表格自己的空态文案；
+     - 登记 **2 个后台数据面板**（仪表盘、安全中心），要求首屏骨架、失败 role=alert、重试；
+     - 骨架尺寸预留：`SkeletonList` 封面 160px/文本行 14px、文章详情 `sk-cover 300px`、站点首页 hero `min-height 560px`、文章卡片封面固定高度、手记骨架 132px、手记详情骨架 46px/16px；
+     - 判据实现「错误分支按同名标签配平取整块」，不是整篇找 `load()`——自检里专门放了「相邻兄弟有重试按钮」的反例，防止假绿。
+     同步 `build` / `test:scripts`（构建前 41 道、总计 43 道）、`docs/CODE_MAP.md` 清单/统计、README 门禁数。
+  2. 修复公开视图真实缺口：
+     - **归档页**加载时只有标题、时间线空白 → 加骨架（4 行，空态/失败/时间线互斥）；
+     - **标签云**原来 `catch` 静默、没有 loading/失败/空态/重试 → 四态齐全，零标签时说明「文章发布后标签会自动出现」；
+     - **博客首页**与**文章详情**的失败卡片补 `role="alert"`（读屏不必等用户自己发现）；
+     - **主页最近手记**把「加载失败」与「还没有手记」拆成两个分支：失败有独立 `notes-error` + `role="alert"` + 只重取手记的按钮，不再复用空态文案；
+     - **手记列表**失败不再显示成「还没有手记」，提供重试；**手记详情**新增 `failed` 标志与兜底分支（既不是 404 也不是成功时不会去读 `note.published_at` 把整页打崩）。
+  3. 后台列表统一状态机：9 个表格页新增 `loadFailed`（catch 置位、取数前复位）、`StateBanner`（role=alert + 重试）、`TableSkeleton`（同高占位），表格加 `#empty` 明确文案；失败时**隐藏表格**，不再把「取数失败」显示成「暂无数据」。新增共享组件 `web/src/components/admin/{StateBanner,TableSkeleton}.vue`。
+  4. 仪表盘首屏不再显示一屏 0：`initialLoading` 期间渲染 `dash-skeleton`（4 行 54px），数据到达后原地替换；安全中心同样加 `security-skeleton`、失败 `role="alert"`、重试。
+  5. CLS 修复：手记列表骨架从 4 行降到 2 行并把骨架/列表/空态/错误态统一 `min-height: 288px`；主页最近手记区域统一 `min-height: 326px`。空态不再把页脚整体上提（实测 CLS 0.0998 → 0）。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 构建门禁 | 42 道（构建前 40） | **43 道（构建前 41）** | 不降 |
+  | 数据视图四态覆盖 | 6/10 公开视图完整；9 个后台列表失败不可见 | **10/10 公开 + 9/9 后台列表 + 2/2 面板** | 全覆盖 |
+  | 状态机断言 | 无 | **141 条（20 条自检）** | 带自检 |
+  | 归档/标签加载态 | 空白 | **骨架 / 失败 / 空态 / 重试** | 四态 |
+  | 后台列表取数失败 | 显示「暂无数据」 | **失败横幅 + 重试；表格隐藏** | 可区分 |
+  | 手记页 CLS | **0.0998**（临界） | **0** | <0.1 |
+  | 生产首屏 CLS（博客首页/文章/归档/主页/手记） | 未量测 | **全部 0.0000** | <0.1 |
+  | 首屏 JS+CSS gz（blog/home/admin） | 166.0 / 130.6 / 136.4KB | **166.1 / 130.8 / 136.8KB** | 200/160/140 |
+- 证据：
+  - `cd web && npm run build` → exit 0；43 道门禁全过；`test-data-states` **141/0**、`check-perf-budget` 41/0（blog 166.1 / home 130.8 / admin 136.8KB）、`check-image-budget` 27/0。日志 `/tmp/xalor-web-build-r8e.log`。
+  - `cd web && npm run test:scripts` → exit 0（构建前 41 道全过）。日志 `/tmp/xalor-pregate-r8c.log`。
+  - `cd server && npm test` → exit 0：80 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 良性 0）。日志 `/tmp/xalor-server-test-r8.log`。
+  - 门禁元检查与文档数字：`test-gate-integrity` 33/0、`check-doc-numbers` 22/0；`docs/CODE_MAP.md` 清单与 build 链逐项一致。
+  - 本地 preview 运行时：暂停 API 请求时文章页 12 个骨架块高度 160/14/14/12px、CLS 0；恢复失败后归档/标签/友链/留言均出现 role=alert + 重试；两个后台骨架组件被 9 个列表页引用（静态门禁覆盖）。
+  - 生产 ego-browser 5 页（blog `/`、`#/articles`、`#/archive`，home `/`、`#/notes`）：骨架全部归零、空态文案正确、`role=alert` 0（正常路径）、横向溢出 0、CLS **0.0000**；日志 `/tmp/xalor-r8-prod-final.out`。
+  - 生产缓存回归：`server/scripts/check-prod-cache.js --assert --json` → HTML/API `no-store`、5 个入口资源 immutable 1y、ESA HIT **15/15 = 100%**。日志 `/tmp/xalor-cache-r8.json`。
+- 部署：已按 §7 执行（共 4 次小步部署，每次先备份）。最新备份 `releases/pre-20261123_094352.tgz`（web/dist + server/src + deploy）；数据库备份 `xalor_db_20261123_093029.sql`；`rsync --rsync-path="sudo rsync"`；`xalor-blog` active。
+- 线上验收：
+  - `/api/health/ready` → `{code:0,message:"ok",data:{status:"ok",db:"up"}}`；两站入口哈希与本地一致（`index-Cd_COsqt.js` / `home-D6OdpUSN.js`）。
+  - 缓存契约：博客/主页 HTML 与 `/api/health/ready` 均 `no-store`；`index-Cd_COsqt.js`、`vendor-DQKhh2nP.js`、`markdown-Bx7azL6p.js`、`markdown-D1dn3N9S.css`、`home-D6OdpUSN.js` 全部 `public, max-age=31536000, immutable`，ESA 重复请求 HIT 100%。
+  - 生产 5 页 CLS 全 0、骨架归零、空态正确、无溢出（`/tmp/xalor-r8-prod-final.out`）。
+- 限制与下一轮：
+  - 后台**已登录**页面仍被反调试盾牌挡住（既有安全边界，按红线未削弱），后台列表/仪表盘/安全中心的状态机只做了静态门禁与组件级实现验证，未在线点验真实失败横幅。
+  - 生产文章/手记仍为 0，文章详情与有内容时的骨架→卡片 CLS 需在有数据后复验；本轮空态路径已实测 0。
+  - `Settings.vue` 的活跃会话仍把取数失败显示为「暂无会话记录」，`HomeSettings` 等表单页的失败提示未纳入本次四态登记（属于 D 后台体验/设置页重构范围），保持记录，下一轮 D 阶段处理。

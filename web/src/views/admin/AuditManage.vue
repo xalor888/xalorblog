@@ -24,7 +24,9 @@
 
     <!-- 日志表格 -->
     <div class="table-card card">
-      <el-table :data="list" v-loading="loading && !list.length" stripe>
+      <StateBanner v-if="loadFailed" message="加载审计日志失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load(page)" />
+      <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <el-table v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe>
         <el-table-column prop="id" label="ID" v-if="!isMobile" width="70" align="center" />
         <el-table-column label="操作者" width="140">
           <template #default="{ row }">
@@ -49,6 +51,9 @@
         <el-table-column label="时间" v-if="!isMobile" width="170">
           <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
         </el-table-column>
+        <template #empty>
+          <span>还没有审计日志</span>
+        </template>
       </el-table>
 
       <div class="pagination-wrap">
@@ -70,6 +75,8 @@ import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { auditApi } from '@/api';
 import { formatDateTime } from '@/utils/format';
 import { getCachedAdminPath } from '@/utils/adminPath';
@@ -81,6 +88,7 @@ import { downloadBlob } from '@/utils/download';
 const isMobile = useIsMobile();
 const list = ref([]);
 const loading = ref(false);
+const loadFailed = ref(false);
 const clearing = ref(false);
 const page = ref(1);
 const pageSize = 20;
@@ -89,6 +97,7 @@ const keyword = ref('');
 
 async function load(p = page.value) {
   loading.value = true;
+  loadFailed.value = false;
   try {
     const res = await auditApi.list({
       page: p,
@@ -98,6 +107,8 @@ async function load(p = page.value) {
     list.value = res.list;
     total.value = res.pagination.total;
     page.value = p;
+  } catch (e) {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

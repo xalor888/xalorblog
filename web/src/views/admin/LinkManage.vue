@@ -27,7 +27,9 @@
 
     <!-- 列表 -->
     <div class="table-card card">
-      <el-table ref="tableRef" :data="list" v-loading="loading && !list.length" stripe @selection-change="onSelectionChange">
+      <StateBanner v-if="loadFailed" message="加载友链列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
+      <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <el-table ref="tableRef" v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
         <el-table-column type="selection" width="44" />
         <el-table-column label="网站" min-width="200">
           <template #default="{ row }">
@@ -63,6 +65,9 @@
             <el-button size="small" link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <span>还没有友链</span>
+        </template>
       </el-table>
 
       <!-- 批量操作 -->
@@ -81,6 +86,8 @@
 import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { linkApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { useIsMobile } from '@/composables/useMedia';
@@ -91,6 +98,7 @@ const isMobile = useIsMobile();
 
 const list = ref([]);
 const loading = ref(false);
+const loadFailed = ref(false);
 const status = ref('all');
 const keyword = ref('');
 
@@ -104,11 +112,14 @@ function statusType(s) {
 
 async function load() {
   loading.value = true;
+  loadFailed.value = false;
   try {
     list.value = await linkApi.adminList({
       status: status.value,
       keyword: keyword.value.trim() || undefined,
     });
+  } catch (e) {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

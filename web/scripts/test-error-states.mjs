@@ -71,10 +71,12 @@ console.log('\n【每个加载函数都要有可观察的失败标志】');
 
 console.log('\n【失败标志必须真的被模板用上（声明了不用等于没做）】');
 {
-  // 归档页的三态必须互斥：只在「非加载中、非失败、确实为空」时才说「还没有文章」
+  // 归档页的三态必须互斥：骨架（loading）→ 失败 → 空态 → 时间线。
+  // 空态排在 loading 分支之后，因此判据是「非失败且确实为空」；
+  // 仍要求 `!failed`，否则失败会被空态文案盖住（U4 之前的原缺陷）。
   const ar = read('views/site/Archive.vue');
-  ok('Archive 的空态绑了「非加载中且非失败」',
-    /v-if="!loading && !failed && !yearGroups\.length"/.test(ar));
+  ok('Archive 的空态在骨架之后，且非失败',
+    /v-else-if="!failed && !yearGroups\.length"/.test(ar));
   ok('Archive 的失败态是独立分支（不能和空态合并）',
     /v-else-if="failed"/.test(ar));
   ok('Archive 的失败态有 role="alert"', /state-error[\s\S]{0,80}role="alert"|role="alert"[\s\S]{0,80}state-error/.test(ar));

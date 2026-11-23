@@ -28,7 +28,9 @@
 
     <!-- 列表 -->
     <div class="table-card card">
-      <el-table ref="tableRef" :data="list" v-loading="loading && !list.length" stripe @selection-change="onSelectionChange">
+      <StateBanner v-if="loadFailed" message="加载留言列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load(page)" />
+      <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <el-table ref="tableRef" v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
         <el-table-column type="selection" width="44" />
         <el-table-column label="昵称" width="130">
           <template #default="{ row }">
@@ -74,6 +76,9 @@
             <el-button v-if="!isMobile" size="small" link type="danger" @click="banIp(row)">封禁 IP</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <span>还没有留言</span>
+        </template>
       </el-table>
 
       <!-- 批量操作 -->
@@ -130,6 +135,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { messageApi, securityApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { getCachedAdminPath } from '@/utils/adminPath';
@@ -144,6 +151,7 @@ const isMobile = useIsMobile();
 
 const list = ref([]);
 const loading = ref(false);
+const loadFailed = ref(false);
 const status = ref('all');
 const aiOnly = ref(false);
 const keyword = ref('');
@@ -174,6 +182,7 @@ function onReplyClosed() { if (trap.value) trap.value.disengage(); }
 
 async function load(p = page.value) {
   loading.value = true;
+  loadFailed.value = false;
   try {
     const res = await messageApi.adminList({
       page: p,
@@ -185,6 +194,8 @@ async function load(p = page.value) {
     list.value = res.list;
     total.value = res.pagination.total;
     page.value = p;
+  } catch (e) {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

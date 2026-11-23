@@ -19,11 +19,15 @@
         </button>
       </nav>
 
+      <!-- 加载骨架：原来 loading 时整页只有标题，时间线是一片空白，
+           读者无法判断是在加载还是页面坏了；骨架同时预留了列表高度。 -->
+      <SkeletonList v-if="loading" :count="4" :cover="false" class="archive-loading" />
+
       <!-- 空态：`yearGroups` 为空时原来整页只剩一个 h1「归档」，正文一片空白。
            其他 6 个列表页（文章/标签/收藏/历史/友链/留言）都有空态，只有这里漏了。
            文案要给出**事实**而不是「暂无数据」：读者需要知道是"还没有文章"还是"加载失败"，
            以及下一步能去哪。加载失败另有分支（见下面的 error 块）。 -->
-      <div v-if="!loading && !failed && !yearGroups.length" class="empty-state">
+      <div v-else-if="!failed && !yearGroups.length" class="empty-state">
         <div class="icon-wrap"><XIcon name="Calendar" :size="30" /></div>
         <p>还没有已发布的文章</p>
         <p class="empty-hint">文章发布后会按年份自动出现在这里</p>
@@ -81,6 +85,7 @@
 <script setup>
 import { ref, computed, onMounted, watchEffect } from 'vue';
 import XIcon from '@/components/ui/XIcon.vue';
+import SkeletonList from '@/components/ui/SkeletonList.vue';
 import { articleApi } from '@/api';
 import { useSiteStore } from '@/stores/site';
 import { applyPageMeta } from '@/utils/pageMeta';

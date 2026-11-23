@@ -1,12 +1,19 @@
 <template>
   <div class="security-manage">
-    <div v-if="loadError" class="panel load-error">
+    <div v-if="loading" class="panel security-skeleton" role="status" aria-live="polite">
+      <span class="sr-only">安全数据加载中，请稍候</span>
+      <div v-for="i in 5" :key="i" class="ss-row" aria-hidden="true">
+        <span class="ss-icon"></span><span class="ss-line"></span>
+      </div>
+    </div>
+
+    <div v-else-if="loadError" class="panel load-error" role="alert">
       <XIcon name="ShieldAlert" :size="22" />
       <p>安全数据加载失败</p>
       <button class="export-btn" type="button" @click="refresh">重试</button>
     </div>
     <!-- 安全状态卡片 -->
-    <div class="sec-cards">
+    <div v-if="!loading" class="sec-cards">
       <div class="sec-card">
         <div class="sec-card-icon shield">
           <XIcon name="ShieldCheck" :size="20" />
@@ -46,7 +53,7 @@
     </div>
 
     <!-- 攻击类型分布 -->
-    <div v-if="Object.keys(stats.type_counts || {}).length" class="panel">
+    <div v-if="!loading && Object.keys(stats.type_counts || {}).length" class="panel">
       <div class="panel-head">
         <h3 class="panel-title"><XIcon name="BarChart3" :size="16" /> 攻击类型分布</h3>
       </div>
@@ -59,7 +66,7 @@
     </div>
 
     <!-- 攻击事件日志 -->
-    <div class="panel">
+    <div v-if="!loading" class="panel">
       <div class="panel-head">
         <h3 class="panel-title"><XIcon name="Activity" :size="16" /> 攻击拦截日志</h3>
         <button class="export-btn" title="导出 CSV" @click="exportCsv">
@@ -82,7 +89,7 @@
     </div>
 
     <!-- 封禁列表 -->
-    <div class="panel">
+    <div v-if="!loading" class="panel">
       <div class="panel-head">
         <h3 class="panel-title"><XIcon name="Ban" :size="16" /> 封禁中的 IP</h3>
       </div>
@@ -111,7 +118,7 @@
     </div>
 
     <!-- 管理员操作审计 -->
-    <div class="panel">
+    <div v-if="!loading" class="panel">
       <div class="panel-head">
         <h3 class="panel-title"><XIcon name="History" :size="16" /> 管理员操作审计</h3>
         <button class="export-btn" title="导出 CSV" @click="exportAuditCsv">
@@ -134,7 +141,7 @@
     </div>
 
     <!-- 登录会话 -->
-    <div class="panel">
+    <div v-if="!loading" class="panel">
       <div class="panel-head">
         <h3 class="panel-title"><XIcon name="MonitorSmartphone" :size="16" /> 登录会话</h3>
         <div class="panel-actions">
@@ -177,7 +184,7 @@
     </div>
 
     <!-- WAF 防护设置 -->
-    <div class="panel" v-if="cfg">
+    <div class="panel" v-if="!loading && cfg">
       <div class="panel-head">
         <h3 class="panel-title"><XIcon name="SlidersHorizontal" :size="16" /> WAF 防护设置</h3>
         <div class="panel-actions">
@@ -286,6 +293,7 @@ const sessions = ref([]);
 const auditLogs = ref([]);
 const passValid = ref(false);
 const loadError = ref(false);
+const loading = ref(true);
 
 const TYPE_LABELS = {
   waf: 'WAF 拦截',
@@ -350,6 +358,8 @@ function exportAuditCsv() {
 }
 
 async function refresh() {
+  loading.value = true;
+  loadError.value = false;
   try {
     const [sec, sess, audit] = await Promise.all([
       securityApi.overview(),
@@ -368,6 +378,8 @@ async function refresh() {
     loadError.value = false;
   } catch (e) {
     loadError.value = true;
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -556,6 +568,19 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.security-skeleton { display: grid; gap: 12px; padding: 20px; }
+.ss-row { display: flex; align-items: center; gap: 14px; height: 48px; }
+.ss-icon { width: 34px; height: 34px; border-radius: 8px; background: var(--bg-soft); flex: none; }
+.ss-line {
+  width: 44%;
+  height: 15px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
+  background-size: 200% 100%;
+  animation: ss-shimmer 1.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .ss-line { animation: none; } }
+@keyframes ss-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .security-manage {
   display: flex;
   flex-direction: column;

@@ -63,6 +63,12 @@
         <div v-if="notesLoading" class="skeleton-list">
           <div v-for="i in 3" :key="i" class="skeleton"></div>
         </div>
+        <div v-else-if="notesFailed" class="notes-error" role="alert">
+          <p>手记加载失败，可能是网络波动或服务暂时不可用</p>
+          <button class="hero-retry" type="button" :disabled="notesLoading" @click="retryNotes">
+            <XIcon name="RefreshCw" :size="14" /> 重试
+          </button>
+        </div>
         <div v-else-if="notes.length" class="note-list">
           <NoteCard
             v-for="n in notes"
@@ -73,9 +79,7 @@
             :like-action="onLike"
           />
         </div>
-        <p v-else class="empty">
-          {{ notesFailed ? '手记加载失败，请刷新页面重试' : '还没有手记，等待第一条 ✍️' }}
-        </p>
+        <p v-else class="empty">还没有手记，等待第一条 ✍️</p>
       </section>
 
       <!-- ============ 最近文章 ============ -->
@@ -208,6 +212,11 @@ async function onLike(note) {
 
 function retry() {
   home.load(true);
+  loadNotes();
+}
+
+/** 只重试手记区块：名片已经成功时不该整页重取 */
+function retryNotes() {
   loadNotes();
 }
 
@@ -539,7 +548,7 @@ onMounted(() => {
 }
 .block-more:hover { color: var(--accent-text); }
 
-.note-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.note-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); min-height: 326px; }
 .skeleton-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .skeleton {
   height: 100px;
@@ -552,6 +561,19 @@ onMounted(() => {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
 }
+.notes-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  min-height: 326px;
+  justify-content: center;
+}
+
 .empty {
   margin: 0;
   padding: 16px;
@@ -560,6 +582,10 @@ onMounted(() => {
   color: var(--text-3);
   border: 1px dashed var(--line);
   border-radius: 14px;
+  min-height: 326px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ============ 文章列表：行在卡片里，所以行本身不再叠一层框 ============ */

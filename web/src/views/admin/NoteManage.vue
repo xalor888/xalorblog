@@ -37,9 +37,11 @@
     </div>
 
     <div class="card table-card">
-      <el-table
+      <StateBanner v-if="loadFailed" message="加载手记列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
+      <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <el-table v-else-if="!loadFailed"
         :data="list"
-        v-loading="loading"
+        v-loading="loading && !!list.length"
         stripe
         @selection-change="(rows) => (selection = rows)"
       >
@@ -77,6 +79,9 @@
             <el-button size="small" link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <span>还没有手记，点「写手记」发布第一条</span>
+        </template>
       </el-table>
 
       <div class="pager">
@@ -97,6 +102,8 @@ import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { noteApi } from '@/api';
 import { adminHref } from '@/utils/adminPath';
 import { formatDateTime } from '@/utils/format';
@@ -107,6 +114,7 @@ const isMobile = useIsMobile();
 
 const list = ref([]);
 const loading = ref(false);
+const loadFailed = ref(false);
 const selection = ref([]);
 const busyId = ref(null);
 const query = reactive({ keyword: '', status: 'all', sort: 'latest' });
@@ -114,6 +122,7 @@ const pagination = reactive({ page: 1, pageSize: 10, total: 0 });
 
 async function load() {
   loading.value = true;
+  loadFailed.value = false;
   try {
     const data = await noteApi.adminList({
       page: pagination.page,
@@ -125,7 +134,7 @@ async function load() {
     list.value = data?.list || [];
     Object.assign(pagination, { total: data?.pagination?.total || 0 });
   } catch (e) {
-    /* 拦截器已提示 */
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

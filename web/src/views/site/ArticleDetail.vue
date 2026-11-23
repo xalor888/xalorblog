@@ -24,7 +24,7 @@
 
       <!-- 加载失败（文章不存在 / 网络异常） -->
       <div v-else-if="loadError" class="detail-main">
-        <div class="load-error fade-up">
+        <div class="load-error fade-up" role="alert">
           <span class="le-float" aria-hidden="true">?</span>
           <p class="le-code">{{ loadErrorCode }}</p>
           <h2 class="le-title">{{ loadError }}</h2>

@@ -25,7 +25,9 @@
 
     <!-- 分类列表 -->
     <div class="table-card card">
-      <el-table :data="filteredList" v-loading="loading && !list.length" stripe>
+      <StateBanner v-if="loadFailed" message="加载分类列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
+      <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <el-table v-else-if="!loadFailed" :data="filteredList" v-loading="loading && !!list.length" stripe>
         <el-table-column label="名称" min-width="160">
           <template #default="{ row }">
             <div class="name-cell">
@@ -52,6 +54,10 @@
             <el-button size="small" link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <span v-if="searchKey">没有匹配的分类</span>
+          <span v-else>还没有分类，先创建一个</span>
+        </template>
       </el-table>
     </div>
 
@@ -104,6 +110,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { categoryApi } from '@/api';
 import { THEME_COLORS } from '@/stores/theme';
 import { useIsMobile } from '@/composables/useMedia';
@@ -117,6 +125,7 @@ const DEFAULT_CATEGORY_COLOR = THEME_COLORS[0].value;
 const list = ref([]);
 const searchKey = ref('');
 const loading = ref(false);
+const loadFailed = ref(false);
 const creating = ref(false);
 const exporting = ref(false);
 const dialogVisible = ref(false);
@@ -147,8 +156,11 @@ function onDialogClosed() { if (trap.value) trap.value.disengage(); }
 
 async function load() {
   loading.value = true;
+  loadFailed.value = false;
   try {
     list.value = await categoryApi.list();
+  } catch (e) {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

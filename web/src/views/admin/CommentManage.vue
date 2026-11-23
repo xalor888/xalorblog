@@ -40,7 +40,9 @@
 
     <!-- 列表 -->
     <div class="table-card card">
-      <el-table ref="tableRef" :data="list" v-loading="loading && !list.length" stripe @selection-change="onSelectionChange">
+      <StateBanner v-if="loadFailed" message="加载评论列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load(page)" />
+      <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <el-table ref="tableRef" v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
         <el-table-column type="selection" width="44" />
         <el-table-column label="评论者" width="150">
           <template #default="{ row }">
@@ -105,6 +107,9 @@
             <el-button size="small" link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <span>还没有评论</span>
+        </template>
       </el-table>
 
       <!-- 批量操作 -->
@@ -136,6 +141,8 @@ import { ref, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { commentApi, articleApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { getCachedAdminPath } from '@/utils/adminPath';
@@ -150,6 +157,7 @@ const isMobile = useIsMobile();
 
 const list = ref([]);
 const loading = ref(false);
+const loadFailed = ref(false);
 const page = ref(1);
 const pageSize = 10;
 const total = ref(0);
@@ -169,6 +177,7 @@ function statusType(s) {
 
 async function load(p = page.value) {
   loading.value = true;
+  loadFailed.value = false;
   try {
     const res = await commentApi.adminList({
       page: p,
@@ -181,6 +190,8 @@ async function load(p = page.value) {
     list.value = res.list;
     total.value = res.pagination.total;
     page.value = p;
+  } catch (e) {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

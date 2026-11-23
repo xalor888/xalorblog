@@ -40,7 +40,7 @@
         <!-- 文章列 -->
         <div class="feed">
           <SkeletonList v-if="loading" :count="4" />
-          <div v-else-if="homeError" class="home-error">
+          <div v-else-if="homeError" class="home-error" role="alert">
             <p>内容加载失败，请检查网络后重试</p>
             <button class="more-btn" @click="retryHome">
               重新加载 <XIcon name="RefreshCw" :size="15" />

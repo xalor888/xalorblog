@@ -21,11 +21,19 @@
       <!-- 读失败（429 刮取窗 / 403 闸门 / 网络错误）必须有独立分支。
            若与 404 共用 v-else 落到下面的 article，note 仍是 null，
            模板读 note.published_at 会抛渲染异常 → 整页空白 -->
-      <div v-else-if="!note" class="empty-card sg-liquid">
+      <div v-else-if="failed" class="empty-card sg-liquid state-error" role="alert">
         <p class="empty-code">!</p>
         <p>{{ failedHint }}</p>
         <button class="back-btn" @click="reload">重试</button>
         <router-link to="/notes" class="back-btn">返回手记列表</router-link>
+      </div>
+
+      <!-- 兜底：既没有 note 也没有进入失败/404 分支（理论上不该发生），
+           也不能让模板去读 note.published_at 把整页渲染打崩。 -->
+      <div v-else-if="!note" class="empty-card sg-liquid state-error" role="alert">
+        <p class="empty-code">!</p>
+        <p>手记内容不可用，请稍后重试。</p>
+        <button class="back-btn" @click="reload">重试</button>
       </div>
 
       <article v-else class="note-article sg-liquid">
@@ -82,6 +90,7 @@ const home = useHomeStore();
 const note = ref(null);
 const loading = ref(true);
 const notFound = ref(false);
+const failed = ref(false);
 /** 读失败的原因文案（429 与其它错误要区分，前者是「稍后再来」而非「坏了」） */
 const failedHint = ref('手记加载失败，请稍后重试。');
 const liked = ref(false);
@@ -97,6 +106,7 @@ const rendered = computed(() => addImgAttrs(renderMarkdown(note.value?.content |
 async function load(id) {
   loading.value = true;
   notFound.value = false;
+  failed.value = false;
   note.value = null;
   try {
     note.value = await noteApi.detail(id);
@@ -105,8 +115,10 @@ async function load(id) {
     if (status === 404) {
       notFound.value = true;
     } else if (status === 429) {
+      failed.value = true;
       failedHint.value = '阅读过于频繁，请稍等一会儿再试。';
     } else {
+      failed.value = true;
       failedHint.value = '手记加载失败，请稍后重试。';
     }
   } finally {

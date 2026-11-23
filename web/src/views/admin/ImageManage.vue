@@ -23,11 +23,12 @@
       </div>
     </div>
 
-    <div v-if="loading" v-loading="true" class="loading-block"></div>
+    <StateBanner v-if="loadFailed" message="图片列表加载失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load" />
+    <TableSkeleton v-if="loading && !files.length" :rows="6" />
 
-    <el-empty v-else-if="!files.length" description="暂未上传图片" />
+    <el-empty v-else-if="!loadFailed && !files.length" description="暂未上传图片" />
 
-    <div v-else class="image-grid">
+    <div v-else-if="!loadFailed" class="image-grid">
       <div v-for="f in visibleFiles" :key="f.name" class="image-cell">
         <div class="thumb">
           <!-- img 不能直接键盘化（它没有可激活语义），用 button 包裹：
@@ -85,12 +86,15 @@ import { ref, computed, onMounted } from 'vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { imagesApi, uploadApi } from '@/api';
 import { formatDateTime } from '@/utils/format';
 
 const files = ref([]);
 const searchKey = ref('');
 const loading = ref(false);
+const loadFailed = ref(false);
 const cleaning = ref(false);
 const uploading = ref(false);
 const previewOpen = ref(false);
@@ -139,6 +143,7 @@ function onPreviewClosed() { if (trap.value) trap.value.disengage(); }
 
 function load() {
   loading.value = true;
+  loadFailed.value = false;
   imgPage.value = 1; // 列表变化后回到第一页
   imagesApi
     .list()
@@ -147,7 +152,9 @@ function load() {
       // used 保留后端引用标记（强制 false 会让"引用中"徽章与删除禁用全部失效）
       files.value = (Array.isArray(res) ? res : []).map((f) => ({ ...f, used: !!f.used }));
     })
-    .catch(() => ElMessage.error('加载图片列表失败'))
+    .catch(() => {
+      loadFailed.value = true;
+    })
     .finally(() => (loading.value = false));
 }
 

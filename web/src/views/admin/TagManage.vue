@@ -30,7 +30,9 @@
 
     <!-- 标签列表 -->
     <div class="table-card card">
-      <el-table :data="filteredList" v-loading="loading && !list.length" stripe>
+      <StateBanner v-if="loadFailed" message="加载标签列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
+      <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <el-table v-else-if="!loadFailed" :data="filteredList" v-loading="loading && !!list.length" stripe>
         <el-table-column label="标签" min-width="200">
           <template #default="{ row }">
             <span class="tag-name"># {{ row.name }}</span>
@@ -47,6 +49,10 @@
             <el-button size="small" link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <span v-if="searchKey">没有匹配的标签</span>
+          <span v-else>还没有标签，先在上方创建一个</span>
+        </template>
       </el-table>
     </div>
   </div>
@@ -56,12 +62,15 @@
 import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
+import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { tagApi } from '@/api';
 import { downloadBlob } from '@/utils/download';
 
 const list = ref([]);
 const searchKey = ref('');
 const loading = ref(false);
+const loadFailed = ref(false);
 const creating = ref(false);
 const exporting = ref(false);
 const newName = ref('');
@@ -74,8 +83,11 @@ const filteredList = computed(() => {
 
 async function load() {
   loading.value = true;
+  loadFailed.value = false;
   try {
     list.value = await tagApi.list();
+  } catch (e) {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

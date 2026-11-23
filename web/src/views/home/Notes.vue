@@ -8,7 +8,14 @@
       </header>
 
       <div v-if="loading && !list.length" class="skeleton-list">
-        <div v-for="i in 4" :key="i" class="skeleton"></div>
+        <div v-for="i in 2" :key="i" class="skeleton"></div>
+      </div>
+
+      <div v-else-if="failed" class="state-error" role="alert">
+        <p>手记加载失败，可能是网络波动或服务暂时不可用</p>
+        <button class="more-btn" type="button" :disabled="loading" @click="retry">
+          <XIcon name="RefreshCw" :size="15" /> 重试
+        </button>
       </div>
 
       <div v-else-if="list.length" class="note-list">
@@ -22,7 +29,7 @@
         />
       </div>
 
-      <p v-else class="empty">{{ failed ? '加载失败，请刷新页面重试' : '还没有手记。' }}</p>
+      <p v-else class="empty">还没有手记。</p>
 
       <div v-if="hasMore" class="more-wrap">
         <button class="more-btn" :disabled="loading" @click="loadMore">
@@ -70,6 +77,10 @@ async function fetchPage(p) {
   } finally {
     loading.value = false;
   }
+}
+
+function retry() {
+  fetchPage(1);
 }
 
 function loadMore() {
@@ -137,8 +148,8 @@ onMounted(() => {
   font-size: 13.5px;
   color: var(--text-3);
 }
-.note-list { display: grid; gap: 14px; }
-.skeleton-list { display: grid; gap: 14px; }
+.note-list { display: grid; gap: 14px; min-height: 288px; }
+.skeleton-list { display: grid; gap: 14px; min-height: 288px; }
 .skeleton {
   height: 132px;
   border-radius: var(--radius);
@@ -151,9 +162,27 @@ onMounted(() => {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
 }
+.state-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 16px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: center;
+  min-height: 288px;
+  justify-content: center;
+}
+
 .empty {
   padding: 40px 20px;
   text-align: center;
+  min-height: 288px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 13.5px;
   color: var(--text-3);
   border: 1px dashed var(--border);
