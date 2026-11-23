@@ -474,7 +474,7 @@ onMounted(() => {
 .content-article {
   font-size: 0.8rem;
   color: var(--text-3);
-  transition: color 0.2s;
+  transition: color var(--dur-base);
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;

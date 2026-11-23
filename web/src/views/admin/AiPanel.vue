@@ -590,7 +590,7 @@ defineExpose({
      在页面右侧留下一条阴影带 */
   visibility: hidden;
   box-shadow: none;
-  transition: transform 0.26s var(--ease), visibility 0.26s;
+  transition: transform var(--dur-base) var(--ease), visibility var(--dur-base);
 }
 
 .ai-panel.open {

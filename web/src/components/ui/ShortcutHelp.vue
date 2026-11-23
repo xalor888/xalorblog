@@ -148,7 +148,7 @@ defineExpose({ openHelp });
   backdrop-filter: var(--lg-scrim-blur);
   -webkit-backdrop-filter: var(--lg-scrim-blur);
   z-index: var(--z-scrim);
-  animation: fadeIn 0.18s ease;
+  animation: fadeIn var(--dur-fast) ease;
 }
 
 .help-modal {
@@ -166,7 +166,7 @@ defineExpose({ openHelp });
   overflow: hidden;
   backdrop-filter: var(--lg-blur);
   -webkit-backdrop-filter: var(--lg-blur);
-  animation: slideDown 0.22s var(--ease-out);
+  animation: slideDown var(--dur-base) var(--ease-out);
 }
 
 @keyframes fadeIn {

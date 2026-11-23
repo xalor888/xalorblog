@@ -1092,7 +1092,7 @@ onUnmounted(() => {
 
 .ticker-slide-enter-active,
 .ticker-slide-leave-active {
-  transition: opacity 0.26s var(--ease-out);
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 
 .ticker-slide-enter-from,
@@ -1120,7 +1120,7 @@ onUnmounted(() => {
 /* 路由过渡 */
 .page-enter-active,
 .page-leave-active {
-  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
 }
 
 .page-enter-from {
@@ -1137,7 +1137,7 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .page-enter-active,
   .page-leave-active {
-    transition: opacity 0.12s ease !important;
+    transition: opacity var(--dur-fast) ease !important;
   }
   .page-enter-from,
   .page-leave-to {
@@ -1396,7 +1396,7 @@ onUnmounted(() => {
 
 .pop-enter-active,
 .pop-leave-active {
-  transition: all 0.25s var(--ease);
+  transition: all var(--dur-base) var(--ease);
 }
 .pop-enter-from,
 .pop-leave-to {
@@ -1525,7 +1525,7 @@ onUnmounted(() => {
 
 .drawer-enter-active,
 .drawer-leave-active {
-  transition: all 0.22s var(--ease-out);
+  transition: all var(--dur-base) var(--ease-out);
 }
 
 .drawer-enter-from,

@@ -178,7 +178,7 @@ defineProps({
   opacity: 0;
   filter: blur(12px);
   transform: scale(1.04);
-  transition: opacity 0.5s var(--ease-out), filter 0.5s var(--ease-out), transform 0.7s var(--ease-out);
+  transition: opacity var(--dur-slow) var(--ease-out), filter var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
   position: relative;
   z-index: 1;
 }
@@ -194,7 +194,7 @@ defineProps({
 .cover-img.loaded + .cover-shimmer,
 .cover:has(.cover-img.loaded) .cover-shimmer {
   opacity: 0;
-  transition: opacity 0.3s;
+  transition: opacity var(--dur-slow);
 }
 
 /* 图片加载失败：隐藏破损图，显示占位 */

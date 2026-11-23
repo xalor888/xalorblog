@@ -529,7 +529,7 @@ onMounted(loadAll);
 }
 
 .dash-refresh :deep(svg) {
-  transition: transform 0.4s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 
 /* 统计卡片 */
@@ -1020,7 +1020,7 @@ onMounted(loadAll);
   height: 100%;
   border-radius: 999px;
   background: var(--accent);
-  transition: width 0.5s var(--ease-out);
+  transition: width var(--dur-slow) var(--ease-out);
 }
 
 .cat-count {
@@ -1129,7 +1129,7 @@ onMounted(loadAll);
 .int-bar {
   width: 7px;
   border-radius: 3px 3px 0 0;
-  transition: height 0.3s var(--ease);
+  transition: height var(--dur-slow) var(--ease);
 }
 
 .int-bar.cm {

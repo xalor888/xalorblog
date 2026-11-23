@@ -215,7 +215,7 @@ const avatarColor = computed(() => {
   border-radius: var(--radius-sm);
   padding: 10px 12px;
   margin: -10px -12px;
-  animation: flashHighlight 2.2s var(--ease-out);
+  animation: flashHighlight var(--dur-slow) var(--ease-out);
 }
 
 @keyframes flashHighlight {
@@ -420,7 +420,7 @@ const avatarColor = computed(() => {
 
 /* 展开/收起淡入 */
 .children-fade-enter-active {
-  transition: opacity 0.2s var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 
 .children-fade-enter-from {

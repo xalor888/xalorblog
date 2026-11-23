@@ -512,7 +512,7 @@ body::before {
    快照级过渡不逐元素重绘，渐变、玻璃、画布一起淡入淡出。 */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.3s;
+  animation-duration: var(--dur-slow);
   animation-timing-function: ease;
 }
 
@@ -524,8 +524,8 @@ body::before {
 .theme-transition *,
 .theme-transition *::before,
 .theme-transition *::after {
-  transition: background-color 0.35s ease, color 0.35s ease,
-    border-color 0.35s ease, filter 0.35s ease, fill 0.35s ease !important;
+  transition: background-color var(--dur-slow) ease, color var(--dur-slow) ease,
+    border-color var(--dur-slow) ease, filter var(--dur-slow) ease, fill var(--dur-slow) ease !important;
 }
 
 a {
@@ -699,7 +699,7 @@ select[aria-invalid='true'] {
   font-size: 0.88rem;
   font-weight: 600;
   text-decoration: none;
-  transition: top 0.18s var(--ease);
+  transition: top var(--dur-fast) var(--ease);
 }
 
 .skip-link:focus,
@@ -967,7 +967,7 @@ select:focus-visible,
 }
 
 .fade-up {
-  animation: fadeUp 0.5s var(--ease-out) both;
+  animation: fadeUp var(--dur-slow) var(--ease-out) both;
 }
 
 /* 骨架屏 */
@@ -1305,8 +1305,13 @@ select:focus-visible,
 }
 
 /* ============ Element Plus 组件圆角统一 ============ */
-.el-button {
+/* EP 的 `.el-button` 写死了 `transition: all .1s`（比本站 150–300ms 的
+   交互节奏快一档，点下去像硬切）。它在 node_modules 里，改不了源码；
+   用 `:root` 提高一级特指度覆盖时长，颜色/阴影过渡属性保持 EP 原样。
+   `test-motion.mjs` 锁住这条覆盖，防止依赖升级后悄悄回退。 */
+:root .el-button {
   border-radius: 10px;
+  transition-duration: var(--dur-base);
 }
 
 .el-input__wrapper,
@@ -1496,7 +1501,7 @@ select:focus-visible,
 .reveal {
   opacity: 0;
   transform: translateY(18px);
-  transition: opacity 0.55s var(--ease-out), transform 0.55s var(--ease-out);
+  transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
   will-change: opacity, transform;
 }
 
@@ -1509,7 +1514,7 @@ select:focus-visible,
 .reveal-stagger > * {
   opacity: 0;
   transform: translateY(16px);
-  transition: opacity 0.5s var(--ease-out), transform 0.5s var(--ease-out);
+  transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
   will-change: opacity, transform;
 }
 
@@ -1519,13 +1524,13 @@ select:focus-visible,
 }
 
 .reveal-stagger.in-view > *:nth-child(1) { transition-delay: 0.04s; }
-.reveal-stagger.in-view > *:nth-child(2) { transition-delay: 0.09s; }
-.reveal-stagger.in-view > *:nth-child(3) { transition-delay: 0.14s; }
-.reveal-stagger.in-view > *:nth-child(4) { transition-delay: 0.19s; }
-.reveal-stagger.in-view > *:nth-child(5) { transition-delay: 0.24s; }
-.reveal-stagger.in-view > *:nth-child(6) { transition-delay: 0.29s; }
-.reveal-stagger.in-view > *:nth-child(7) { transition-delay: 0.34s; }
-.reveal-stagger.in-view > *:nth-child(8) { transition-delay: 0.39s; }
+.reveal-stagger.in-view > *:nth-child(2) { transition-delay: 0.07s; }
+.reveal-stagger.in-view > *:nth-child(3) { transition-delay: 0.10s; }
+.reveal-stagger.in-view > *:nth-child(4) { transition-delay: 0.13s; }
+.reveal-stagger.in-view > *:nth-child(5) { transition-delay: 0.16s; }
+.reveal-stagger.in-view > *:nth-child(6) { transition-delay: 0.19s; }
+.reveal-stagger.in-view > *:nth-child(7) { transition-delay: 0.22s; }
+.reveal-stagger.in-view > *:nth-child(8) { transition-delay: 0.25s; }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal,
@@ -1722,7 +1727,7 @@ select:focus-visible,
    ============================================================ */
 .page-fade-enter-active,
 .page-fade-leave-active {
-  transition: opacity 0.18s var(--ease);
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
 .page-fade-enter-from,
@@ -1764,9 +1769,20 @@ select:focus-visible,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
+  }
+
+  /* `*` 选不中 View Transitions 伪元素；不显式压掉就会在「减少动态」下
+     仍然整页交叉淡化 300ms（theme.js 会优先走 startViewTransition）。 */
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-group(root) {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 
   /* 循环动画最需要单独处理：即使时长压到近零，
@@ -1812,7 +1828,7 @@ html[data-focus='on'] #float-dock,
 html[data-focus='on'] .ambient {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.28s var(--ease);
+  transition: opacity var(--dur-slow) var(--ease);
 }
 
 /* 正文卡片在沉浸模式下退成「纸」：去掉玻璃、边框、阴影，

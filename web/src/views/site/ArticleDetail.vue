@@ -1242,7 +1242,7 @@ onUnmounted(() => {
 
 .rp-toast-enter-active,
 .rp-toast-leave-active {
-  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease);
+  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
 }
 
 .rp-toast-enter-from,
@@ -1350,7 +1350,7 @@ onUnmounted(() => {
   border-radius: 0 3px 3px 0;
   transform-origin: left center;
   transform: scaleX(var(--p, 0));
-  transition: transform 0.1s linear;
+  transition: transform var(--dur-fast) linear;
   will-change: transform;
 }
 
@@ -1493,7 +1493,7 @@ onUnmounted(() => {
 
 .share-pop-enter-active,
 .share-pop-leave-active {
-  transition: all 0.18s var(--ease-out);
+  transition: all var(--dur-fast) var(--ease-out);
   transform-origin: top right;
 }
 
@@ -1526,7 +1526,7 @@ onUnmounted(() => {
   width: 0;
   border-radius: 1px;
   background: var(--accent);
-  transition: width 0.45s var(--ease-out);
+  transition: width var(--dur-slow) var(--ease-out);
 }
 
 .detail-title:hover::after {
@@ -1611,7 +1611,7 @@ onUnmounted(() => {
   max-height: 520px;
   min-height: 240px;
   object-fit: cover;
-  animation: coverFadeIn 0.8s var(--ease-out) both;
+  animation: coverFadeIn var(--dur-slow) var(--ease-out) both;
 }
 
 @keyframes coverFadeIn {
@@ -1914,7 +1914,7 @@ onUnmounted(() => {
   height: 100%;
   border-radius: 999px;
   background: var(--accent);
-  transition: width 0.1s linear;
+  transition: width var(--dur-fast) linear;
 }
 
 .td-list {
@@ -1965,12 +1965,12 @@ onUnmounted(() => {
 
 .toc-mask-enter-active,
 .toc-mask-leave-active {
-  transition: opacity 0.22s var(--ease-out);
+  transition: opacity var(--dur-base) var(--ease-out);
 }
 
 .toc-mask-enter-active .toc-drawer,
 .toc-mask-leave-active .toc-drawer {
-  transition: transform 0.26s var(--ease-out);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 .toc-mask-enter-from,
@@ -2028,7 +2028,7 @@ onUnmounted(() => {
 
 .like-btn.liked .heart {
   display: inline-flex;
-  animation: heartBeat 0.55s var(--ease-out);
+  animation: heartBeat var(--dur-slow) var(--ease-out);
 }
 
 @keyframes heartBeat {
@@ -2326,7 +2326,7 @@ onUnmounted(() => {
 
 .toc-collapse-enter-active,
 .toc-collapse-leave-active {
-  transition: all 0.22s var(--ease-out);
+  transition: all var(--dur-base) var(--ease-out);
   overflow: hidden;
 }
 
@@ -2420,7 +2420,7 @@ onUnmounted(() => {
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--amber)));
-  transition: width 0.1s linear;
+  transition: width var(--dur-fast) linear;
 }
 
 .rp-percent {

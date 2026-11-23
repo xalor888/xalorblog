@@ -72,7 +72,7 @@ onUnmounted(() => {
   z-index: var(--z-toast);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
   /* 不可见时把动画停掉。
      实测：这个条在**页面空闲时也一直有 animation 在 running 状态**
      （document.getAnimations() 里能抓到 rpSlide），

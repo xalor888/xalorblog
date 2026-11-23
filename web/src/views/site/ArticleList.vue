@@ -1178,7 +1178,7 @@ onMounted(async () => {
   background-size: cover;
   background-position: center;
   background-color: var(--bg-soft);
-  transition: transform 0.4s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 
 .grid-item:hover .grid-cover {

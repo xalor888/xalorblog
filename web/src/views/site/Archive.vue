@@ -321,7 +321,7 @@ onMounted(load);
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent));
-  transition: width 0.8s var(--ease-out);
+  transition: width var(--dur-slow) var(--ease-out);
 }
 
 /* 条目 */

@@ -406,7 +406,7 @@ async function submit() {
 /* 两步验证输入框入场动画 */
 .fade-slide-enter-active,
 .fade-slide-leave-active {
-  transition: opacity 0.25s var(--ease), transform 0.25s var(--ease);
+  transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease);
 }
 
 .fade-slide-enter-from,

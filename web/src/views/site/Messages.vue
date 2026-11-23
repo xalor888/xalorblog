@@ -499,7 +499,7 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-  transition: color 0.2s;
+  transition: color var(--dur-base);
 }
 
 .char-count.near {
@@ -508,7 +508,7 @@ onUnmounted(() => {
 
 /* 表情面板淡入 */
 .emoji-fade-enter-active {
-  transition: opacity 0.18s var(--ease);
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
 .emoji-fade-enter-from {

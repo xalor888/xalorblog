@@ -358,7 +358,7 @@ onMounted(load);
 
 .site-name {
   font-weight: 600;
-  transition: color 0.2s;
+  transition: color var(--dur-base);
 }
 
 .site-name:hover {

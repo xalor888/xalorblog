@@ -298,7 +298,7 @@ defineExpose({ open });
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s var(--ease);
+  transition: all var(--dur-base) var(--ease);
   border: 1px solid rgba(255, 255, 255, 0.26);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
@@ -346,7 +346,7 @@ defineExpose({ open });
   object-fit: contain;
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  transition: transform 0.18s var(--ease-out);
+  transition: transform var(--dur-fast) var(--ease-out);
   transform-origin: center center;
   user-select: none;
   -webkit-user-drag: none;
@@ -382,7 +382,7 @@ defineExpose({ open });
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s var(--ease);
+  transition: background var(--dur-base) var(--ease);
 }
 
 .lb-ctrl:hover {
@@ -412,7 +412,7 @@ defineExpose({ open });
 
 .lightbox-enter-active,
 .lightbox-leave-active {
-  transition: opacity 0.25s var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 
 .lightbox-enter-from,
@@ -421,7 +421,7 @@ defineExpose({ open });
 }
 
 .lightbox-enter-active .lb-img {
-  animation: lbZoom 0.3s var(--ease-out);
+  animation: lbZoom var(--dur-slow) var(--ease-out);
 }
 
 @keyframes lbZoom {

@@ -284,7 +284,7 @@ async function logout() {
   z-index: var(--z-nav);
   backdrop-filter: var(--lg-blur);
   -webkit-backdrop-filter: var(--lg-blur);
-  transition: width 0.25s var(--ease);
+  transition: width var(--dur-base) var(--ease);
 }
 
 .admin-side.collapsed {
@@ -410,7 +410,7 @@ async function logout() {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  transition: margin-left 0.25s var(--ease);
+  transition: margin-left var(--dur-base) var(--ease);
 }
 
 .admin-side.collapsed + .admin-main {
@@ -552,7 +552,7 @@ async function logout() {
   align-items: center;
   justify-content: center;
   color: var(--white);
-  transition: transform 0.15s var(--ease);
+  transition: transform var(--dur-fast) var(--ease);
 }
 
 .accent-opt:hover {
@@ -591,7 +591,7 @@ async function logout() {
 
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.25s var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 .fade-enter-from,
 .fade-leave-to {
@@ -604,7 +604,7 @@ async function logout() {
   .admin-side {
     width: 232px;
     transform: translateX(-105%);
-    transition: transform 0.28s var(--ease);
+    transition: transform var(--dur-slow) var(--ease);
   }
   .admin-side.collapsed {
     width: 232px; /* 抽屉态不受桌面折叠记忆影响 */

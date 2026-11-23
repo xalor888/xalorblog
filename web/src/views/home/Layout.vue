@@ -483,7 +483,7 @@ onUnmounted(() => {
   min-width: 0;
 }
 /* 路由切换：与博客一致的淡入上浮 */
-.page-enter-active, .page-leave-active { transition: opacity 0.24s var(--ease), transform 0.24s var(--ease); }
+.page-enter-active, .page-leave-active { transition: opacity var(--dur-base) var(--ease), transform var(--dur-base) var(--ease); }
 .page-enter-from { opacity: 0; transform: translateY(8px); }
 .page-leave-to { opacity: 0; transform: translateY(-4px); }
 

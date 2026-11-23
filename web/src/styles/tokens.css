@@ -79,7 +79,6 @@
   --text-3-dark: #8d8471;   /* 弱化（暗色 WCAG AA 4.92:1） */
   --border-dark: #332e26;
   --line-dark: #3d372c;
-  --accent-dark: #f06a4e;
   --accent-soft-dark: #3a241e;
   --accent-deep-dark: #ff8a6e;
 
@@ -103,7 +102,6 @@
   /* ---------- 过渡 ---------- */
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur: 0.22s;
 
   /* ---------- 布局 ---------- */
   --nav-h: 64px;
@@ -261,7 +259,7 @@
   --accent-text: var(--accent-deep-dark);
   /* 深色下实心按钮的底色：不能跟着 --accent 提亮（白字会糊），
      保持在浅色主色的饱和度上即可。
-     ⚠ 这里必须**继续压深**，不能直接复用 --accent-dark (#f06a4e)：
+     ⚠ 这里必须**继续压深**，不能直接复用提亮后的主色：
      白字压上去只有 3.05:1，比浅色主题还差。theme.js 在深色下写的也是
      shade(accent, 0.24)，与浅色同一份值 —— 所以这里用与浅色相同的字面量，
      首屏与挂载后一致，不会闪。 */
@@ -470,6 +468,9 @@
   --dur-fast: 0.15s;
   --dur-base: 0.22s;
   --dur-slow: 0.3s;
+  /* 兼容别名：历史组件写了 157 处 var(--dur)。只做别名，不再保留第二份
+     0.22s 字面量，避免两处漂移；新代码用 --dur-fast/base/slow。 */
+  --dur: var(--dur-base);
 }
 
 /* Element Plus 静态兜底色板（JS 未执行时的最后兜底） */
