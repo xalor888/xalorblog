@@ -310,7 +310,7 @@
 ## Round 9 — U5 动效令牌化 / U6 关键页面截图基线（2026-11-23）
 - 支柱：U UI（第五、六项，收口 P/U）。
 - 改动：
-  1. 新增第 44 道构建门禁 `web/scripts/test-motion.mjs`（**43 条断言，含 15 条自检**），把 U5 从「设计约定」变成可失败契约：
+  1. 新增第 44 道构建门禁 `web/scripts/test-motion.mjs`（**45 条断言，含 17 条自检**），把 U5 从「设计约定」变成可失败契约：
      - `tokens.css` 只允许一份动效刻度：`--dur-fast 0.15s / --dur-base 0.22s / --dur-slow 0.3s`，三者必须 150–300ms 且单调；历史 157 处 `var(--dur)` 只保留为 `var(--dur-base)` 的**别名**，不再保留第二份 `0.22s` 字面量；
      - 扫描全部 `.css` + `.vue <style>` 的 `transition` / `transition-duration`，裸 `0.2s` 一律判红；跨行 transition 的续行也在扫描范围内；
      - 一次性动画（不带 `infinite`）同样必须取令牌且 ≤300ms；环境动画（骨架微光 / 旋转 / 呼吸 / 轨道）保留自身节奏，但禁止 `!important` 抢回 reduced-motion 压掉的时长；

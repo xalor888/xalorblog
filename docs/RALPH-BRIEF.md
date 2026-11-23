@@ -57,7 +57,7 @@
 - [x] U2 响应式 390/768/1024/1440 无横向滚动；触控目标 ≥44px；双站导航一致。
 - [x] U3 可访问性门禁扩展：焦点可见、对比度 AA、标题层级、`prefers-reduced-motion`、图标按钮 aria-label；另加导航 `aria-current`、键盘可达、地标名称与跳过导航门禁（`test-a11y-interactive` 59 条）。
 - [x] U4 每个数据视图具备 loading 骨架 / 空态 / 错误态 / 重试；首屏图片与卡片预留尺寸（CLS 目标 <0.1）。`test-data-states` 141 条覆盖 10 个公开视图 + 9 个后台列表 + 2 个面板；生产 5 页 CLS 0。
-- [x] U5 动效统一 150–300ms、有 reduced-motion 分支；暗色/亮色 token 对齐。`test-motion` 43 条锁定时长令牌、EP 按钮覆盖、视图过渡降级与暗色映射；5 页运行时 0 个交互过渡越界。
+- [x] U5 动效统一 150–300ms、有 reduced-motion 分支；暗色/亮色 token 对齐。`test-motion` 45 条锁定时长令牌、EP 按钮覆盖、视图过渡降级与暗色映射；5 页运行时 0 个交互过渡越界。
 - [x] U6 关键页面截图基线（博客首页、文章页、主页、后台仪表盘、编辑器、AI 面板）存 `docs/ralph-shots/`，改造前后各一组（`r9-before` / `r9-after`，另附亮色两张）。
 
 ### A AI Agent

@@ -98,25 +98,38 @@ function motionProblems(line, { autofill = false, reducedMotion = false } = {}) 
   const isAnimationDuration = /animation-duration\s*:/.test(line);
   if (!isTransition && !isTransitionDuration && !isAnimation && !isAnimationDuration) return problems;
 
-  const times = timesIn(line);
-  if (!times.length) return problems;
+  // 显式关闭动效不是「漏写时长」。
+  if (/animation\s*:\s*none/.test(line) || /transition\s*:\s*none/.test(line)) return problems;
 
   // 环境动画（infinite）：保留自身节奏，但不得用 !important 抢回被 reduced-motion 压掉的时长。
-  if (isAnimation || isAnimationDuration) {
-    if (/infinite/.test(line)) {
-      if (/!important/.test(line)) problems.push(`环境动画不得 !important：${line.trim()}`);
-      return problems;
-    }
+  if ((isAnimation || isAnimationDuration) && /infinite/.test(line)) {
+    if (/!important/.test(line)) problems.push(`环境动画不得 !important：${line.trim()}`);
+    return problems;
   }
 
-  for (const t of times) {
-    // 只在 reduced-motion 块里允许 0.01ms 的「瞬时完成」。
-    if (reducedMotion && /!important/.test(line) && t.ms <= 20) continue;
-    // autofill 填充色抑制：9999s 是延迟技巧，不是动效。
-    if (autofill && t.raw === '9999s') continue;
-    if (!DUR_TOKENS.some((tok) => line.includes(`var(${tok})`) || line.includes(`var(--dur)`))) {
-      problems.push(`裸时长 ${t.raw}（应取 ${DUR_TOKENS.join(' / ')}）：${line.trim()}`);
+  const times = timesIn(line);
+
+  // 整条声明至少要取一个时长令牌；不能因为同一行里别的属性用了令牌，
+  // 就把另一个属性的裸 `0.5s` 放过去（自检里有这个混排行反例）。
+  const hasDurationToken = /var\(\s*--dur(?:-fast|-base|-slow)?\s*[,)]/.test(line);
+
+  // 例外：reduced-motion 的 0.01ms!important / autofill 的 9999s。
+  // 如果这一行的时间值全部是例外，就不该再要求令牌（它们本来就不走动效刻度）。
+  const isException = (t) => (reducedMotion && /!important/.test(line) && t.ms <= 20)
+    || (autofill && t.raw === '9999s');
+  const nakedTimes = times.filter((t) => !isException(t));
+
+  if (!nakedTimes.length) {
+    // 没有时间字面量也没有例外值：transition 必须有时长令牌（或它本来就是 none）。
+    if (isTransition || isTransitionDuration) {
+      if (!hasDurationToken && !times.length) problems.push(`transition 没有时长令牌：${line.trim()}`);
     }
+    return problems;
+  }
+
+  if (!hasDurationToken) problems.push(`声明没有取时长令牌：${line.trim()}`);
+  for (const t of nakedTimes) {
+    problems.push(`裸时长 ${t.raw}（应取 ${DUR_TOKENS.join(' / ')}）：${line.trim()}`);
   }
   return problems;
 }
@@ -324,6 +337,10 @@ console.log('\n【自检：判据能抓到真问题】');
     motionProblems('  transition: opacity 0.4s var(--ease);').length > 0);
   ok('取令牌的 transition 被放行',
     motionProblems('  transition: opacity var(--dur-base) var(--ease);').length === 0);
+  ok('混排行：一个属性取令牌、另一个仍裸 0.5s 必须判红',
+    motionProblems('  transition: opacity var(--dur-base), transform 0.5s;').length > 0);
+  ok('完全没有时长的 transition 被判红',
+    motionProblems('  transition: opacity ease;').length > 0);
   ok('令牌别名 var(--dur) 被放行',
     motionProblems('  transition: opacity var(--dur) var(--ease);').length === 0);
   ok('var() fallback 里的数字不误判',
