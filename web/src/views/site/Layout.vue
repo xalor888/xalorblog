@@ -1100,6 +1100,10 @@ onUnmounted(() => {
   flex-direction: column;
   position: relative;
   z-index: 1;
+  /* flex item 默认 min-width:auto 会取内容的 min-content 宽度：
+     表格 / 长 URL / 代码块会把主内容区撑得比视口宽，再被 html 的
+     overflow-x: clip 裁掉（不滚动，但内容不可见）。显式 0 才允许压缩。 */
+  min-width: 0;
 }
 
 .site-main.home-main {
@@ -1524,6 +1528,20 @@ onUnmounted(() => {
 }
 
 /* ============ 响应式 ============ */
+@media (max-width: 1100px) {
+  /* 1024px 实测导航右侧溢出 2px（8 个链接 + 5 个图标按钮刚好卡在边缘，
+     滚动条再吃掉 10px）。只压一点内边距，不提前切到汉堡菜单 ——
+     1024 是横屏平板，横排导航仍然更好用。 */
+  .nav-link {
+    padding-left: 9px;
+    padding-right: 9px;
+    letter-spacing: 0.12em;
+  }
+  .nav-actions {
+    gap: 2px;
+  }
+}
+
 @media (max-width: 900px) {
   .nav-links {
     display: none;

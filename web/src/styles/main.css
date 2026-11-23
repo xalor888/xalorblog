@@ -289,6 +289,63 @@ summary {
   }
 }
 
+/* 触控目标下限 44×44（iOS HIG / WCAG 2.5.5 / Material 都是这个数）。
+   为什么放在全局 main.css 而不是各组件里：两个站各有自己的 scoped Layout，
+   组件里的 `.icon-btn` 是 34–38px，一处处改必然会漂移。这里用 `min-*` 兜底，
+   不覆盖组件的 width/height —— 视觉尺寸不变，只扩大可点热区。
+   `.nav-link` 在平板触屏上仍可见（导航断点 900px），所以也要一起抬。 */
+@media (pointer: coarse) {
+  .icon-btn,
+  .hamburger,
+  .brand,
+  .nav-link,
+  .mobile-link,
+  .mobile-action,
+  .footer-link,
+  .social-link,
+  .ticker-close,
+  .search-btn,
+  .cc-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .nav-link,
+  .mobile-link,
+  .mobile-action,
+  .footer-link,
+  .social-link {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* 窄屏同样要 44×44：`(pointer: coarse)` 在桌面浏览器「响应式模式」里不一定为真
+   （实测 CDP mobile=true 时 matchMedia('(pointer: coarse)') 仍是 false），
+   但 390px 宽的设备一定是手指操作。两条判据都写，才能覆盖真机与模拟器。 */
+@media (max-width: 900px) {
+  .icon-btn,
+  .hamburger,
+  .brand,
+  .nav-link,
+  .mobile-link,
+  .mobile-action,
+  .footer-link,
+  .social-link,
+  .ticker-close,
+  .dock-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .nav-link,
+  .mobile-link,
+  .mobile-action,
+  .footer-link,
+  .social-link {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 /* ============================================================
    分类色在深色主题下统一提亮
    ============================================================

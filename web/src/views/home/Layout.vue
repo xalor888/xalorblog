@@ -39,32 +39,45 @@
           <a class="icon-btn" href="/api/rss.xml" target="_blank" rel="noopener noreferrer" title="RSS 订阅">
             <XIcon name="Rss" :size="17" />
           </a>
-          <button class="hamburger" :class="{ open: mobileOpen }" :aria-expanded="mobileOpen" aria-label="菜单" @click="mobileOpen = !mobileOpen">
+          <button
+            ref="hamburgerRef"
+            class="hamburger"
+            :class="{ open: mobileOpen }"
+            :aria-expanded="mobileOpen"
+            aria-controls="home-mobile-nav"
+            :aria-label="mobileOpen ? '关闭菜单' : '打开菜单'"
+            @click="toggleMobile"
+          >
             <span></span><span></span><span></span>
           </button>
         </div>
       </div>
-
-      <transition name="drawer">
-        <nav v-if="mobileOpen" class="mobile-menu">
-          <router-link
-            v-for="item in localItems"
-            :key="item.to"
-            :to="item.to"
-            class="mobile-link"
-            :class="{ active: isActive(item) }"
-            @click="mobileOpen = false"
-          >{{ item.label }}</router-link>
-          <a
-            v-for="item in crossItems"
-            :key="item.href"
-            :href="item.href"
-            class="mobile-link"
-            @click="mobileOpen = false"
-          >{{ item.label }}<XIcon name="ArrowUpRight" :size="13" /></a>
-        </nav>
-      </transition>
     </header>
+
+    <!-- 抽屉与遮罩必须是 header 的**兄弟节点**：header 有 z-index 会形成
+         层叠上下文，负 z-index 的遮罩放在里面会盖到 header 自己的背景上。 -->
+    <transition name="drawer">
+      <div v-if="mobileOpen" class="drawer-scrim" @click="closeMobile(false)" aria-hidden="true"></div>
+    </transition>
+    <transition name="drawer">
+      <nav v-if="mobileOpen" id="home-mobile-nav" class="mobile-menu" aria-label="移动端导航">
+        <router-link
+          v-for="item in localItems"
+          :key="item.to"
+          :to="item.to"
+          class="mobile-link"
+          :class="{ active: isActive(item) }"
+          @click="closeMobile(false)"
+        >{{ item.label }}</router-link>
+        <a
+          v-for="item in crossItems"
+          :key="item.href"
+          :href="item.href"
+          class="mobile-link"
+          @click="closeMobile(false)"
+        >{{ item.label }}<XIcon name="ArrowUpRight" :size="13" /></a>
+      </nav>
+    </transition>
 
     <main id="home-main" class="home-main" tabindex="-1">
       <router-view v-slot="{ Component }">
@@ -134,7 +147,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import XIcon from '@/components/ui/XIcon.vue';
 import { useLens } from '@/composables/useLens';
@@ -164,6 +177,39 @@ useLens(navRef);
 const mobileOpen = ref(false);
 const scrolled = ref(false);
 const showTop = ref(false);
+
+/**
+ * 移动菜单的开合语义与博客站 Layout 对齐。
+ *
+ * 为什么必须对齐：个人主页原先只有一个 `mobileOpen = !mobileOpen` ——
+ * 遮罩、ESC、焦点进出全都没有。视觉上菜单能开，但键盘用户按 Tab 会跑到
+ * 背后的正文里，读屏也不知道按钮再按一次会发生什么。两个站是同一个产品，
+ * 同一套交互不能一边完整一边残缺。
+ */
+const hamburgerRef = ref(null);
+
+function openMobile() {
+  mobileOpen.value = true;
+  nextTick(() => {
+    const first = document.querySelector('.mobile-menu .mobile-link');
+    if (first && typeof first.focus === 'function') first.focus();
+  });
+}
+
+function closeMobile(restoreFocus = true) {
+  if (!mobileOpen.value) return;
+  mobileOpen.value = false;
+  if (restoreFocus) nextTick(() => hamburgerRef.value?.focus?.());
+}
+
+function toggleMobile() {
+  if (mobileOpen.value) closeMobile();
+  else openMobile();
+}
+
+function onKeydown(e) {
+  if (e.key === 'Escape' && mobileOpen.value) closeMobile();
+}
 
 // 本地路由项（主页域内部）；跨站项指向博客（数据仍在博客维护，见计划「友链/关于跳到博客现有页」）
 const localItems = [
@@ -216,8 +262,12 @@ onMounted(() => {
   home.load();
   onScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('keydown', onKeydown);
 });
-onUnmounted(() => window.removeEventListener('scroll', onScroll));
+onUnmounted(() => {
+  window.removeEventListener('scroll', onScroll);
+  window.removeEventListener('keydown', onKeydown);
+});
 </script>
 
 <style scoped>
@@ -373,18 +423,40 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll));
 .hamburger.open span:nth-child(2) { opacity: 0; }
 .hamburger.open span:nth-child(3) { transform: translateY(-5.6px) rotate(-45deg); }
 
+/* 抽屉与博客站同一套：固定层 + 遮罩 + 可滚动 + 滚到底不外溢。
+   原先这里是导航条下方的「内联下拉」，只在主页出现，两站同一交互长得不一样。 */
 .mobile-menu {
   display: none;
   flex-direction: column;
-  padding: 8px 20px 16px;
-  border-top: 1px solid var(--border);
   gap: 2px;
+  position: fixed;
+  top: 62px;
+  left: 0;
+  right: 0;
+  z-index: calc(var(--z-nav) - 5);
+  max-height: calc(100dvh - 62px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px calc(22px + var(--sab));
+  background: var(--sg-sheen), var(--sg-surface);
+  border-bottom: 1px solid var(--sg-hairline);
+  box-shadow: var(--sg-shadow);
+  backdrop-filter: var(--sg-blur);
+  -webkit-backdrop-filter: var(--sg-blur);
+}
+.drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-nav) - 6);
+  background: var(--lg-scrim);
+  backdrop-filter: var(--lg-scrim-blur);
+  -webkit-backdrop-filter: var(--lg-scrim-blur);
 }
 .mobile-link {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 11px 8px;
+  padding: 12px 8px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
   text-decoration: none;
@@ -521,7 +593,7 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll));
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(0.86); }
 
 /* ============ 响应式 ============ */
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .nav-links { display: none; }
   .hamburger { display: flex; }
   .mobile-menu { display: flex; }
