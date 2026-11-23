@@ -306,3 +306,49 @@
   - 后台**已登录**页面仍被反调试盾牌挡住（既有安全边界，按红线未削弱），后台列表/仪表盘/安全中心的状态机只做了静态门禁与组件级实现验证，未在线点验真实失败横幅。
   - 生产文章/手记仍为 0，文章详情与有内容时的骨架→卡片 CLS 需在有数据后复验；本轮空态路径已实测 0。
   - `Settings.vue` 的活跃会话仍把取数失败显示为「暂无会话记录」，`HomeSettings` 等表单页的失败提示未纳入本次四态登记（属于 D 后台体验/设置页重构范围），保持记录，下一轮 D 阶段处理。
+
+## Round 9 — U5 动效令牌化 / U6 关键页面截图基线（2026-11-23）
+- 支柱：U UI（第五、六项，收口 P/U）。
+- 改动：
+  1. 新增第 44 道构建门禁 `web/scripts/test-motion.mjs`（**43 条断言，含 15 条自检**），把 U5 从「设计约定」变成可失败契约：
+     - `tokens.css` 只允许一份动效刻度：`--dur-fast 0.15s / --dur-base 0.22s / --dur-slow 0.3s`，三者必须 150–300ms 且单调；历史 157 处 `var(--dur)` 只保留为 `var(--dur-base)` 的**别名**，不再保留第二份 `0.22s` 字面量；
+     - 扫描全部 `.css` + `.vue <style>` 的 `transition` / `transition-duration`，裸 `0.2s` 一律判红；跨行 transition 的续行也在扫描范围内；
+     - 一次性动画（不带 `infinite`）同样必须取令牌且 ≤300ms；环境动画（骨架微光 / 旋转 / 呼吸 / 轨道）保留自身节奏，但禁止 `!important` 抢回 reduced-motion 压掉的时长；
+     - autofill 的 `background-color 9999s` 按 `-webkit-autofill` 选择器上下文放行（它是浏览器填充色抑制，不是动效）；
+     - reduced-motion 全局兜底必须同时锁 `animation-duration` / `animation-delay` / `animation-iteration-count` / `transition-duration` / `transition-delay` / `scroll-behavior`，并**显式覆盖 `::view-transition-*`**（`*` 选不中视图过渡伪元素，漏了会在「减少动态」下仍整页淡入 300ms）；
+     - 暗色/亮色对齐：16 组核心语义色必须有 `[data-theme='dark']` 映射；不允许「定义了却没人引用」的 `--*-dark` 死令牌；组件引用的 25 个 `--lg/--sg` 材质令牌必须在 `:root` 定义且暗色覆盖完整；暗色块不得重定义动效刻度。
+  2. 实修：
+     - 21 个 CSS/Vue 文件的 **58 处裸时长**改为 `var(--dur-fast/base/slow)`：路由转场、弹层、灯箱、卡片封面、滚动揭示、后台侧栏/抽屉、Toast、沉浸模式、阅读/滚动进度等；
+     - 交错入场延迟从 0.04–0.39s 收窄到 0.04–0.25s，不再让最后一项等 390ms；
+     - Element Plus 的 `.el-button` 在 node_modules 里写死 `transition: all .1s`，用 `:root .el-button { transition-duration: var(--dur-base) }` 提高特指度覆盖到 220ms，并由门禁锁住（依赖升级后回退会红）；
+     - 删除未使用的 `--accent-dark` 死令牌（深色主色实际走 `--accent-deep-dark`），避免下一轮误以为暗色已按它对齐。
+  3. U6：`docs/ralph-shots/r9-before/` 与 `r9-after/` 各 6 张（博客首页、文章页、主页、后台仪表盘、编辑器、AI 面板），同一本地库 / 同视口 / 深色；另附亮色 `blog-home-light` / `article-light`。before 用 `git worktree` 检出上一提交 `3f722e4` 起 dev server 采集，未动生产；说明见 `docs/ralph-shots/README.md`。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 构建门禁 | 43 道（构建前 41） | **44 道（构建前 42）** | 不降 |
+  | 裸时长 transition/animation | 58 处（0.1–2.2s，含 0.5/0.7/0.8s） | **0 处**（全部取 150/220/300ms 令牌） | 0 |
+  | 一次性动画超 300ms | 5 处（最长 2.2s） | **0**（环境动画另计） | 0 |
+  | Element Plus 按钮时长 | 100ms（库内写死） | **220ms** | 150–300ms |
+  | 运行时交互过渡越界（5 页） | 未量测 | **0**（normal 542 个时长；仅 rp-bar 1.1s / 轨道 14–28s / 光标 1s 等环境动画例外） | 0 |
+  | reduced-motion 实测 | 仅部分组件 | **全部 1e-05s；导航/按钮 1e-05s** | ≤1ms |
+  | 亮/暗 body 实测 | 未逐页量测 | 亮 `rgb(246,244,241)` / `rgb(26,24,20)`；暗 `rgb(18,17,15)` / `rgb(236,232,221)`；0 个未解析 token | 无 var() 泄漏 |
+  | 首屏 JS+CSS gz（blog/home/admin） | 166.1 / 130.8 / 136.8KB | **166.1 / 130.8 / 136.8KB**（零变化） | 200/160/140 |
+- 证据：
+  - `cd web && npm run build` → exit 0；44 道门禁全过；`test-motion` **43/0**、`check-perf-budget` 41/0、`check-image-budget` 27/0。日志 `/tmp/xalor-r9-build-final.log`。
+  - `cd web && npm run test:scripts` → exit 0（构建前 42 道）。日志 `/tmp/xalor-r9-pregate-final.log`。
+  - `cd server && npm test` → exit 0：80 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 0 良性误报）。日志 `/tmp/xalor-r9-server-final.log`。
+  - 元门禁：`test-gate-integrity` 33/0、`check-doc-numbers` 22/0；README/CODE_MAP 门禁数与 build 链一致（44/42）。
+  - 本地 5 页运行时（blog 首页 / 文章 / 主页 / 仪表盘 / 编辑器）：交互过渡越界 **0**；`.el-button` computed `0.22s`；reduced-motion 全量 `1e-05s`；亮/暗 token 无未解析值。
+  - U6 文件：`docs/ralph-shots/r9-before/*.png` 6 张、`r9-after/*.png` 6 张 + 亮色 2 张，均 1710×842 PNG。
+- 部署：已按 §7 执行。备份 `releases/pre-20261123_101933.tgz`（web/dist + server/src + deploy）与数据库 `xalor_db_20261123_101932.sql`；`rsync --rsync-path="sudo rsync"` 上传 dist/server/deploy；`xalor-blog` 重启后 **active**。提交 `d6b7b55`。
+- 线上验收：
+  - `/api/health/ready` → `{"code":0,"message":"ok","data":{"status":"ok","db":"up"}}`（TTFB 1.56s，重试后 200）；两站入口哈希与本地一致（`index-BTKmPNwE.js` / `home-jW4zHf5R.js`）。
+  - 生产 ego-browser 5 页（blog `/` `#/articles` `#/archive`；home `/` `#/notes`）等待 PoW/接口完成后：骨架 **0**、`role=alert` **0**、横向溢出 **0**、CLS **0 / 0 / 0.0154 / 0 / 0**（全部 <0.1）、交互过渡越界 **0**；空态文案分别为「还没有文章，等待第一篇诞生」「还没有发布文章，敬请期待」「还没有已发布的文章」「还没有手记，等待第一条」「还没有手记。」。
+  - 生产 reduced-motion：`matchMedia=true`，导航与按钮 `transition-duration=1e-05s`，采样最大值 `1e-05s`。
+  - 缓存回归：`node scripts/check-prod-cache.js --assert --json` → HTML/API `no-store`；5 个入口资源 immutable 1y；ESA HIT **15/15 = 100%**。日志 `/tmp/xalor-r9-cache.json`。
+- 限制与下一轮：
+  - 生产文章/手记仍为 0（部署前既有状态），线上文章详情与有内容时的动效/CLS 仍需在有数据后复验；本轮文章页与后台三页的截图基线用本地种子库（6 篇/1 条）。
+  - 后台**已登录**页面的生产自动化仍被反调试盾牌挡住（既有安全边界，未削弱）；后台三页的动效/主题验收在本地种子环境完成，线上只验证了公开两站。
+  - 本地 AI 面板未配置模型，U6 截图为「尚未配置模型」降级态，不代表 A6 已完成。
+  - 下一轮：P/U 已全部勾选，剩余 A1–A7 与 D1–D6。优先 A1/A2（公开助手流式+引用+4 工具+注入回归）或 D1/D2（后台 IA/≤3 次点击），需先写可失败门禁。§5 未全勾，STATUS 不为 COMPLETE。
