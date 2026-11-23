@@ -168,6 +168,22 @@ check-disk-space → test-gate-integrity → check-doc-numbers → bump-assets -
 **每道都带自检**：先证明规则能抓到真问题，再用它审代码 —— 一道不会红的门禁没有价值
 （这条判据由元门禁检查：没有自检的会被列出来，能让 build 变红的才算数）。
 
+### 设计令牌（U1）
+
+全站颜色 / 间距 / 字号 / 圆角 / 阴影 / 动效 / 层级的**唯一定义处**是
+`web/src/styles/tokens.css`。`main.css` 只在第一行 `@import` 它，组件里一律写
+`var(--token)`；`check-tokens` 做四件事：
+
+1. 令牌源必须包含六类令牌族，值不能是 `undefined/NaN`；
+2. `tokens.css` 之外**没有裸 hex**（CSS 属性选择器 `[style*='c9900f']` 是按后端
+   数据值匹配，不是涂色，会被遮掉）；
+3. 拿不到 CSS 变量的镜像（`theme-init.js` / `anti-debug.js` / PWA 清单 /
+   favicon / `theme.js` 色板）里每个颜色都必须已存在于令牌源 —— 只有一套色板；
+4. 所有 `var(--token)` 都能解析（`--el-*` 与运行时注入的 `--cat/--sc/--rim/--p`
+   等有明确白名单），拼错即红。
+
+改色只改 `tokens.css`；改首帧色还要同时改 `theme-init.js` 的镜像值，由门禁逐值校验。
+
 ### 断言可信度的两层保障
 本项目有一类反复出现的缺陷：**断言匹配到了注释**，于是要么假红（注释里写了「不要这么写」），
 要么假绿（注释里复述了实现，而真实代码早已改掉）。

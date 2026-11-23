@@ -132,3 +132,40 @@
 - 部署：已按 §7 执行。备份 `releases/pre-20261123_075653.tgz`（web/dist + server/src + server/scripts + deploy）与数据库 `xalor_db_20261123_075656.sql`；rsync 同步后 `xalor-blog` active。
 - 线上验收：`/api/health/ready` → `{status:ok,db:up}`；ego-browser 实测博客、主页、后台登录页三页均正常渲染、无白屏：博客/主页各 3 张图 `complete=true`、无横向滚动；后台登录页标题「后台登录 · Xalor的小站」，用户名/密码框与返回首页链接齐全（截图 `/tmp/xalor-r4-blog.png`、`/tmp/xalor-r4-home.png`、`/tmp/xalor-r4-admin.png`）。
 - 下一轮建议：U1 设计令牌单一来源。当前 `main.css` 已有 225 个 token，但 `main.css` 外仍有约 250 处裸 hex（68 个唯一值，其中 55 个尚未 token 化）。建议先加 `check-tokens.mjs`（严格白名单 + 自检 + `var()` 解析校验），再按文件分批替换；`theme-init.js`/`index.html`/`home.html` 的首帧颜色需要生成式镜像或明确的第二令牌源，不能简单删除。
+
+## Round 5 — U1 设计令牌单一来源（2026-11-23）
+- 支柱：U UI（第一项）。
+- 改动：
+  1. 新增 `web/src/styles/tokens.css`，把 `main.css` 里的 `:root` / `[data-theme='dark']` / Element Plus 静态兜底色板整体迁入，并补齐组件里散落的语义色：状态色、分类色、头像渐变、代码高亮、打印、安全盾、控制台提示；同时定义间距（4px 基数 15 档）、字号（16 档 rem）、圆角、阴影、动效刻度。`main.css` 只剩第一行 `@import './tokens.css';`，所有组件颜色改吃 `var(--token)`。
+  2. 新增第 41 道构建门禁 `web/scripts/check-tokens.mjs`（构建前执行）：A. 令牌源六类族齐全、值无 `undefined/NaN`；B. `tokens.css` 外**零裸 hex**（CSS 属性选择器 `[style*='c9900f']` 按后端数据值匹配，按规则遮掉）；C. 拿不到 CSS 变量的镜像（`theme.js` 色板、`theme-init.js` 首帧、`anti-debug.js` 安全盾、PWA 清单、favicon、`theme-color`）逐值必须命中令牌源；D. 所有 `var(--token)` 可解析（`--el-*` 与运行时注入的 `--cat/--sc/--rim/--p/--ask-bottom/--lens-chain` 为显式白名单）；另有 11 条坏输入自检（裸 hex / 注释 / 属性选择器 / 镜像越界 / 未解析变量 / 缺族 / hex 归一化）。
+  3. 同步 `package.json` build 链与 `test:scripts`（构建前 39 道、总计 41 道）、`docs/CODE_MAP.md` §6 清单与统计、README 门禁数。
+  4. 组件实现迁移：Dashboard 统计卡改用 `var(--draft/--amber/--teal/--blue/--violet-soft/--teal-soft)`；分类管理的预置色板改为 `THEME_COLORS.map(...)`（不再手抄 8 个 hex）；评论区/留言/友链头像渐变改用 `--avatar-*`；粒子画布从 `--ambient-light-rgb` / `--ambient-dark-rgb` 读取通道；指纹 Canvas 的 `#f60/#069` 改为等价 `rgb(...)`（像素不变，且不属于主题色板）。
+  5. 顺手修掉一个真实问题：`SecurityManage.vue` 的 `.cfg-title` 引用了从未定义的 `--text-1`（长期静默继承父色），已改为 `var(--text)`；`var(--danger, var(--danger))` 冗余 fallback 一并清理。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | `tokens.css` 外裸 hex | 约 250 处（CSS 161 + 组件/脚本/HTML） | **0** | 0 |
+  | 令牌源颜色值 | 散落在 main.css / 组件 / 脚本 | **119 个唯一色值 / 281 条声明** | 单一来源 |
+  | 镜像颜色校验 | 无 | **45 处全部命中令牌源** | 全部命中 |
+  | `var(--token)` 引用 | 未校验 | **2410 处全部可解析** | 0 未解析 |
+  | 构建门禁 | 40 道（构建前 38） | **41 道（构建前 39）** | 不降 |
+  | CSS 入口（markdown-*.css） | 50.64KB raw / 11.39KB gz | **53.78KB raw / 12.30KB gz** | 无硬预算 |
+  | 首屏 JS+CSS gz（blog/home/admin） | 164.8 / 129.2 / 135.1KB | **165.8 / 130.1 / 136.0KB** | 200/160/140 |
+  | `web/dist` | 2.8MB | **2.8MB** | — |
+  - 体积增加来自令牌声明与 250 处 `var()` 的文本成本（+0.9KB gz），三入口仍在预算内（后台余量 4KB）；这是用可维护性换 0.9KB，判定可接受。
+- 证据：
+  - `cd web && npm run build` → exit 0；41 道门禁全过；`check-tokens` **30/0**、`check-perf-budget` 41/0、`check-image-budget` 27/0、`test-focus-visible` 912/0、`test-contrast-tokens` 74/0。日志 `/tmp/xalor-web-build-r5-final.log`。
+  - `cd web && npm run test:scripts` → exit 0（构建前 39 道；37 个套件结果全 PASS）。日志 `/tmp/xalor-web-pregate-r5d.log`。
+  - `cd server && npm test` → exit 0：80 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 良性 0）。日志 `/tmp/xalor-server-test-r5.log`。
+  - 门禁元检查：`test-gate-integrity` 33/0、`check-doc-numbers` 22/0，CODE_MAP 清单与实际 build 链逐项一致。
+  - 本地 preview（`vite preview :4173`）浏览器实测：blog/home 均无横向滚动、3/3 图片 `complete`、`--accent/--bg/--text/--white` 计算值正确；暗色切到 `--bg #12110f / --text #ece8dd / --card #1e1c18`；localhost API 失败只影响内容态（预期）。截图 `/tmp/xalor-r5-local-blog.png`、`/tmp/xalor-r5-local-home.png`、`/tmp/xalor-r5-local-dark.png`。
+- 部署：已按 §7 执行。备份 `releases/pre-20261123_082235.tgz`（web/dist + server/src + server/scripts + deploy）与数据库 `xalor_db_20261123_082235.sql`；rsync 使用 `--rsync-path="sudo rsync"`，`xalor-blog` 重启后 active。
+- 线上验收：
+  - `/api/health/ready` → `{code:0,message:ok,data:{status:ok,db:up}}`，`cache-control: no-store`；两站 HTML 入口哈希与本地产物一致（blog `index-Bd1g7u5O.js`、home `home-DJy7NMDb.js`，CSS `markdown-ChNKegE6.css`）；CSS `public, max-age=31536000, immutable`，53,781 字节。
+  - ego-browser 实测 `blog.xalor.cn` / `xalor.cn`：均正常渲染、无白屏、无横向滚动；blog 3/3 图、home 3/3 图（512×512）`complete=true`；`--accent #e4573d / --bg #f6f4f1 / --text #1a1814 / --white #ffffff` 与令牌源一致。
+  - 后台登录页（通过路由守卫发现真实秘钥路径，未打印路径）：标题「后台登录 · Xalor的小站」、用户名/密码输入与登录按钮齐全、无横向滚动，卡片 `--card #ffffff`。截图 `/tmp/xalor-r5-prod-blog.png`、`/tmp/xalor-r5-prod-home-fresh.png`、`/tmp/xalor-r5-prod-admin2.png`、`/tmp/xalor-r5-prod-dark2.png`。
+  - 暗色实测：切 `data-theme=dark` 后 `--bg #12110f / --text #ece8dd / --card #1e1c18`，body 文字色 `rgb(236,232,221)`（首测 600ms 读到过渡中间值，1200ms 后稳定；已按此记录）。
+- 限制与下一轮：
+  - 本轮把**颜色**做到了机械强制单一来源；间距/字号/圆角/阴影/动效刻度已在 `tokens.css` 定义并由门禁保证「六族齐全」，但既有组件里的字面量尺寸（约 448 处 font-size、349 处 border-radius、1200 处 spacing）尚未逐条替换为 token —— 这些是 U2/U5 迁移的一部分，不影响 U1 的颜色硬门禁。
+  - 线上文章/手记仍为 0（部署前既有状态），内容态截图与真实文章阅读体验留待有数据后验收。
+  - 下一轮建议：U2 响应式 390/768/1024/1440 无横向滚动、触控目标 ≥44px、双站导航一致（先写可失败的量测门禁，再改布局）。
