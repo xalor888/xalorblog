@@ -21,7 +21,7 @@
           <span class="brand-text">{{ site.settings.site_name || 'Xalor的小站' }}</span>
         </router-link>
 
-        <nav class="nav-links">
+        <nav class="nav-links" aria-label="主导航">
           <!-- 跨站项（个人主页）走 <a>：两个站点不同域名，router-link 会当成站内路径 -->
           <template v-for="item in navItems" :key="item.to || item.href">
             <a
@@ -30,7 +30,13 @@
               class="nav-link external"
               rel="noopener"
             >{{ item.short }}</a>
-            <router-link v-else :to="item.to" class="nav-link" :class="{ active: isActive(item) }">
+            <router-link
+              v-else
+              :to="item.to"
+              class="nav-link"
+              :class="{ active: isActive(item) }"
+              :aria-current="isActive(item) ? 'page' : undefined"
+            >
               {{ item.short }}
             </router-link>
           </template>
@@ -134,6 +140,7 @@
             :to="item.to"
             class="mobile-link"
             :class="{ active: isActive(item) }"
+            :aria-current="isActive(item) ? 'page' : undefined"
             @click="closeMobile(false)"
           >
             <span>{{ item.short }}</span>

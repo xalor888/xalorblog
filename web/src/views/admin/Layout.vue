@@ -1,5 +1,8 @@
 <template>
   <div class="admin-layout">
+    <!-- 跳过导航：后台侧栏有 15 个入口，键盘用户 Tab 到正文要按几十次。
+         与前台同一套实现：hash 路由下不能走裸锚点（会被当成路由），改为 JS 聚焦。 -->
+    <a class="skip-link" href="#admin-main" @click.prevent="skipToMain">跳到主要内容</a>
     <!-- 窄屏抽屉遮罩 -->
     <transition name="fade">
       <div v-if="mobileOpen" class="side-scrim" @click="mobileOpen = false"></div>
@@ -12,7 +15,7 @@
         <span v-show="!collapsed || isMobile" class="brand-text">管理后台</span>
       </router-link>
 
-      <nav class="side-nav">
+      <nav class="side-nav" aria-label="后台导航">
         <template v-for="(item, idx) in menus" :key="item.path">
           <!-- 分组标题：只在进入新分组的第一项前渲染一次 -->
           <p
@@ -24,6 +27,7 @@
             :to="adminHref(item.path)"
             class="side-link"
             active-class="active"
+            :aria-current="activeMenuPath === item.path ? 'page' : undefined"
             :title="collapsed && !isMobile ? item.title : undefined"
           >
             <XIcon :name="item.icon" :size="17" />
@@ -43,10 +47,10 @@
           <XIcon name="House" :size="17" />
           <span v-show="!collapsed || isMobile">返回前台</span>
         </router-link>
-        <a class="side-link" @click="logout">
+        <button type="button" class="side-link" @click="logout">
           <XIcon name="LogOut" :size="17" />
           <span v-show="!collapsed || isMobile">退出登录</span>
-        </a>
+        </button>
       </div>
     </aside>
 
@@ -105,7 +109,7 @@
         </div>
       </header>
 
-      <main class="admin-content">
+      <main id="admin-main" class="admin-content" tabindex="-1">
         <router-view v-slot="{ Component }">
           <transition name="page-fade" mode="out-in">
             <component :is="Component" :key="route.path" />
@@ -182,6 +186,28 @@ const menus = [
 ];
 
 const currentTitle = computed(() => route.meta.title || '管理后台');
+
+/**
+ * 导航「当前页」：菜单里有 `articles` 与 `articles/new` 两条，
+ * 前者是后者的前缀 —— 只按 startsWith 判断会让两项同时被念成「当前页」。
+ * 取最长匹配，保证 aria-current 唯一。
+ */
+const activeMenuPath = computed(() => {
+  const hit = menus
+    .map((m) => ({ path: m.path, target: adminHref(m.path) }))
+    .filter((m) => route.path === m.target || route.path.startsWith(`${m.target}/`))
+    .sort((a, b) => b.target.length - a.target.length)[0];
+  return hit ? hit.path : '';
+});
+
+/** 跳过导航：只移焦点、不碰 URL（hash 路由会把锚点当导航） */
+function skipToMain(e) {
+  e?.preventDefault?.();
+  const main = document.getElementById('admin-main');
+  if (!main) return;
+  main.focus({ preventScroll: true });
+  main.scrollIntoView({ block: 'start', behavior: 'auto' });
+}
 
 // 侧栏开合：窄屏切换抽屉，桌面切换折叠
 const sideToggleTitle = computed(() =>

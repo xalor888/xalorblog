@@ -18,8 +18,9 @@
     </header>
 
     <div class="ed-body">
-      <!-- 左栏：标题 + 正文 -->
-      <main class="ed-main">
+      <!-- 左栏：标题 + 正文。这里是**后台 Layout 的 main 里面**，
+           再写一个 <main> 会产生嵌套地标（无效，且读屏「跳到主内容」会落在编辑器而不是整页）。 -->
+      <section class="ed-main" aria-label="编辑区">
         <input
           v-model="form.title"
           class="ed-title"
@@ -79,7 +80,7 @@
             <div v-else class="preview-empty">暂无内容</div>
           </div>
         </section>
-      </main>
+      </section>
 
       <!-- 右栏：设置面板 -->
       <aside class="ed-side">

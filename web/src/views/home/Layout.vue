@@ -11,13 +11,14 @@
           <span class="brand-name">{{ siteName }}</span>
         </router-link>
 
-        <nav class="nav-links">
+        <nav class="nav-links" aria-label="主导航">
           <router-link
             v-for="item in localItems"
             :key="item.to"
             :to="item.to"
             class="nav-link"
             :class="{ active: isActive(item) }"
+            :aria-current="isActive(item) ? 'page' : undefined"
           >{{ item.label }}</router-link>
           <a
             v-for="item in crossItems"
@@ -67,6 +68,7 @@
           :to="item.to"
           class="mobile-link"
           :class="{ active: isActive(item) }"
+          :aria-current="isActive(item) ? 'page' : undefined"
           @click="closeMobile(false)"
         >{{ item.label }}</router-link>
         <a

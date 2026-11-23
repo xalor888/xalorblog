@@ -252,7 +252,7 @@
         </div>
 
         <!-- 上一篇/下一篇 -->
-        <nav class="neighbors">
+        <nav class="neighbors" aria-label="相邻文章">
           <router-link v-if="neighbors.prev" :to="`/article/${neighbors.prev.slug}`" class="nb-card prev">
             <span class="nb-label"><XIcon name="ArrowLeft" :size="13" /> 上一篇</span>
             <span class="nb-title">{{ neighbors.prev.title }}</span>

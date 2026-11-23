@@ -635,7 +635,9 @@ test-word-stats          纯函数：字数/阅读时长估算
 test-contrast-tokens     WCAG 对比度（含深浅两套 token 的对称性）
 test-theme-init-parity   首屏防闪的主题初始化与运行时一致
 test-anti-debug          vm 沙箱：调试器检测不能误伤正常用户
-test-a11y-interactive    globSync('**/*.vue')：非原生元素带 @click 必须有 role+tabindex+键盘
+test-a11y-interactive    globSync('**/*.vue')：非原生元素带 @click 必须有 role+tabindex+键盘；
+                         导航 active 必须有 aria-current、裸 <a> 必须可聚焦、aria-hidden 里不得藏控件、
+                         禁正数 tabindex、<nav> 必须有名字、有 <main> 的布局必须有可用 skip-link
 test-lifecycle-cleanup   事件监听/定时器/observer 的成对清理
 test-markdown-cache      渲染缓存 LRU 语义 + 流式期间不渲染 Markdown
 test-error-states        故障不能显示成空态（catch 里必须有可观察的失败标志）

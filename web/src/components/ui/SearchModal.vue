@@ -35,11 +35,14 @@
           <p class="result-label">共 {{ total }} 条结果</p>
           <ul class="result-list">
             <li v-for="(r, i) in results" :key="r.id">
+              <!-- 真实的 href：键盘用户 Enter 就能打开，读屏也会念成「链接」。
+                   原先是没有 href 的 <a> + @click —— 鼠标专用，Tab 根本到不了。 -->
               <a
                 class="result-item"
                 :class="{ active: i === activeIndex }"
+                :href="'/#/article/' + r.slug"
                 @mouseenter="activeIndex = i"
-                @click="goto(r)"
+                @click.prevent="goto(r)"
               >
                 <span class="ri-dot" :style="{ background: r.category_color || 'var(--accent)' }"></span>
                 <span class="ri-main">
