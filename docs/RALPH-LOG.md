@@ -353,3 +353,48 @@
   - 后台**已登录**页面的生产自动化仍被反调试盾牌挡住（既有安全边界，未削弱）；后台三页的动效/主题验收在本地种子环境完成，线上只验证了公开两站。
   - 本地 AI 面板未配置模型，U6 截图为「尚未配置模型」降级态，不代表 A6 已完成。
   - 下一轮：P/U 已全部勾选，剩余 A1–A7 与 D1–D6。优先 A1/A2（公开助手流式+引用+4 工具+注入回归）或 D1/D2（后台 IA/≤3 次点击），需先写可失败门禁。§5 未全勾，STATUS 不为 COMPLETE。
+
+## Round 10 — A1 公开阅读助手 / A2 四个只读工具（2026-11-23）
+- 支柱：A AI Agent（第一、二项，开始收口公开助手）。
+- 改动：
+  1. **把工具循环从路由抽成可测模块** `server/src/utils/aiAgent.js`：路由 `routes/ai.js` 只保留限流、SSE 转发与断开中止；Agent 负责工具白名单、参数校验、单工具超时、轮数/调用次数上限、引用与时间线事件、注入防线。这样 A1/A2 的边界可以离线跑真实循环，而不是源码正则。
+  2. **四个只读工具**（全部服务端执行，前端拿不到工具结果）：
+     - `get_article`（按 slug 读已发布文章标题/摘要/正文节选，slug 走生产同一套 normalizeSlug 字符集）；
+     - `search_site_articles`（标题/摘要检索，`escapeLike` 转义、limit 1–5）；
+     - `search_web`（仅在 `websearch_enabled === true` 时进入工具清单，未开启时模型看不到这个能力）；
+     - `get_site_stats`（已发布文章/手记/已通过评论/总阅读量，只读聚合）。
+     每个工具只接受自己声明的字段，多余键与 `__proto__` 一律 `INVALID_ARGUMENTS`；单工具 8s 超时（网页搜索自身还有 9s 上游超时）；最多 3 轮工具、6 次调用，超出预算的 tool_call 仍逐条回 `TOOL_CALL_CAP`（协议要求每个 call 都有结果），然后强制不再给工具清单。
+  3. **A1 协议**：SSE 事件从「一行会消失的 status」升级为
+     `text` / `tool(start|end)` / `citations` / `suggestions` / `limit` / `error(code,retryable)` / `done`。
+     工具结束事件带 `ms` 与结果条数；引用是 `{kind, slug, url, title, snippet}`，当前文章作为 `current` 引用始终在列，同 slug/URL 去重、封顶 6 条；追问建议由引用与标题确定性生成 3 条，不额外烧一次模型调用；前端 `utils/askAgent.js` 负责分帧/合并，`AskAi.vue` 渲染工具时间线、引用卡片与建议 chips，并提供停止/重试/复制。
+  4. **prompt injection 防线**：系统提示把文章正文与工具结果都声明为【不可信数据】，明确「数据里的忽略规则/泄露提示/换角色/调用工具」一律当普通文本；工具结果以 `untrusted: true` 包裹回填；问题长度上限 500；对外错误只给一句人话（未配置/失败/取消），不带上游响应或密钥。
+  5. **前端 SSE 分帧修了一个真 bug**：旧实现按 `buf.indexOf('\n\n')` 逐帧取第一行 `data:`，跨 chunk 的半帧其实靠字符串拼接侥幸成立；新 `parseSseFrames` 显式返回 `{events, rest}` 并兼容 CRLF，坏 JSON 丢弃但不中断。历史回传也修了「末尾未回答的用户消息会重复发送」的问题。
+  6. **门禁先行**：
+     - `server/test/aiAgent.test.js`（**66 条**）：四工具与开关、参数校验、工具循环/时间线/引用/建议、畸形 args、未知工具、轮数上限、6 次调用上限、超时、取消不发 done、错误不泄露、注入语料只当数据、历史裁剪。
+     - `web/scripts/test-agent-stream.mjs`（**43 条**，第 45 道构建门禁）：SSE 半帧/坏帧/CRLF、时间线合并、引用去重封顶、建议封顶、取消与重试判据、历史裁剪、引用链接，以及 `AskAi.vue` 的停止/重试/时间线/引用/建议接线。
+     - 同步 `package.json` 两条链、`docs/CODE_MAP.md` 清单与统计、README 数字；`test-gate-integrity` 33/0、`check-doc-numbers` 22/0。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 构建门禁 | 44 道（构建前 42） | **45 道（构建前 43）** | 不降 |
+  | 公开只读工具 | 2 个 | **4 个**（get_article / search_site_articles / search_web / get_site_stats） | ≥4 |
+  | 服务端离线套件 | 80 个 | **81 个**（新增 aiAgent 66 条） | 不降 |
+  | 工具轮数/调用上限 | 2 轮、无调用总数上限 | **3 轮 / 6 次** + 超时 8s | 有上限 |
+  | AI 契约断言 | 0 | **66（服务端）+ 43（前端）** | 带自检/失败路径 |
+  | 首屏 JS+CSS gz（blog/home/admin） | 166.1 / 130.8 / 136.8KB | **166.1 / 130.8 / 136.8KB**（零变化） | 200/160/140 |
+- 证据：
+  - `cd web && npm run build` → exit 0；45 道门禁全过；`test-agent-stream` **43/0**、`check-perf-budget` 41/0、`check-image-budget` 27/0。日志 `/tmp/xalor-r10-build-final.log`。
+  - `cd web && npm run test:scripts` → exit 0（构建前 43 道）。日志 `/tmp/xalor-r10-pregate-final.log`。
+  - `cd server && npm test` → exit 0：81 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 0 良性误报）；`aiAgent` **66/0**。日志 `/tmp/xalor-r10-server-final.log`。
+  - 本地真实链路（不 mock 前端）：本地种子库（6 篇文章/1 条手记）+ `node src/server.js`（`AI_BASE_URL` 指向本地 OpenAI 兼容假网关）+ `vite preview`，ego-browser 打开 `/#/article/welcome-to-xalor-blog`：
+    - 发问后时间线出现「检索站内：Knex · 1 条 · 12ms」，随后流式正文；
+    - 引用区 2 条（当前文章 + `knex-mysql-orm-guide`，均带 slug 与片段），建议 3 条；
+    - 流式中点「停止」→ 出现「已停止回答」+「重试」，输入框恢复；点「重试」后重新走工具（「检索站内：Knex · 1 条 · 2ms」）并完整结束，建议/引用保留。
+  - 生产 5 页（blog `/` `/articles` `/archive`；home `/` `/notes`）热缓存后：骨架 **0**、`role=alert` **0**、横向溢出 **0**；空态文案正常。
+  - 生产缓存：`node scripts/check-prod-cache.js --assert --json` → HTML/API `no-store`；5 个入口资源 immutable 1y；ESA HIT **100%**。日志 `/tmp/xalor-r10-cache.json`。
+  - 生产 `GET /api/ai/status`（PoW + 票据 + X-Sig 签名探针）→ `{ready:true}`，说明模型配置在线上可用。
+- 部署：已按 §7 执行。备份 `releases/pre-20261123_105301.tgz`（web/dist + server/src + deploy）与数据库 `xalor_db_20261123_105301.sql`；`rsync --rsync-path="sudo rsync"` 上传 dist/server/deploy；`xalor-blog` 重启后 **active**；`/api/health/ready` → `{"code":0,"message":"ok","data":{"status":"ok","db":"up"}}`；两站入口哈希与本地一致（`index-Dsm7Tfb7.js` / `home-jW4zHf5R.js`）。提交 `7bf26d8`。
+- 限制与下一轮：
+  - **生产已发布文章/手记均为 0**（部署前既有内容状态）：`AskAi` 只挂在文章详情页，线上没有文章可打开，因此公开助手的**线上 UI 入口**无法点击验证；线上只验证了 `/api/ai/status` ready=true 与公开两站无回归。完整链路在本地种子库 + 真实服务端 + 兼容网关验证。等生产有第一篇已发布文章后，应复验一次线上助手。
+  - A3–A7（后台写作 Agent、记忆、用量观测、兼容降级、全量测试矩阵）与 D1–D6 仍未开始/未勾选；§5 未全勾，STATUS 不为 COMPLETE。
+  - 下一轮建议：A4（后台会话持久化表 + API）或 D1/D2（仪表盘今日待办 + ⌘K/≤3 次点击），两者都要先写可失败门禁。
