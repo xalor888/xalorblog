@@ -277,7 +277,7 @@ onMounted(() => {
   inset: 0;
   border-radius: 50%;
   padding: 16px;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask: linear-gradient(var(--white) 0 0) content-box, linear-gradient(var(--white) 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
@@ -306,7 +306,7 @@ onMounted(() => {
   inset: -8px;
   border-radius: 50%;
   padding: 2px;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask: linear-gradient(var(--white) 0 0) content-box, linear-gradient(var(--white) 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   background: conic-gradient(
@@ -370,10 +370,10 @@ onMounted(() => {
   border-radius: 50%;
   border: 2px solid var(--card);
 }
-.hero-status.is-online { background: #10b981; }
-.hero-status.is-busy { background: #ef4444; }
-.hero-status.is-away { background: #f59e0b; }
-.hero-status.is-offline { background: #94a3b8; }
+.hero-status.is-online { background: var(--status-online); }
+.hero-status.is-busy { background: var(--status-busy); }
+.hero-status.is-away { background: var(--status-away); }
+.hero-status.is-offline { background: var(--status-offline); }
 
 .hero-kicker {
   margin: 10px 0 0;

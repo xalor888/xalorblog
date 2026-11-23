@@ -815,7 +815,7 @@ onMounted(async () => {
 .sort-btn.active {
   background: var(--accent-fill);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--white);
   font-weight: 600;
 }
 
@@ -885,7 +885,7 @@ onMounted(async () => {
 [data-theme='dark'] .chip.active {
   background: var(--accent-fill);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--white);
 }
 
 .chip-count {
@@ -954,14 +954,14 @@ onMounted(async () => {
 
 .search-clear:hover {
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
 }
 
 .search-btn {
   padding: 6px 16px;
   border-radius: 6px;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.86rem;
   font-weight: 600;
   flex-shrink: 0;
@@ -1068,10 +1068,10 @@ onMounted(async () => {
   gap: 3px;
   font-size: 0.72rem;
   font-weight: 700;
-  color: #c24b5e;
+  color: var(--rose);
   padding: 2px 9px;
   border-radius: 5px;
-  background: color-mix(in srgb, #c24b5e 12%, transparent);
+  background: color-mix(in srgb, var(--rose) 12%, transparent);
 }
 
 .row-date {
@@ -1217,10 +1217,10 @@ onMounted(async () => {
   font-weight: 600;
   /* 固定色（不跟分类走）：「置顶」在所有卡片上都是绛红。
      原 #c24b5e 压在 10% 绛红淡底上只有 4.01:1，提到 #9e3548 → 5.28:1。 */
-  color: #9e3548;
+  color: var(--rose-text);
   padding: 2px 8px;
   border-radius: 4px;
-  background: color-mix(in srgb, #c24b5e 12%, transparent);
+  background: color-mix(in srgb, var(--rose) 12%, transparent);
 }
 
 .grid-date {
@@ -1338,7 +1338,7 @@ onMounted(async () => {
 .page-num.current {
   background: var(--accent-fill);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--white);
   cursor: default;
 }
 

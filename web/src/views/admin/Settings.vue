@@ -1027,8 +1027,8 @@ onMounted(async () => {
   gap: 6px;
   padding: 4px 12px;
   border-radius: 999px;
-  background: color-mix(in srgb, #217a5e 12%, transparent);
-  color: #217a5e;
+  background: color-mix(in srgb, var(--teal) 12%, transparent);
+  color: var(--teal);
   font-size: 0.82rem;
   font-weight: 700;
   margin-bottom: 12px;

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 /**
  * 断言用的源码文本工具（**只在构建门禁里用**，不进产品包）。
  *
@@ -49,6 +51,19 @@ export function stripCommentLines(src) {
 /** 同时拿到原文与去注释版，便于同一断言里比对 */
 export function withCode(raw) {
   return { raw: String(raw || ''), code: stripCommentLines(raw) };
+}
+
+/**
+ * 设计令牌 + 主样式合并读取。
+ *
+ * 令牌定义已抽到 `src/styles/tokens.css`（单一来源），main.css 只保留
+ * `@import` 与组件规则。门禁要判断「某个 token 是否存在 / 兜底值是否漂移」
+ * 时必须读到**合并后的文本**，否则会对着 `@import` 后的空白报假红。
+ * 顺序与浏览器一致：tokens.css 在前，main.css 在后。
+ */
+export function readDesignCss(webRoot, readFile) {
+  const read = readFile || ((p) => readFileSync(p, 'utf8'));
+  return read(`${webRoot}/src/styles/tokens.css`) + '\n' + read(`${webRoot}/src/styles/main.css`);
 }
 
 /* ============================================================

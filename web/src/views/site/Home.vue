@@ -513,14 +513,14 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  color: #fff;
+  color: var(--white);
 }
 
 .hero-bg {
   position: absolute;
   inset: -8%;
   z-index: 0;
-  background-color: #14110e; /* 不支持 image-set 的老浏览器退化为纯色底 */
+  background-color: var(--bg-deep); /* 不支持 image-set 的老浏览器退化为纯色底 */
   /* WebP 优先（约 1/3 体积）：1x 屏喂 1600px 版（86KB），高分屏喂 2560px 版（175KB）。
      image-set 与 WebP 的支持窗口基本一致，无需再兜底 528KB 的原 JPG。 */
   background-image: image-set(
@@ -634,16 +634,16 @@ onUnmounted(() => {
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  color: var(--white);
   font-size: 0.92rem;
   font-weight: 650;
   letter-spacing: 0.02em;
 }
 
 .hero-btn.primary {
-  background: #fff;
-  color: #1a1814;
-  border-color: #fff;
+  background: var(--white);
+  color: var(--text);
+  border-color: var(--white);
 }
 
 .hero-btn.ghost {
@@ -656,7 +656,7 @@ onUnmounted(() => {
 }
 
 .hero-btn.primary:hover {
-  background: #f4f0ea;
+  background: var(--bg-warm);
 }
 
 .type-caret {
@@ -857,7 +857,7 @@ onUnmounted(() => {
   margin: 0 auto 14px;
   border-radius: 50%;
   padding: 3px;
-  background: conic-gradient(from 180deg, var(--accent), #ffb4a2, var(--accent));
+  background: conic-gradient(from 180deg, var(--accent), var(--accent-light), var(--accent));
 }
 
 .author-avatar {
@@ -918,7 +918,7 @@ onUnmounted(() => {
 }
 
 .alink:hover {
-  color: #fff;
+  color: var(--white);
   background: var(--accent-fill);
 }
 
@@ -975,7 +975,7 @@ onUnmounted(() => {
 
 .hot-tabs button.active {
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
 }
 
 .rank {

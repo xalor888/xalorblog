@@ -310,7 +310,7 @@ onMounted(load);
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
-  color: #fff;
+  color: var(--white);
 }
 
 .used-badge {

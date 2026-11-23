@@ -708,7 +708,7 @@ onUnmounted(() => {
 
 .site-nav.overlay .nav-link:hover,
 .site-nav.overlay .nav-link.active {
-  color: #fff;
+  color: var(--white);
   background: rgba(255, 255, 255, 0.12);
 }
 
@@ -736,7 +736,7 @@ onUnmounted(() => {
    （对比度本身不是问题：玻璃底上 0.6 白实测 6.90:1，远超 4.5。）
    这里只补回「激活 = 最亮」这一层语义。 */
 .site-nav.overlay .nav-link.external.active {
-  color: #fff;
+  color: var(--white);
 }
 
 /* 移动端抽屉里的跨站项：与站内项同样的排版 */
@@ -753,16 +753,16 @@ onUnmounted(() => {
 }
 
 .site-nav.overlay .nav-link.active::after {
-  background: #fff;
+  background: var(--white);
 }
 
 .site-nav.overlay .icon-btn:hover {
   background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  color: var(--white);
 }
 
 .site-nav.overlay .hamburger span {
-  background: #fff;
+  background: var(--white);
 }
 
 /* 滚下后就是浅色玻璃面，自身带阴影，无需再加描边 */
@@ -906,7 +906,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--white);
   transition: transform var(--dur) var(--ease);
   border: 2px solid var(--card);
   box-shadow: 0 1px 4px rgba(29, 27, 22, 0.18);
@@ -1011,7 +1011,7 @@ onUnmounted(() => {
 }
 
 .ticker.overlay .ticker-badge {
-  color: #fff;
+  color: var(--white);
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.3);
 }
@@ -1063,7 +1063,7 @@ onUnmounted(() => {
 }
 
 .ticker-close:hover {
-  color: #fff;
+  color: var(--white);
   transform: rotate(90deg);
 }
 
@@ -1076,7 +1076,7 @@ onUnmounted(() => {
 }
 
 .ticker.overlay .ticker-close:hover {
-  color: #fff;
+  color: var(--white);
 }
 
 .ticker.overlay .ticker-close:hover::before {
@@ -1157,8 +1157,8 @@ onUnmounted(() => {
   z-index: 2;
   height: 44px;
   margin-top: -44px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, var(--black) 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, var(--black) 100%);
 }
 
 /* 手机上这条霜要更短：375 宽时 44px 已经吃掉约 5% 视口高度，
@@ -1168,8 +1168,8 @@ onUnmounted(() => {
   .footer-frost {
     height: 34px;
     margin-top: -34px;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 52%, #000 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, transparent 52%, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 52%, var(--black) 100%);
+    mask-image: linear-gradient(to bottom, transparent 0%, transparent 52%, var(--black) 100%);
   }
 }
 
@@ -1231,13 +1231,13 @@ onUnmounted(() => {
 
 /* RSS 订阅：橙色强调，一眼可辨 */
 .social-link.rss-link {
-  color: #ee802f;
+  color: var(--orange);
 }
 
 .social-link.rss-link:hover {
-  color: #fff;
-  background: #ee802f;
-  border-color: #ee802f;
+  color: var(--white);
+  background: var(--orange);
+  border-color: var(--orange);
 }
 
 .social-link:hover {
@@ -1331,15 +1331,15 @@ onUnmounted(() => {
 
 /* 基础几何与玻璃材质来自全局 .dock-btn（main.css），这里只保留工具钮的差异态 */
 .tool-btn:hover {
-  color: #fff;
+  color: var(--white);
   background: var(--accent-fill);
   border-color: var(--accent);
   transform: translateY(-2px);
 }
 
 .theme-tool {
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 50%, #ffb4a2));
-  color: #fff;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 50%, var(--accent-light)));
+  color: var(--white);
   border-color: transparent;
 }
 

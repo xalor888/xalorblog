@@ -19,7 +19,7 @@
  * 用法：node scripts/test-mobile-baseline.mjs
  */
 import { readFileSync, existsSync } from 'node:fs';
-import { stripCommentLines } from './lib/sourceText.mjs';
+import { stripCommentLines, readDesignCss } from './lib/sourceText.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -46,7 +46,7 @@ const stripHtmlComments = (html) => String(html).replace(/<!--[\s\S]*?-->/g, '')
 const indexHtml = read('index.html');
 const homeHtml = read('home.html');
 // 剥注释：注释里提到 `touch-action: manipulation` 之类的属性名会让正向断言假绿
-const mainCss = stripCommentLines(read('src/styles/main.css'));
+const mainCss = stripCommentLines(readDesignCss(web));
 const siteHome = read('src/views/site/Home.vue');
 
 /* ---------- 1. viewport ---------- */

@@ -128,7 +128,7 @@ onMounted(async () => {
 }
 
 .cloud-item:hover {
-  color: #fff;
+  color: var(--white);
   border-color: var(--accent);
   background: var(--accent-fill);
   transform: translateY(-3px) scale(1.04);

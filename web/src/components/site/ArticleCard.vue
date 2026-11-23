@@ -369,8 +369,8 @@ defineProps({
   gap: 4px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #ff8a3d, #ff4d4d);
-  color: #fff;
+  background: linear-gradient(135deg, var(--hot-from), var(--hot-to));
+  color: var(--white);
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -386,7 +386,7 @@ defineProps({
   height: 28px;
   border-radius: 8px;
   background: rgba(29, 27, 22, 0.72);
-  color: #fff;
+  color: var(--white);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -23,11 +23,11 @@ Vue 3 + Vite + Pinia 前端 与 Express + Knex + MySQL 8 后端组成的**个人
 | `server/src` | 61 | 14,317 | 18 个路由 + 12 个中间件 + 26 个工具 + 迁移/种子 |
 | `server/test` | 84 | 14024 | **92 个 `*.test.js`**（80 个在离线链、19 个在集成链，**其中 7 个两条链都跑**；并集 = 91，无孤儿）+ `run.js` + `helpers/` + WAF 语料 + `run-mac.sh` |
 | `server/scripts` | 20 | 3,308 | 基线/门禁：`bench-read-paths.js`（SQL 条数与 EXPLAIN）+ `bench-read-prod.js`（生产读路径 p95）+ `check-read-plans.js`（查询计划）+ `check-prod-cache.js`（边缘缓存）+ `check-cold-start.js`（冷启动 ready/RSS/慢查询）+ `e2e-smoke.js`；另有变异测试、数据清理与 MySQL 探针 |
-| `web/src` | 102 | 33,083 | 35 个视图 + 14 个组件 + 30 个工具 + 5 store + 2 composables + 3 个图片资源（不计行） |
+| `web/src` | 103 | 33,600 | 35 个视图 + 14 个组件 + 30 个工具 + 5 store + 2 composables + 3 个图片资源（不计行） |
 | `web/public` | 15 | 467 | `theme-init.js` / `boot-guard.js` / `anti-debug.js`（不进打包）+ 图标/manifest（8 个二进制不计行） |
-| `web/scripts` | 44 | 19,900 | **40 道构建门禁** + `check-doc-numbers.mjs` + `bump-assets.mjs` + `check-theme-parity.mjs` + `lib/sourceText.mjs` + `audit-comment-reliance.mjs`（审计工具，非门禁）+ `audit-flake.mjs`（flaky 检测工具，进 flaky 检测用途，不进 build 链）
+| `web/scripts` | 45 | 20,300 | **41 道构建门禁** + `check-doc-numbers.mjs` + `bump-assets.mjs` + `check-theme-parity.mjs` + `lib/sourceText.mjs` + `audit-comment-reliance.mjs`（审计工具，非门禁）+ `audit-flake.mjs`（flaky 检测工具，进 flaky 检测用途，不进 build 链）
 + `test-form-token-fast.mjs`（`test-form-token.mjs` 的快速变体，省略 2.1s 等待用于日常反馈，不进 build 链） |
-| **合计** | **293** | **80,200** | 另有 `deploy/`（nginx/systemd/备份）与 `blog.sql` |
+| **合计** | **295** | **80,900** | 另有 `deploy/`（nginx/systemd/备份）与 `blog.sql` |
 
 > 数字口径：文本按真实行数统计（`.js` / `.mjs` / `.vue` / `.css` / `.html` / `.json` / `.txt` / `.svg` / `.sh`）；
 > 二进制（png/webp/jpg）计入**文件数**但不计行数 —— 这解释了为什么 `web/public` 有 15 个文件却只有 467 行。
@@ -143,12 +143,12 @@ cd web    && npm run build            # 先跑 38 道静态门禁 → vite 双�
 而那条命令会清库、实际上从不运行；**同一套判据已搬进离线链**（`test/orphanSuites.test.js`），
 现在每次 `npm test` 都查，还多查两件事：注册表里有没有指向已删除文件的条目、离线链有没有重复注册。
 
-### 40 道 web 门禁
+### 41 道 web 门禁
 顺序即执行顺序（`check-disk-space` 在最前 —— 磁盘满时先给出清晰诊断；
 `test-gate-integrity` 紧随其后，它是元门禁）：
 
 ```
-check-disk-space → test-gate-integrity → check-doc-numbers → bump-assets --check → check-theme-parity → check-script-order → test-script-order → test-mobile-baseline
+check-disk-space → test-gate-integrity → check-doc-numbers → bump-assets --check → check-tokens → check-theme-parity → check-script-order → test-script-order → test-mobile-baseline
 → test-reading-prefs → test-word-stats → test-contrast-tokens → test-theme-init-parity
 → test-focus-visible → test-vhtml-safety → test-request-cancel → test-anti-debug → test-copy-guard → test-secure-storage → test-form-token → test-admin-path → test-signed-fetch → test-format → test-request-signature → test-ai-bridge → test-use-media → test-focus-trap-coverage → test-focus-trap-api → test-derived-tokens → test-a11y-interactive → test-lifecycle-cleanup
 → test-markdown-cache → test-error-states → test-social-extra → test-dead-code
@@ -160,7 +160,7 @@ check-disk-space → test-gate-integrity → check-doc-numbers → bump-assets -
 前者读取 `dist/.vite/manifest.json` 解析每个入口的首屏 chunk 闭包，后者校验
 `dist` 里实际复制出去的图片体积；拿旧产物算等于假绿。
 
-`npm run test:scripts` 跑**构建前的 38 道**（去掉末尾的 `vite build` 与构建后的
+`npm run test:scripts` 跑**构建前的 39 道**（去掉末尾的 `vite build` 与构建后的
 `check-perf-budget` / `check-image-budget`）；构建后的产物门禁必须读真实产物，
 不能假装由脚本链验证。
 两处的漂移由 `test-gate-integrity` 分开钉住 —— 它原先只串了 8 道却叫「测试所有脚本」。

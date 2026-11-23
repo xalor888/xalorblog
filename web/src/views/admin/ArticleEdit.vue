@@ -1060,7 +1060,7 @@ watch(form, scheduleAutosave, { deep: true });
 }
 
 .ed-tab.active {
-  color: #fff;
+  color: var(--white);
   background: var(--accent-fill);
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 38%, transparent);
 }
@@ -1254,7 +1254,7 @@ watch(form, scheduleAutosave, { deep: true });
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  color: #fff;
+  color: var(--white);
   background: rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(6px);
   transition: background var(--dur) var(--ease);

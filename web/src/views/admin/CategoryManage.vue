@@ -105,12 +105,14 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import { categoryApi } from '@/api';
+import { THEME_COLORS } from '@/stores/theme';
 import { useIsMobile } from '@/composables/useMedia';
 import { downloadBlob } from '@/utils/download';
 
 const isMobile = useIsMobile();
 
-const PREDEFINED_COLORS = ['#e4573d', '#c9900f', '#217a5e', '#2f6fb3', '#c24b5e', '#6d5bb8', '#0f8f8f', '#8b5fb0'];
+const PREDEFINED_COLORS = THEME_COLORS.map((c) => c.value);
+const DEFAULT_CATEGORY_COLOR = THEME_COLORS[0].value;
 
 const list = ref([]);
 const searchKey = ref('');
@@ -130,7 +132,7 @@ const trap = useFocusTrap(
 );
 const saveLoading = ref(false);
 
-const newCat = ref({ name: '', description: '', color: '#e4573d' });
+const newCat = ref({ name: '', description: '', color: DEFAULT_CATEGORY_COLOR });
 const editForm = ref({});
 let editingId = null;
 
@@ -163,7 +165,7 @@ async function create() {
   try {
     await categoryApi.create(newCat.value);
     ElMessage.success('分类创建成功');
-    newCat.value = { name: '', description: '', color: '#e4573d' };
+    newCat.value = { name: '', description: '', color: DEFAULT_CATEGORY_COLOR };
     load();
   } catch (e) {
     /* 拦截器已提示 */

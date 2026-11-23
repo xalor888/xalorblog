@@ -598,10 +598,10 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.sec-card-icon.shield { background: color-mix(in srgb, #217a5e 12%, transparent); color: #217a5e; }
-.sec-card-icon.warn { background: color-mix(in srgb, #c9900f 12%, transparent); color: #c9900f; }
-.sec-card-icon.ban { background: color-mix(in srgb, #c24b5e 12%, transparent); color: #c24b5e; }
-.sec-card-icon.key { background: color-mix(in srgb, #2f6fb3 12%, transparent); color: #2f6fb3; }
+.sec-card-icon.shield { background: color-mix(in srgb, var(--teal) 12%, transparent); color: var(--teal); }
+.sec-card-icon.warn { background: color-mix(in srgb, var(--amber) 12%, transparent); color: var(--amber); }
+.sec-card-icon.ban { background: color-mix(in srgb, var(--rose) 12%, transparent); color: var(--rose); }
+.sec-card-icon.key { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
 
 .sc-label {
   font-size: 0.76rem;
@@ -616,7 +616,7 @@ onUnmounted(() => {
 }
 
 .sc-value.ok {
-  color: #217a5e;
+  color: var(--teal);
 }
 
 /* ============ 面板 ============ */
@@ -712,12 +712,12 @@ onUnmounted(() => {
   font-weight: 750;
 }
 
-.tc-t-waf { color: #c24b5e; }
-.tc-t-auth { color: #c9900f; }
-.tc-t-ban { color: #c24b5e; }
-.tc-t-rate { color: #2f6fb3; }
-.tc-t-spam { color: #6d5bb8; }
-.tc-t-honeypot { color: #c24b5e; }
+.tc-t-waf { color: var(--rose); }
+.tc-t-auth { color: var(--amber); }
+.tc-t-ban { color: var(--rose); }
+.tc-t-rate { color: var(--blue); }
+.tc-t-spam { color: var(--violet); }
+.tc-t-honeypot { color: var(--rose); }
 
 /* ============ 事件日志 ============ */
 .event-list {
@@ -763,11 +763,11 @@ onUnmounted(() => {
    原来两者同色，只有 alpha 差 —— 实测 2.46 / 4.01 / 4.42:1，
    而这是安全日志里最先被扫读的一列（一眼要知道「这是什么类型的事件」）。
    色相保持不变，只压深前景，观感仍是同一颜色的深浅两层。 */
-.t-waf { background: color-mix(in srgb, #c24b5e 12%, transparent); color: #9e3548; }
-.t-auth { background: color-mix(in srgb, #c9900f 14%, transparent); color: #8a5a00; }
-.t-ban { background: color-mix(in srgb, #c24b5e 16%, transparent); color: #9e3548; }
-.t-rate { background: color-mix(in srgb, #2f6fb3 12%, transparent); color: #2a64a2; }
-.t-spam { background: color-mix(in srgb, #6d5bb8 12%, transparent); color: #5a49a0; }
+.t-waf { background: color-mix(in srgb, var(--rose) 12%, transparent); color: var(--rose-text); }
+.t-auth { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--warning-text); }
+.t-ban { background: color-mix(in srgb, var(--rose) 16%, transparent); color: var(--rose-text); }
+.t-rate { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue-text); }
+.t-spam { background: color-mix(in srgb, var(--violet) 12%, transparent); color: var(--violet-text); }
 
 .event-ip {
   flex-shrink: 0;
@@ -814,7 +814,7 @@ onUnmounted(() => {
 
 /* ============ WAF 防护设置 ============ */
 .dirty {
-  color: #c9900f;
+  color: var(--amber);
   font-weight: 600;
 }
 
@@ -833,7 +833,7 @@ onUnmounted(() => {
 .cfg-title {
   font-size: 0.86rem;
   font-weight: 700;
-  color: var(--text-1);
+  color: var(--text);
   margin-bottom: 2px;
 }
 

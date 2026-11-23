@@ -1,0 +1,529 @@
+/* ============================================================
+   Xalor 设计令牌 · 单一来源（Single Source of Tokens）
+   ------------------------------------------------------------
+   颜色 / 间距 / 字号 / 圆角 / 阴影 / 动效 / 层级都在这个文件里定义。
+   其它 CSS、Vue、JS、HTML 里**不允许出现裸颜色字面量**：
+     - 组件写 `var(--token)`；
+     - 首帧脚本 / 安全盾 / PWA 清单 / favicon 等拿不到 CSS 变量的地方，
+       只允许写本文件里**已存在**的镜像值；`scripts/check-tokens.mjs`
+       会逐值校验镜像，出现本文件没有的颜色就判红。
+   改颜色先改这里，再跑 `cd web && npm run build`。
+   ============================================================ */
+
+:root {
+  /* ---------- 色彩：亮色 ---------- */
+  --bg: #f6f4f1;
+  --bg-soft: #eeeae3;
+  --card: #ffffff;
+  --card-trans: rgba(255, 255, 255, 0.62);
+  --glass: rgba(255, 255, 255, 0.28);
+  --glass-border: rgba(255, 255, 255, 0.38);
+
+  --text: #1a1814;
+  --text-2: #5a5446;
+  /* 弱化文字：原 #7a7364 对本站浅底 (#f6f4f1) 只有 4.29:1，差一点点到
+     WCAG AA 的 4.5:1 —— 而它被三十多处小字复用（日期、字数、页脚副标、
+     章节计数…），所以在这里一次修掉而不是逐处打补丁。
+     #726b5d 对页底 4.81:1，但对**玻璃卡片**（叠出来的 #ede9e0）只有 4.36:1 ——
+     而侧栏统计、字数这些恰好都在卡片里。#6b6456 对玻璃底 4.84:1、
+     对页底 5.3:1，仍是同一个暖灰，肉眼几乎分辨不出。 */
+  --text-3: #6b6456;
+  --border: #e6e0d4;
+  --line: #d8d0c2;
+
+  /* 主色：珊瑚 */
+  --accent: #e4573d;
+  --accent-soft: #fbeae4;
+  --accent-deep: #a43f2c;
+  --accent-contrast: #ffffff;
+  /* 「主色作为**文字**」专用。--accent (#e4573d) 对浅底 (#f6f4f1) 只有
+     3.34:1，达不到 WCAG AA 小字的 4.5:1 —— 而它被 114 处 `color:` 复用
+     （阅读全文、置顶、公告标签、章节计数、eyebrow…）。
+     一次性把「作文字」的那一类切到压深 28% 的值（对页底 5.75:1、
+     对 accent-soft 淡底 5.59:1 —— 公告标签正是压在后者上），
+     装饰用途（圆点、下划线、进度条、边框）继续用 --accent 保持鲜艳。
+     ⚠ 压深比例必须是 28% 而不是 18%：18% 只对默认的珊瑚刚好过线（4.71），
+     色板里最亮的琥珀只有 3.68。theme.js 的 apply() 与 theme-init.js 用同一组公式，
+     三处（CSS 字面量 / store / 首屏脚本）必须同步，否则切换主题时内联值会残留。 */
+  --accent-text: #a43f2c;
+  /* 「主色作底色 + 白字」的实心填充色。
+     为什么单独一个 token：--accent 在深色主题下会被提亮（为了当**文字**时
+     对深底有 4.5:1 的对比度），但同一抹提亮过的颜色拿去当**按钮底色**配白字，
+     对比度只有 2.55:1（实测：发布留言 / skip-link / 各种 primary 按钮）。
+     底色与文字对亮度的要求是相反的，必须分开。
+     --accent-fill 固定取压深 24% 的值：白字对它 5.84:1（对 #e4573d 只有 3.67:1）。
+     为什么是 24% 而不是 18%：18% 时珊瑚 5.17 达标，但**琥珀只有 4.04**，
+     差 0.46 没过 AA；24% 时八色全部 ≥4.5（琥珀 4.62 是最难的那个）。
+     theme.js 运行时、theme-init.js 首屏都用同一个 0.24，三处必须一致。 */
+  --accent-fill: #ad422e;
+
+  /* 点缀色（低饱和，克制使用） */
+  /* 琥珀作为「文字」时对浅底只有 2.65:1（四色里唯一不达标的），
+     单独给一个更深的文字版；图形/装饰仍用 --amber 的鲜艳值。 */
+  --amber: #c9900f;
+  --amber-text: #866204;
+  --teal: #217a5e;
+  --blue: #2f6fb3;
+  --rose: #c24b5e;
+  --violet: #6d5bb8;
+
+  /* ---------- 暗色 ---------- */
+  --bg-dark: #12110f;
+  --bg-soft-dark: #1c1a16;
+  --card-dark: #1e1c18;
+  --card-trans-dark: rgba(18, 17, 15, 0.72);
+  --glass-dark: rgba(18, 17, 15, 0.42);
+  --glass-border-dark: rgba(255, 255, 255, 0.08);
+  --text-dark: #ece8dd;
+  --text-2-dark: #b3ac99;
+  --text-3-dark: #8d8471;   /* 弱化（暗色 WCAG AA 4.92:1） */
+  --border-dark: #332e26;
+  --line-dark: #3d372c;
+  --accent-dark: #f06a4e;
+  --accent-soft-dark: #3a241e;
+  --accent-deep-dark: #ff8a6e;
+
+  /* ---------- 排版 ---------- */
+  --font-sans: "PingFang SC", "HarmonyOS Sans SC", "Source Han Sans SC",
+    "Noto Sans CJK SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --font-serif: "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK SC",
+    "Songti SC", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+
+  /* ---------- 圆角/阴影 ---------- */
+  --radius-lg: 22px;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --shadow-1: 0 1px 2px rgba(26, 24, 20, 0.04), 0 8px 24px rgba(26, 24, 20, 0.05);
+  --shadow-2: 0 10px 40px rgba(26, 24, 20, 0.10);
+  --shadow-3: 0 18px 60px rgba(26, 24, 20, 0.16);
+  --blur: saturate(1.2) blur(22px);
+
+  /* ---------- 过渡 ---------- */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur: 0.22s;
+
+  /* ---------- 布局 ---------- */
+  --nav-h: 64px;
+  --content-w: 1180px;
+  --reading-w: 760px;
+  --side-w: 260px;
+
+  /* ---------- 安全区（刘海 / 灵动岛 / Home 指示条） ----------
+     这两个 token 只有在 index.html / home.html 的 viewport 里声明了
+     viewport-fit=cover 时才有值，否则 env() 全是 0。
+     固定定位的顶栏、底部浮层栈、抽屉都要用它们做避让；
+     env() 必须给第二个参数兜底，否则在不支持 env 的浏览器里整条 calc 失效。 */
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+
+  /* ---------- 层级（z-index）----------
+     全站唯一的层级来源，组件里不要再写裸数字。
+     顺序：导航 < 悬浮控件 < 遮罩 < 弹窗 < 查看器 < Element Plus 弹层 < 路由进度条
+     Element Plus 从 2000 起自增（el-overlay / popper / message），不要覆盖它。 */
+  --z-nav: 100;        /* 顶栏、后台侧边栏、后台顶栏 */
+  --z-float: 300;      /* 悬浮按钮、侧边工具、进度条、气泡菜单 */
+  --z-scrim: 1000;     /* 自研弹层的遮罩 */
+  --z-modal: 1010;     /* 自研弹层主体 */
+  --z-modal-2: 1030;   /* 二级自研弹层（帮助 / 搜索等可叠加弹层） */
+  --z-viewer: 1200;    /* 全屏查看器（图片灯箱） */
+  --z-toast: 5000;     /* 路由进度条等必须始终可见的提示 */
+
+  /* ---------- 液态玻璃（Liquid Glass）弹层材质 ----------
+     思路：半透明渐变的「面」+ 高饱和强模糊的「背」+ 顶部镜面高光 + 亮边内折射。
+     定义成 token 便于所有弹层（含 Element Plus）共用同一套材质。 */
+  --lg-blur: blur(30px) saturate(185%);
+  --lg-blur-pop: blur(22px) saturate(170%);
+  /* 大弹窗：偏透，让底下的页面在玻璃里"化开" */
+  --lg-surface: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.58) 44%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+  /* 下拉/气泡：偏实，保证列表文字对比度 */
+  --lg-surface-pop: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(253, 252, 250, 0.86) 55%,
+    rgba(255, 255, 255, 0.92) 100%
+  );
+  --lg-edge: rgba(255, 255, 255, 0.75);
+  /* 边缘亮环的**方向性**渐变（上沿亮 → 中段归零 → 下沿回光）。
+     此前只有 `--lg-edge` 一个不透明度，四周同亮 —— 玻璃看起来像贴了一圈白胶带。
+     真实玻璃的边是有方向的：光源在上，上沿最亮；下沿是背景从玻璃里回出来的弱亮。
+     为什么不用 `border-image`：它不跟随 `border-radius`，圆角处会被画成方角。
+     配套的 mask 环（见下方「边缘亮环」段落）用 `border-radius: inherit` 挖出 1px，
+     圆角/胶囊/任意半径都自适应。
+     ⚠ 这个值**故意从 `--lg-edge` 派生**（72% / 32%），而不是写死两串 rgba：
+       ① 最亮的那一端就等于现有亮边，不会产生比现在更亮的像素（对比度门禁不会因此变红）；
+       ② 暗色主题不需要再写一遍：`--lg-edge` 在那个块里已被改写，
+          `var(--lg-edge)` 在**使用时**才取值，派生链自动跟着换色。 */
+  --lg-rim: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lg-edge) 72%, transparent) 0%,
+    transparent 46%,
+    color-mix(in srgb, var(--lg-edge) 32%, transparent) 100%
+  );
+  /* 单色边「兜底色」：支持 mask 合成时（见下方「边缘亮环」段的 @supports）
+     它被切成 transparent，边只由亮环画；不支持时它就是 --lg-edge，退化成原来那圈实线。
+     为什么要这个开关：亮环最亮的一端只有 `--lg-edge` 的 72%（约 .54），
+     **压不住**底下那条 .75 的均匀实线 —— 两条一起画，中段永远亮着，
+     「上亮 → 中空 → 下回光」的方向感就被抹平了，只剩一圈略脏的白边。
+     走 token 开关而不是给四个表面各写一次 `!important`：
+     组件的 scoped 规则带 `[data-v-*]`，裸类名比不过它，`!important` 只会越写越乱。 */
+  --lg-hairline: var(--lg-edge);
+  --lg-sheen: radial-gradient(
+    130% 90% at 12% -14%,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0) 58%
+  );
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.4),
+    inset 0 0 44px rgba(255, 255, 255, 0.3);
+  --lg-shadow: 0 1px 2px rgba(26, 24, 20, 0.05),
+    0 14px 36px rgba(26, 24, 20, 0.14),
+    0 40px 90px rgba(26, 24, 20, 0.18);
+  --lg-shadow-pop: 0 2px 6px rgba(26, 24, 20, 0.07),
+    0 14px 34px rgba(26, 24, 20, 0.14);
+  --lg-scrim: rgba(20, 18, 14, 0.3);
+  --lg-scrim-blur: blur(3px);
+  --lg-radius: 24px;
+  --lg-radius-sm: 16px;
+
+  /* ============================================================
+     液态玻璃 · 页面级表面材质（nav / hero 面板 / 卡片 / 页脚 / 按钮）
+     与弹层那套 --lg-* 同源，但更透——让背景在玻璃里真正"化开"，
+     靠的不是堆白，而是四层叠加：
+       ① --sg-surface  半透明渐变主体（光从上往下衰减，像真实玻璃）
+       ② --sg-sheen    顶部镜面高光（点光源打在玻璃上沿）
+       ③ --sg-edge     边缘亮线（玻璃厚度的折射亮边）
+       ④ --sg-inner    内嵌高光/暗影（玻璃的"体积感"）
+     再叠加 backdrop-filter 的模糊 + 饱和，底下背景被"拉进"玻璃里。
+     ============================================================ */
+  --sg-blur: blur(26px) saturate(1.75);
+  --sg-blur-soft: blur(18px) saturate(1.55);
+  --sg-surface: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.2) 42%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+  --sg-sheen: radial-gradient(
+    130% 70% at 16% -12%,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0) 55%
+  );
+  --sg-edge: rgba(255, 255, 255, 0.6);
+  /* 页面级表面（导航 / 卡片 / 浮钮 / 页脚）的亮环渐变，配方与 `--lg-rim` 同源：
+     同样从 `--sg-edge` 派生，暗色自动跟随，不重复定义。 */
+  --sg-rim: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sg-edge) 72%, transparent) 0%,
+    transparent 46%,
+    color-mix(in srgb, var(--sg-edge) 34%, transparent) 100%
+  );
+  /* 页面级表面的兜底边，语义与 `--lg-hairline` 相同（见上方注释）。 */
+  --sg-hairline: var(--sg-edge);
+  --sg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.2);
+  --sg-shadow: 0 1px 2px rgba(26, 24, 20, 0.05),
+    0 12px 30px rgba(26, 24, 20, 0.1),
+    0 32px 64px rgba(26, 24, 20, 0.1);
+  /* 叠在玻璃上的强调色薄染，让玻璃有"色温" */
+  --sg-tint: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--accent) 8%, transparent),
+    transparent 60%
+  );
+}
+
+[data-theme='dark'] {
+  --bg: var(--bg-dark);
+  --bg-soft: var(--bg-soft-dark);
+  --card: var(--card-dark);
+  --card-trans: var(--card-trans-dark);
+  --glass: var(--glass-dark);
+  --glass-border: var(--glass-border-dark);
+  --text: var(--text-dark);
+  --text-2: var(--text-2-dark);
+  --text-3: var(--text-3-dark);
+  --border: var(--border-dark);
+  --line: var(--line-dark);
+  --accent: var(--accent-deep);
+  --accent-soft: var(--accent-soft-dark);
+  --accent-deep: var(--accent-deep-dark);
+  /* 深色下 --accent 已经提亮过（对深底够用），文字色直接复用 */
+  --accent-text: var(--accent-deep-dark);
+  /* 深色下实心按钮的底色：不能跟着 --accent 提亮（白字会糊），
+     保持在浅色主色的饱和度上即可。
+     ⚠ 这里必须**继续压深**，不能直接复用 --accent-dark (#f06a4e)：
+     白字压上去只有 3.05:1，比浅色主题还差。theme.js 在深色下写的也是
+     shade(accent, 0.24)，与浅色同一份值 —— 所以这里用与浅色相同的字面量，
+     首屏与挂载后一致，不会闪。 */
+  --accent-fill: #ad422e;
+
+  /* ---------- 液态玻璃：暗色材质 ----------
+     暗色下玻璃的"折射"靠极淡的白光边缘 + 更深的底，而不是继续堆白。 */
+  --lg-surface: linear-gradient(
+    145deg,
+    rgba(62, 57, 49, 0.86) 0%,
+    rgba(34, 31, 27, 0.74) 46%,
+    rgba(52, 48, 42, 0.82) 100%
+  );
+  --lg-surface-pop: linear-gradient(
+    150deg,
+    rgba(46, 42, 36, 0.96) 0%,
+    rgba(34, 31, 27, 0.92) 55%,
+    rgba(44, 40, 35, 0.95) 100%
+  );
+  --lg-edge: rgba(255, 255, 255, 0.14);
+  --lg-sheen: radial-gradient(
+    130% 90% at 12% -14%,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0) 58%
+  );
+  --lg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.35),
+    inset 0 0 44px rgba(255, 255, 255, 0.05);
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 16px 40px rgba(0, 0, 0, 0.5),
+    0 44px 96px rgba(0, 0, 0, 0.55);
+  --lg-shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.4),
+    0 16px 36px rgba(0, 0, 0, 0.5);
+  --lg-scrim: rgba(6, 5, 4, 0.5);
+
+  /* ---------- 页面级表面材质：暗色 ----------
+     深色玻璃比浅色更难做"真"——关键是底要够深、高光要克制，
+     折射出来的彩色背景（来自 body 的彩色渐变）才是灵魂。 */
+  --sg-surface: linear-gradient(
+    155deg,
+    rgba(72, 66, 76, 0.5) 0%,
+    rgba(40, 36, 46, 0.34) 42%,
+    rgba(56, 50, 62, 0.48) 100%
+  );
+  --sg-sheen: radial-gradient(
+    130% 70% at 16% -12%,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0) 55%
+  );
+  --sg-edge: rgba(255, 255, 255, 0.16);
+  --sg-inner: inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.35);
+  --sg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 14px 36px rgba(0, 0, 0, 0.45),
+    0 40px 84px rgba(0, 0, 0, 0.5);
+  --sg-tint: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--accent) 12%, transparent),
+    transparent 60%
+  );
+}
+
+/* ============================================================
+   语义色 / 扩展色板 / 组件专用色
+   ------------------------------------------------------------
+   这些不是“新颜色”，而是把组件里散落的 hex 收编成语义令牌：
+   状态、头像渐变、代码高亮、打印、安全盾、控制台提示等。
+   ============================================================ */
+:root {
+  /* 基础 */
+  --white: #ffffff;
+  --black: #000000;
+  --bg-deep: #14110e;
+  --bg-warm: #f4f0ea;
+  --overlay-dark: #2a2620;
+  --draft: #8a6d3b;
+  --danger-soft: #f56c6c;
+
+  /* 语义状态 */
+  --danger: #e5484d;
+  --danger-text: #a8323a;
+  --warning-fill: #a06614;
+  --warning-fill-hover: #8f5a10;
+  --warning-fill-active: #7f4f0c;
+  --warning-text: #8a5a00;
+  --success-text: #2f7a37;
+  --success-text-strong: #245f2b;
+  --status-online: #10b981;
+  --status-busy: #ef4444;
+  --status-away: #f59e0b;
+  --status-offline: #94a3b8;
+
+  /* 分类 / 标签色（后端仍以 hex 存数据，这里是对应色板） */
+  --cyan: #0f8f8f;
+  --orchid: #8b5fb0;
+  --violet-soft: #7a5fbf;
+  --teal-soft: #3b8a8a;
+  --blue-light: #5b8def;
+  --pink: #ec4899;
+  --orange: #ee802f;
+  --accent-light: #ffb4a2;
+  --hot-from: #ff8a3d;
+  --hot-to: #ff4d4d;
+  --star: #d4a017;
+  --star-bright: #f0c33c;
+
+  /* 头像渐变（昵称哈希取模，见 CommentItem / Messages / Links） */
+  --avatar-1a: #e8634a;
+  --avatar-1b: #f2b84b;
+  --avatar-2a: #5b8def;
+  --avatar-2b: #8e6cf0;
+  --avatar-3a: #3ecf8e;
+  --avatar-3b: #2bb3c0;
+  --avatar-4a: #f07bae;
+  --avatar-4b: #e8634a;
+  --avatar-5a: #4aa8f2;
+  --avatar-5b: #2bb3c0;
+  --avatar-6a: #c07df0;
+  --avatar-6b: #8e6cf0;
+
+  /* 代码高亮（markdown.css） */
+  --code-bg: #1b1a17;
+  --code-bg-deep: #12100d;
+  --code-header: #252421;
+  --code-text: #e6e1d5;
+  --code-muted: #9a9486;
+  --code-muted-2: #a09a89;
+  --code-comment: #8f8b7d;
+  --code-string: #a8d485;
+  --code-keyword: #f4878b;
+  --code-number: #e5b567;
+  --code-fn: #9bc7ff;
+  --code-type: #7ec8c8;
+  --code-const: #ffc473;
+  --code-punct: #9d9a8c;
+  --code-heading: #ff9d84;
+  --code-dot-red: #ff5f57;
+  --code-dot-yellow: #febc2e;
+  --code-dot-green: #28c840;
+
+  /* 分类文字的可读性深色版（与数据色值一一对应） */
+  --rose-text: #9e3548;
+  --teal-text: #1c6b52;
+  --blue-text: #2a64a2;
+  --violet-text: #5a49a0;
+  --amber-deep: #8a5a00;
+
+  /* 打印（固定浅色，不跟随主题） */
+  --print-bg: #f5f5f5;
+  --print-text: #000000;
+  --print-rule: #dddddd;
+  --print-rule-strong: #cccccc;
+
+  /* 安全盾 / 控制台提示（pre-theme，固定值） */
+  --shield-bg: #faf9f6;
+  --shield-text: #1d1b16;
+  --shield-muted: #55503f;
+  --console-text: #444444;
+  --ambient-light-rgb: 26, 24, 20;
+  --ambient-dark-rgb: 255, 255, 255;
+
+  /* ---------- 间距刻度（4px 基数） ---------- */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 10px;
+  --space-5: 12px;
+  --space-6: 14px;
+  --space-7: 16px;
+  --space-8: 20px;
+  --space-9: 24px;
+  --space-10: 28px;
+  --space-11: 32px;
+  --space-12: 40px;
+  --space-13: 48px;
+  --space-14: 64px;
+
+  /* ---------- 字号刻度（rem，1rem = 16px） ---------- */
+  --fs-2xs: 0.68rem;
+  --fs-xs: 0.72rem;
+  --fs-sm: 0.76rem;
+  --fs-sm-2: 0.78rem;
+  --fs-sm-3: 0.8rem;
+  --fs-base: 0.82rem;
+  --fs-base-2: 0.86rem;
+  --fs-base-3: 0.9rem;
+  --fs-md: 0.95rem;
+  --fs-md-2: 1rem;
+  --fs-lg: 1.05rem;
+  --fs-lg-2: 1.15rem;
+  --fs-xl: 1.25rem;
+  --fs-2xl: 1.5rem;
+  --fs-3xl: 2rem;
+  --fs-4xl: 2.5rem;
+
+  /* ---------- 圆角刻度 ---------- */
+  --radius-2xs: 4px;
+  --radius-xs: 6px;
+  --radius-sm-2: 8px;
+  --radius-md: 12px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* ---------- 动效刻度 ---------- */
+  --dur-fast: 0.15s;
+  --dur-base: 0.22s;
+  --dur-slow: 0.3s;
+}
+
+/* Element Plus 静态兜底色板（JS 未执行时的最后兜底） */
+:root {
+  --el-color-primary: #e4573d;
+  --el-color-primary-light-3: #ef9a8b;
+  --el-color-primary-light-5: #f3b3a8;
+  --el-color-primary-light-7: #f6c6bd;
+  --el-color-primary-light-8: #f7d0c9;
+  --el-color-primary-light-9: #f9dad4;
+  --el-color-primary-dark-2: #ab412e;
+
+  --el-bg-color: #ffffff;
+  --el-bg-color-overlay: #ffffff;
+  --el-fill-color-blank: #ffffff;
+  --el-text-color-primary: #1d1b16;
+  --el-text-color-regular: #55503f;
+  --el-text-color-secondary: #9a937f;
+  --el-border-color: #e9e4d8;
+  --el-border-color-light: #e9e4d8;
+  --el-border-color-lighter: #efeadf;
+  --el-border-color-extra-light: #f5f2ea;
+  --el-fill-color-light: #f2f0ea;
+  --el-fill-color-lighter: #f7f5ef;
+  --el-fill-color: #f2f0ea;
+  --el-border-radius-base: 10px;
+  --el-border-radius-small: 8px;
+  --el-border-radius-round: 20px;
+  --el-box-shadow-light: 0 2px 8px rgba(29,27,22,0.06), 0 8px 24px rgba(29,27,22,0.08);
+}
+
+[data-theme='dark'] {
+  /* 深色块同理：默认强调色 #e4573d 按 theme.js 的深色公式算出的静态快照。
+     注意深色 primary 是**提亮**后的 mix(#e4573d,#fff,.1)=#e76850，不是旧手调的 #f06a4e。 */
+  --el-color-primary: #e76850;
+  --el-color-primary-light-3: #a74e3d;
+  --el-color-primary-light-5: #7d3d30;
+  --el-color-primary-light-7: #5a2f25;
+  --el-color-primary-light-8: #4e2921;
+  --el-color-primary-light-9: #41241d;
+  --el-color-primary-dark-2: #b25240;
+
+  --el-bg-color: #221f1a;
+  --el-bg-color-overlay: #2a2620;
+  --el-fill-color-blank: #221f1a;
+  --el-text-color-primary: #ece8dd;
+  --el-text-color-regular: #b3ac99;
+  --el-text-color-secondary: #77705c;
+  --el-border-color: #332e26;
+  --el-border-color-light: #332e26;
+  --el-border-color-lighter: #38322a;
+  --el-border-color-extra-light: #3d372c;
+  --el-fill-color-light: #2a2620;
+  --el-fill-color-lighter: #262219;
+  --el-fill-color: #2a2620;
+  --el-mask-color: rgba(0, 0, 0, 0.5);
+}

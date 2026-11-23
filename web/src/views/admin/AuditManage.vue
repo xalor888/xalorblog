@@ -223,28 +223,28 @@ onMounted(() => load());
 }
 
 .op-method.get {
-  background: color-mix(in srgb, #217a5e 14%, transparent);
-  color: #217a5e;
+  background: color-mix(in srgb, var(--teal) 14%, transparent);
+  color: var(--teal);
 }
 
 .op-method.post {
-  background: color-mix(in srgb, #2f6fb3 14%, transparent);
-  color: #2f6fb3;
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  color: var(--blue);
 }
 
 .op-method.put {
-  background: color-mix(in srgb, #c9900f 14%, transparent);
-  color: #c9900f;
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: var(--amber);
 }
 
 .op-method.del {
-  background: color-mix(in srgb, #c24b5e 14%, transparent);
-  color: #c24b5e;
+  background: color-mix(in srgb, var(--rose) 14%, transparent);
+  color: var(--rose);
 }
 
 .op-method.auth {
-  background: color-mix(in srgb, #7a5fbf 14%, transparent);
-  color: #7a5fbf;
+  background: color-mix(in srgb, var(--violet-soft) 14%, transparent);
+  color: var(--violet-soft);
 }
 
 .op-path {

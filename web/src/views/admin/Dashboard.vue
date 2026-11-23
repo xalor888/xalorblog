@@ -335,12 +335,12 @@ function formatNum(n) {
 
 const statCards = computed(() => [
   { label: '文章总数', value: dashboard.value.total_articles ?? 0, icon: 'FileText', color: 'var(--accent)', link: adminHref('articles') },
-  { label: '草稿', value: counts.value.drafts ?? 0, icon: 'FileClock', color: '#8a6d3b', link: adminHref('articles') },
-  { label: '总浏览量', value: formatNum(counts.value.views ?? 0), icon: 'BarChart3', color: '#c9900f' },
-  { label: '今日 PV', value: today.value.pv ?? 0, icon: 'Eye', color: '#217a5e' },
-  { label: '今日 UV', value: today.value.uv ?? 0, icon: 'Users', color: '#2f6fb3' },
-  { label: '评论', value: counts.value.comments ?? 0, icon: 'MessageSquare', color: '#7a5fbf', link: adminHref('comments') },
-  { label: '留言', value: counts.value.messages ?? 0, icon: 'MessagesSquare', color: '#3b8a8a', link: adminHref('messages') },
+  { label: '草稿', value: counts.value.drafts ?? 0, icon: 'FileClock', color: 'var(--draft)', link: adminHref('articles') },
+  { label: '总浏览量', value: formatNum(counts.value.views ?? 0), icon: 'BarChart3', color: 'var(--amber)' },
+  { label: '今日 PV', value: today.value.pv ?? 0, icon: 'Eye', color: 'var(--teal)' },
+  { label: '今日 UV', value: today.value.uv ?? 0, icon: 'Users', color: 'var(--blue)' },
+  { label: '评论', value: counts.value.comments ?? 0, icon: 'MessageSquare', color: 'var(--violet-soft)', link: adminHref('comments') },
+  { label: '留言', value: counts.value.messages ?? 0, icon: 'MessagesSquare', color: 'var(--teal-soft)', link: adminHref('messages') },
 ]);
 
 /** 最新动态：评论/留言/文章合并后按时间倒序，取前 10 条 */
@@ -517,8 +517,8 @@ onMounted(loadAll);
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: color-mix(in srgb, #217a5e 12%, transparent);
-  color: #217a5e;
+  background: color-mix(in srgb, var(--teal) 12%, transparent);
+  color: var(--teal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -526,13 +526,13 @@ onMounted(loadAll);
 }
 
 .so-icon.ban {
-  background: color-mix(in srgb, #c24b5e 12%, transparent);
-  color: #c24b5e;
+  background: color-mix(in srgb, var(--rose) 12%, transparent);
+  color: var(--rose);
 }
 
 .so-icon.warn {
-  background: color-mix(in srgb, #c9900f 12%, transparent);
-  color: #c9900f;
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+  color: var(--amber);
 }
 
 .so-body {
@@ -646,11 +646,11 @@ onMounted(loadAll);
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #c9900f;
+  background: var(--amber);
 }
 
 .pending-dot.done {
-  background: #217a5e;
+  background: var(--teal);
 }
 
 .pending-label {
@@ -661,7 +661,7 @@ onMounted(loadAll);
 .pending-count {
   font-size: 1.4rem;
   font-weight: 800;
-  color: #c9900f;
+  color: var(--amber);
   font-variant-numeric: tabular-nums;
 }
 
@@ -765,12 +765,12 @@ onMounted(loadAll);
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
-  color: #fff;
+  color: var(--white);
 }
 
-.feed-tag.comment { background: #2f6fb3; }
-.feed-tag.message { background: #8b5fb0; }
-.feed-tag.article { background: #217a5e; }
+.feed-tag.comment { background: var(--blue); }
+.feed-tag.message { background: var(--orchid); }
+.feed-tag.article { background: var(--teal); }
 
 .feed-text {
   flex: 1;
@@ -882,7 +882,7 @@ onMounted(loadAll);
 }
 
 .trend-line.uv {
-  stroke: #2f6fb3;
+  stroke: var(--blue);
 }
 
 .trend-dot.pv {
@@ -890,13 +890,13 @@ onMounted(loadAll);
 }
 
 .trend-dot.uv {
-  fill: #2f6fb3;
+  fill: var(--blue);
 }
 
 [data-theme='dark'] .trend-line.uv,
 [data-theme='dark'] .trend-dot.uv {
-  stroke: #5b8def;
-  fill: #5b8def;
+  stroke: var(--blue-light);
+  fill: var(--blue-light);
 }
 
 .trend-labels {
@@ -935,7 +935,7 @@ onMounted(loadAll);
 }
 
 .uv-dot {
-  background: #2f6fb3;
+  background: var(--blue);
 }
 
 /* 分类 */

@@ -7,6 +7,7 @@
  *
  * 用法：node scripts/test-reading-prefs.mjs
  */
+import { readDesignCss } from './lib/sourceText.mjs';
 import {
   FONT_SIZE,
   LINE_HEIGHT,
@@ -144,7 +145,7 @@ console.log('\n【接线：文章页真的用上了这些偏好】');
   const { dirname, resolve } = await import('node:path');
   const here = dirname(fileURLToPath(import.meta.url));
   const detail = readFileSync(resolve(here, '../src/views/site/ArticleDetail.vue'), 'utf8');
-  const mainCss = readFileSync(resolve(here, '../src/styles/main.css'), 'utf8');
+  const mainCss = readDesignCss(resolve(here, '..'));
 
   eq('文章页从 readingPrefs 读字号（不再自己 Number(localStorage)）',
     /loadFontSize\(localStorage\)/.test(detail), true);

@@ -31,6 +31,7 @@
  * 用法：node scripts/test-theme-init-parity.mjs
  */
 import { readFileSync } from 'node:fs';
+import { readDesignCss } from './lib/sourceText.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
@@ -534,7 +535,7 @@ console.log('\n【反恒真自检：故意改系数 0.01，同一套比对必须
  * ============================================================ */
 console.log('\n【main.css 的字面量兜底值】');
 {
-  const css = readFileSync(resolve(here, '../src/styles/main.css'), 'utf8');
+  const css = readDesignCss(resolve(here, '..'));
   const cssToken = (name) => {
     const m = css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`));
     return m ? m[1] : null;
@@ -577,7 +578,7 @@ console.log('\n【main.css 的字面量兜底值】');
  */
 console.log('\n【CSS 一致性：main.css 的 --el-color-primary* 必须等于默认色按 theme.js 公式算出的值】');
 {
-  const css = readFileSync(resolve(here, '../src/styles/main.css'), 'utf8');
+  const css = readDesignCss(resolve(here, '..'));
   const DEFAULT_ACCENT = '#e4573d';
 
   /**

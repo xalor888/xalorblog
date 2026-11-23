@@ -97,7 +97,7 @@ onUnmounted(() => {
   height: 100%;
   width: 30%;
   border-radius: 0 3px 3px 0;
-  background: linear-gradient(90deg, var(--accent), #c9900f, var(--accent));
+  background: linear-gradient(90deg, var(--accent), var(--amber), var(--accent));
   background-size: 200% 100%;
   animation: rpSlide 1.1s ease-in-out infinite;
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 50%, transparent);

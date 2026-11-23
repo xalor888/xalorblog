@@ -21,6 +21,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { readDesignCss } from './lib/sourceText.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,7 +29,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const THEME = resolve(here, '../src/stores/theme.js');
 const MAIN_CSS = resolve(here, '../src/styles/main.css');
 const themeSrc = readFileSync(THEME, 'utf8');
-const cssSrc = readFileSync(MAIN_CSS, 'utf8');
+const cssSrc = readDesignCss(resolve(here, '..'));
 
 let pass = 0, fail = 0;
 const failures = [];

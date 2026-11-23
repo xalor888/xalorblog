@@ -123,12 +123,12 @@ function avatarColor(name) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   const palettes = [
-    ['#e8634a', '#f2b84b'],
-    ['#5b8def', '#8e6cf0'],
-    ['#3ecf8e', '#2bb3c0'],
-    ['#f07bae', '#e8634a'],
-    ['#4aa8f2', '#2bb3c0'],
-    ['#c07df0', '#8e6cf0'],
+    ['var(--avatar-1a)', 'var(--avatar-1b)'],
+    ['var(--avatar-2a)', 'var(--avatar-2b)'],
+    ['var(--avatar-3a)', 'var(--avatar-3b)'],
+    ['var(--avatar-4a)', 'var(--avatar-4b)'],
+    ['var(--avatar-5a)', 'var(--avatar-5b)'],
+    ['var(--avatar-6a)', 'var(--avatar-6b)'],
   ];
   const [a, b] = palettes[h % palettes.length];
   return `linear-gradient(135deg, ${a}, ${b})`;
@@ -232,7 +232,7 @@ onMounted(() => {
   flex-shrink: 0;
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  color: #fff;
+  color: var(--white);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   font-size: 1.2rem;
   font-weight: 700;
@@ -362,7 +362,7 @@ onMounted(() => {
   padding: 10px 30px;
   border-radius: var(--radius-sm);
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.9rem;
   font-weight: 600;
   transition: all var(--dur) var(--ease);
@@ -396,7 +396,7 @@ onMounted(() => {
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;

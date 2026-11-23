@@ -149,21 +149,21 @@
 }
 
 [data-theme='dark'] .markdown-body code {
-  color: #ff9d84;
+  color: var(--code-heading);
   background: var(--bg-soft);
 }
 
 /* 代码块 */
 .code-block {
   margin: 1.5em 0;
-  background: #1b1a17;
+  background: var(--code-bg);
   border-radius: var(--radius);
   overflow: hidden;
   box-shadow: var(--shadow-1);
 }
 
 [data-theme='dark'] .code-block {
-  background: #12100d;
+  background: var(--code-bg-deep);
 }
 
 /* 代码块头部：macOS 窗口点 + 语言标签 + 复制按钮 */
@@ -194,9 +194,9 @@
   border-radius: 50%;
 }
 
-.code-dots i:nth-child(1) { background: #ff5f57; }
-.code-dots i:nth-child(2) { background: #febc2e; }
-.code-dots i:nth-child(3) { background: #28c840; }
+.code-dots i:nth-child(1) { background: var(--code-dot-red); }
+.code-dots i:nth-child(2) { background: var(--code-dot-yellow); }
+.code-dots i:nth-child(3) { background: var(--code-dot-green); }
 
 .code-lang {
   font-family: var(--font-mono);
@@ -204,13 +204,13 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   /* 代码块头部底色 #252421，原来的 #8a8575 只有 4.21:1 */
-  color: #9a9486;
+  color: var(--code-muted);
 }
 
 .code-copy {
   font-family: var(--font-sans);
   font-size: 0.74rem;
-  color: #a09a89;
+  color: var(--code-muted-2);
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 5px;
@@ -228,19 +228,19 @@
 }
 
 .code-copy:hover {
-  color: #fff;
+  color: var(--white);
   border-color: rgba(255, 255, 255, 0.35);
   background: rgba(255, 255, 255, 0.08);
 }
 
 .code-copy.copied {
-  color: #a8d485;
+  color: var(--code-string);
   border-color: rgba(168, 212, 133, 0.5);
 }
 
 /* 复制失败：用冷色而不是绿色 —— 成败靠颜色区分，别让失败看起来像成功 */
 .code-copy.copy-failed {
-  color: #f4878b;
+  color: var(--code-keyword);
   border-color: rgba(244, 135, 139, 0.5);
 }
 
@@ -277,7 +277,7 @@
   background: none;
   border: none;
   padding: 0;
-  color: #e6e1d5;
+  color: var(--code-text);
   font-size: 0.88rem;
   line-height: 1.75;
   display: block;
@@ -406,49 +406,49 @@
   /* 深色代码底 (#1b1a17) 上 #7d7a6e 只有 4.04:1，而注释是代码块里
      读得最多的部分之一（「// 查询」这类说明）。提到 #8f8b7d → 5.1:1，
      仍然明显比正文暗（注释该退后），但不再费力。 */
-  color: #8f8b7d;
+  color: var(--code-comment);
   font-style: italic;
 }
 .hljs-keyword,
 .hljs-selector-tag,
 .hljs-type {
-  color: #f4878b;
+  color: var(--code-keyword);
 }
 .hljs-string,
 .hljs-regexp,
 .hljs-addition,
 .hljs-attribute .hljs-value {
-  color: #a8d485;
+  color: var(--code-string);
 }
 .hljs-number,
 .hljs-literal,
 .hljs-variable,
 .hljs-template-variable {
-  color: #e5b567;
+  color: var(--code-number);
 }
 .hljs-title,
 .hljs-section,
 .hljs-function .hljs-title,
 .hljs-title.function_ {
-  color: #9bc7ff;
+  color: var(--code-fn);
 }
 .hljs-attr,
 .hljs-symbol,
 .hljs-bullet,
 .hljs-link {
-  color: #7ec8c8;
+  color: var(--code-type);
 }
 .hljs-built_in,
 .hljs-class .hljs-title,
 .hljs-title.class_ {
-  color: #ffc473;
+  color: var(--code-const);
 }
 .hljs-meta,
 .hljs-doctag {
-  color: #9d9a8c;
+  color: var(--code-punct);
 }
 .hljs-deletion {
-  color: #f4878b;
+  color: var(--code-keyword);
 }
 .hljs-emphasis {
   font-style: italic;
@@ -458,14 +458,14 @@
 }
 .hljs-name,
 .hljs-tag {
-  color: #f4878b;
+  color: var(--code-keyword);
 }
 .hljs-selector-class,
 .hljs-selector-id {
-  color: #e5b567;
+  color: var(--code-number);
 }
 .hljs-params {
-  color: #e6e1d5;
+  color: var(--code-text);
 }
 
 /* 任务列表（GFM checkbox）：隐藏原生列表符号，checkbox 跟随强调色 */

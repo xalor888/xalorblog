@@ -34,8 +34,17 @@ function seed() {
 
 // 粒子颜色不随主题瞬时翻转：每帧向目标色插值（约 400ms 收敛），
 // 否则整层画布在主题切换的单帧内黑白反转，加剧"马赛克/闪动"观感
-const FILL_LIGHT = [26, 24, 20]; // #1a1814
-const FILL_DARK = [255, 255, 255];
+function tokenRgb(name) {
+  const out = [0, 0, 0];
+  try {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(name);
+    const parts = raw.split(',').map((x) => Number(x.trim()));
+    if (parts.length === 3 && parts.every((x) => Number.isFinite(x))) return parts;
+  } catch (e) { /* 服务端渲染 / 无样式环境：用黑色兜底，不让动画崩 */ }
+  return out;
+}
+const FILL_LIGHT = tokenRgb('--ambient-light-rgb');
+const FILL_DARK = tokenRgb('--ambient-dark-rgb');
 let fillCur = FILL_LIGHT.slice();
 
 function nextFillColor() {

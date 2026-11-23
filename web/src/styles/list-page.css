@@ -28,9 +28,9 @@
 }
 
 .bm-clear:hover {
-  color: #c24b5e;
-  border-color: #c24b5e;
-  background: color-mix(in srgb, #c24b5e 8%, transparent);
+  color: var(--rose);
+  border-color: var(--rose);
+  background: color-mix(in srgb, var(--rose) 8%, transparent);
 }
 
 .bm-grid {
@@ -53,7 +53,7 @@
   height: 30px;
   border-radius: 8px;
   background: rgba(29, 27, 22, 0.72);
-  color: #fff;
+  color: var(--white);
   display: flex;
   align-items: center;
   justify-content: center;

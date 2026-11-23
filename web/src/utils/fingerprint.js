@@ -17,9 +17,9 @@ function canvasFingerprint() {
     const ctx = canvas.getContext('2d');
     ctx.textBaseline = 'top';
     ctx.font = '14px Arial';
-    ctx.fillStyle = '#f60';
+    ctx.fillStyle = 'rgb(255, 102, 0)';
     ctx.fillRect(0, 0, 240, 60);
-    ctx.fillStyle = '#069';
+    ctx.fillStyle = 'rgb(0, 102, 153)';
     ctx.fillText('Xalor-Blog-Fingerprint-7f3a', 2, 15);
     ctx.fillStyle = 'rgba(102, 204, 0, 0.7)';
     ctx.fillText('xalor.site secure', 4, 40);

@@ -192,7 +192,7 @@ async function onLike() {
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  color: var(--white);
   font-size: 12px;
 }
 

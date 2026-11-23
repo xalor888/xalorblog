@@ -656,7 +656,7 @@ defineExpose({
   padding: 7px 22px;
   border-radius: 10px;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -739,7 +739,7 @@ defineExpose({
 
 .user-bubble {
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   white-space: pre-wrap;
 }
 
@@ -876,7 +876,7 @@ defineExpose({
   border-radius: 7px;
   font-size: 0.74rem;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-weight: 600;
 }
 
@@ -1096,7 +1096,7 @@ defineExpose({
   align-items: center;
   justify-content: center;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.8rem;
   font-weight: 600;
   transition: opacity var(--dur) var(--ease);

@@ -361,7 +361,7 @@ onUnmounted(() => {
 }
 
 .ask-close:hover {
-  color: #fff;
+  color: var(--white);
   background: var(--accent-fill);
 }
 
@@ -433,7 +433,7 @@ onUnmounted(() => {
 
 .ask-row.user .ask-bubble {
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   white-space: pre-wrap;
 }
 
@@ -564,7 +564,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
 }
 
 .ask-send:disabled {

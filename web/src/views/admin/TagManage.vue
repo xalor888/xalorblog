@@ -206,7 +206,7 @@ onMounted(load);
   padding: 9px 24px;
   border-radius: var(--radius-sm);
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.9rem;
   font-weight: 600;
   transition: all var(--dur) var(--ease);

@@ -343,8 +343,8 @@ async function logout() {
 /* 待审角标 */
 .side-badge.error {
   /* 失败态用红底而不是品牌色：它表示「不知道」，不是「有 N 条等你处理」 */
-  background: var(--el-color-danger, #f56c6c);
-  color: #fff;
+  background: var(--el-color-danger, var(--danger-soft));
+  color: var(--white);
   font-weight: 800;
 }
 
@@ -355,7 +355,7 @@ async function logout() {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.72rem;
   font-weight: 700;
   display: inline-flex;
@@ -455,7 +455,7 @@ async function logout() {
   height: 26px;
   border-radius: 50%;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -525,7 +525,7 @@ async function logout() {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--white);
   transition: transform 0.15s var(--ease);
 }
 

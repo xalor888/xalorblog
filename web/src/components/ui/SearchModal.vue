@@ -539,7 +539,7 @@ onUnmounted(() => {
 }
 
 .history-clear:hover {
-  color: #c24b5e;
+  color: var(--rose);
   background: rgba(194, 75, 94, 0.08);
 }
 

@@ -742,7 +742,7 @@ watch(
 }
 
 .char-count.near {
-  color: var(--danger, #e5484d);
+  color: var(--danger);
 }
 
 /* 快捷提交提示（桌面端显示，触屏无键盘隐藏） */
@@ -798,7 +798,7 @@ watch(
   padding: 9px 26px;
   border-radius: 999px;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 0.9rem;
   font-weight: 600;
   transition: all var(--dur) var(--ease);

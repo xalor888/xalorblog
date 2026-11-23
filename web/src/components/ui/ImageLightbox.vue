@@ -294,7 +294,7 @@ defineExpose({ open });
   border-radius: 50%;
   /* 暗场景下的玻璃：靠亮边与内高光立起来 */
   background: rgba(255, 255, 255, 0.14);
-  color: #fff;
+  color: var(--white);
   display: flex;
   align-items: center;
   justify-content: center;

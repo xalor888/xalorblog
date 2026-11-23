@@ -341,7 +341,7 @@ onUnmounted(() => {
   border: none;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  color: var(--white);
   cursor: pointer;
 }
 .image-add {

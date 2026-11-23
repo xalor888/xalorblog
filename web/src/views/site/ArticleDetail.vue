@@ -1831,7 +1831,7 @@ onUnmounted(() => {
   padding: 0 4px;
   border-radius: 8px;
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;
@@ -2015,14 +2015,14 @@ onUnmounted(() => {
 
 .like-btn:hover:not(:disabled) {
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   transform: translateY(-2px);
   box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .like-btn.liked {
   background: var(--accent-fill);
-  color: #fff;
+  color: var(--white);
   border-color: var(--accent);
 }
 
@@ -2419,7 +2419,7 @@ onUnmounted(() => {
 .rp-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #c9900f));
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--amber)));
   transition: width 0.1s linear;
 }
 

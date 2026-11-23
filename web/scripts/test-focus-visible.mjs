@@ -17,7 +17,7 @@
  * 用法：node scripts/test-focus-visible.mjs
  */
 import { readFileSync } from 'node:fs';
-import { stripCommentLines } from './lib/sourceText.mjs';
+import { stripCommentLines, readDesignCss } from './lib/sourceText.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -26,7 +26,9 @@ const read = (p) => readFileSync(resolve(here, p), 'utf8');
 // 断言用：读进来先剥注释。凡是「某写法必须出现/不许出现」的结构断言都该用它 ——
 // 这个项目里「注释让断言假红或假绿」已经发生过五次以上（见 lib/sourceText.mjs 的说明）。
 // 注意：`read` 保持原样，因为有一批断言是**故意检查注释存在**的（「删除处留了说明」等）。
-const readCode = (p) => stripCommentLines(read(p));
+const readCode = (p) => stripCommentLines(
+  p.endsWith('/styles/main.css') ? readDesignCss(resolve(here, '..')) : read(p)
+);
 
 /**
  * 断言「这段说明必须存在」。
@@ -311,7 +313,7 @@ console.log('\n【表单错误必须可定位、可关联】');
   const css = readCode('../src/styles/main.css');
   ok('.field-error 有可见样式（不只是占位）', /\.field-error\s*\{[\s\S]{0,200}?color:/.test(css));
   ok('.field-error 深色下有提亮版本（冷红对深底不够）', /\[data-theme='dark'\] \.field-error\s*\{/.test(css));
-  ok('出错字段边框变红（视觉用户也能定位）', /\.form-input\.is-invalid,[\s\S]{0,120}?border-color:\s*#a8323a/.test(css));
+  ok('出错字段边框变红（视觉用户也能定位）', /\.form-input\.is-invalid,[\s\S]{0,120}?border-color:\s*var\(--danger-text\)/.test(css));
 }
 
 console.log('\n【后台大表单：未保存修改不能静默丢失】');

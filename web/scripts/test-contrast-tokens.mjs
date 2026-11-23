@@ -17,9 +17,9 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-import { stripCommentLines } from './lib/sourceText.mjs';
+import { stripCommentLines, readDesignCss } from './lib/sourceText.mjs';
 // 剥注释：注释里如果出现 `--text: #xxx` 这类示例，token() 会匹配到它而不是真实定义
-const css = stripCommentLines(readFileSync(resolve(here, '../src/styles/main.css'), 'utf8'));
+const css = stripCommentLines(readDesignCss(resolve(here, '..')));
 
 let pass = 0;
 let fail = 0;
@@ -65,6 +65,13 @@ function token(name, scope = 'light') {
   const re = new RegExp(`${target}\\s*:\\s*(#[0-9a-fA-F]{3,8})`);
   const m = css.match(re);
   return m ? m[1] : null;
+}
+/** 把声明里的颜色表达式解析成 hex：`#xxx` 原样返回，`var(--token)` 查令牌源。 */
+function colorValue(expr) {
+  if (!expr) return null;
+  const v = String(expr).trim();
+  const ref = v.match(/^var\(\s*--([a-z0-9-]+)/i);
+  return ref ? token(`--${ref[1].toLowerCase()}`) : v;
 }
 
 console.log('\n【浅色主题：正文与弱化文字】');
@@ -183,21 +190,21 @@ console.log('\n【分类色：作文字时要有更深的一档】');
 console.log('\n【代码高亮：深色代码底上的可读性】');
 {
   const mdCss = readFileSync(resolve(here, '../src/styles/markdown.css'), 'utf8');
-  const comment = (mdCss.match(/\.hljs-comment,\s*\n\.hljs-quote\s*\{[\s\S]{0,400}?color:\s*(#[0-9a-fA-F]{3,8})/) || [])[1];
-  ok('取到 .hljs-comment 颜色', !!comment);
+  const comment = colorValue((mdCss.match(/\.hljs-comment,\s*\n\.hljs-quote\s*\{[\s\S]{0,400}?color:\s*([^;]+);/) || [])[1]);
+  ok('取到 .hljs-comment 颜色', !!comment, comment || '');
   if (comment) {
     ok(
-      `注释对代码底 (#1b1a17) >= 4.5:1（当前 ${contrast(comment, '#1b1a17')}）`,
-      contrast(comment, '#1b1a17') >= 4.5,
+      `注释对代码底 >= 4.5:1（当前 ${contrast(comment, token('--code-bg'))}）`,
+      contrast(comment, token('--code-bg')) >= 4.5,
       '注释是代码块里读得最多的部分之一'
     );
   }
-  const lang = (mdCss.match(/\.code-lang\s*\{[\s\S]{0,240}?color:\s*(#[0-9a-fA-F]{3,8})/) || [])[1];
-  ok('取到 .code-lang 颜色', !!lang);
+  const lang = colorValue((mdCss.match(/\.code-lang\s*\{[\s\S]{0,240}?color:\s*([^;]+);/) || [])[1]);
+  ok('取到 .code-lang 颜色', !!lang, lang || '');
   if (lang) {
     ok(
-      `.code-lang 对块头底 (#252421) >= 4.5:1（当前 ${contrast(lang, '#252421')}）`,
-      contrast(lang, '#252421') >= 4.5
+      `.code-lang 对块头底 >= 4.5:1（当前 ${contrast(lang, token('--code-header'))}）`,
+      contrast(lang, token('--code-header')) >= 4.5
     );
   }
 }
@@ -222,21 +229,21 @@ console.log('\n【后台：Element Plus 默认灰与语义色的对比度】');
   );
   ok(
     'warning 按钮底色压深（EP 原色 #e6a23c 配白字仅 2.19:1）',
-    /--el-button-bg-color:\s*#a06614/.test(css)
+    /--el-button-bg-color:\s*var\(--warning-fill\)/.test(css)
   );
   ok(
     'success 按钮的描边/文字态用深绿（原 #67c23a 压浅绿底 2.08:1）',
-    /\.el-button--success\.is-plain,[\s\S]{0,200}?color:\s*#2f7a37/.test(css)
+    /\.el-button--success\.is-plain,[\s\S]{0,200}?color:\s*var\(--success-text\)/.test(css)
   );
   ok(
     'danger 文字链接态用深红（原 #f56c6c 对白底 2.9:1）',
-    /\.el-button\.is-link\.el-button--danger,[\s\S]{0,160}?color:\s*#a8323a/.test(css)
+    /\.el-button\.is-link\.el-button--danger,[\s\S]{0,160}?color:\s*var\(--danger-text\)/.test(css)
   );
 
   // 自定义徽标（安全日志的事件类型）
   const sec = readFileSync(resolve(here, '../src/views/admin/SecurityManage.vue'), 'utf8');
-  ok('安全日志事件徽标文字已压深', /\.t-waf \{[^}]*color: #9e3548/.test(sec));
-  ok('认证失败徽标（原 #c9900f 仅 2.46:1）已压深', /\.t-auth \{[^}]*color: #8a5a00/.test(sec));
+  ok('安全日志事件徽标文字已压深', /\.t-waf \{[^}]*color: var\(--rose-text\)/.test(sec));
+  ok('认证失败徽标（原 #c9900f 仅 2.46:1）已压深', /\.t-auth \{[^}]*color: var\(--warning-text\)/.test(sec));
 }
 
 console.log('\n【prefers-reduced-motion：全局兜底】');
@@ -367,7 +374,7 @@ console.log('\n【反向保护：这些地方必须继续用原色，不能也�
   const layout = readFileSync(resolve(here, '../src/views/site/Layout.vue'), 'utf8');
   ok('跨站入口有显式的激活态颜色', /\.site-nav\.overlay \.nav-link\.external\.active/.test(layout));
   const rule = (layout.match(/\.site-nav\.overlay \.nav-link\.external\.active \{[^}]*\}/) || [''])[0];
-  ok('激活态用纯白（比 0.6/0.78 都亮）', /color:\s*#fff/.test(rule), rule.slice(0, 50));
+  ok('激活态用纯白（比 0.6/0.78 都亮）', /color:\s*(?:var\(--white\)|#fff)/.test(rule), rule.slice(0, 50));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
