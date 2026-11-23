@@ -322,7 +322,8 @@
      - 交错入场延迟从 0.04–0.39s 收窄到 0.04–0.25s，不再让最后一项等 390ms；
      - Element Plus 的 `.el-button` 在 node_modules 里写死 `transition: all .1s`，用 `:root .el-button { transition-duration: var(--dur-base) }` 提高特指度覆盖到 220ms，并由门禁锁住（依赖升级后回退会红）；
      - 删除未使用的 `--accent-dark` 死令牌（深色主色实际走 `--accent-deep-dark`），避免下一轮误以为暗色已按它对齐。
-  3. U6：`docs/ralph-shots/r9-before/` 与 `r9-after/` 各 6 张（博客首页、文章页、主页、后台仪表盘、编辑器、AI 面板），同一本地库 / 同视口 / 深色；另附亮色 `blog-home-light` / `article-light`。before 用 `git worktree` 检出上一提交 `3f722e4` 起 dev server 采集，未动生产；说明见 `docs/ralph-shots/README.md`。
+  3. 门禁自查补强：初版 `motionProblems` 只要同一行出现过任一 `var(--dur*)` 就放行，`transition: opacity var(--dur-base), transform 0.5s` 这类**混排行**会假绿。改为逐个时间字面量判定 + 「整条声明必须有令牌」双判据，并补两条自检（混排行、无时长 transition），断言 43 → **45**；commit `6a821da`（仅构建链，未改产物）。
+  4. U6：`docs/ralph-shots/r9-before/` 与 `r9-after/` 各 6 张（博客首页、文章页、主页、后台仪表盘、编辑器、AI 面板），同一本地库 / 同视口 / 深色；另附亮色 `blog-home-light` / `article-light`。before 用 `git worktree` 检出上一提交 `3f722e4` 起 dev server 采集，未动生产；说明见 `docs/ralph-shots/README.md`。
 - 指标（before → after）：
   | 项 | 改前 | 改后 | 门槛 |
   |---|---:|---:|---:|
@@ -335,7 +336,7 @@
   | 亮/暗 body 实测 | 未逐页量测 | 亮 `rgb(246,244,241)` / `rgb(26,24,20)`；暗 `rgb(18,17,15)` / `rgb(236,232,221)`；0 个未解析 token | 无 var() 泄漏 |
   | 首屏 JS+CSS gz（blog/home/admin） | 166.1 / 130.8 / 136.8KB | **166.1 / 130.8 / 136.8KB**（零变化） | 200/160/140 |
 - 证据：
-  - `cd web && npm run build` → exit 0；44 道门禁全过；`test-motion` **43/0**、`check-perf-budget` 41/0、`check-image-budget` 27/0。日志 `/tmp/xalor-r9-build-final.log`。
+  - `cd web && npm run build` → exit 0；44 道门禁全过；`test-motion` **45/0**、`check-perf-budget` 41/0、`check-image-budget` 27/0。日志 `/tmp/xalor-r9-build-final2.log`。
   - `cd web && npm run test:scripts` → exit 0（构建前 42 道）。日志 `/tmp/xalor-r9-pregate-final.log`。
   - `cd server && npm test` → exit 0：80 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 0 良性误报）。日志 `/tmp/xalor-r9-server-final.log`。
   - 元门禁：`test-gate-integrity` 33/0、`check-doc-numbers` 22/0；README/CODE_MAP 门禁数与 build 链一致（44/42）。
