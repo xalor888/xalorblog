@@ -202,6 +202,13 @@ const ADMIN_PANELS = [
     errorClass: 'load-error',
     retry: 'loadAll',
   },
+  {
+    file: 'views/admin/AiUsage.vue',
+    loading: /class="panel usage-skeleton"/,
+    error: 'loadFailed',
+    errorClass: 'load-error',
+    retry: 'load',
+  },
 ];
 
 /* ---------- 自检 ---------- */

@@ -399,6 +399,10 @@ import CommentSection from '@/components/site/CommentSection.vue';
 import AskAi from '@/components/site/AskAi.vue';
 import { articleApi } from '@/api';
 import { renderMarkdown, extractToc, addHeadingIds, addImgAttrs } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
+ensureMarkdownStyles();
 import { formatDate, formatNumber, readingTime } from '@/utils/format';
 import { isBookmarked, addBookmark, removeBookmark, onBookmarksChange } from '@/utils/bookmark';
 import { addHistory } from '@/utils/history';

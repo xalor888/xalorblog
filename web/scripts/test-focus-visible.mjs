@@ -851,8 +851,10 @@ console.log('\n【批量栏的「取消选择」必须真的取消勾选，不�
     // 关键：方法体里必须真的调 el-table 的 clearSelection，而不只是清数组
     const fn = (src.match(/function clearSelection\(\)[\s\S]{0,220}/) || [''])[0];
     ok(`${name} 调用了 el-table 的 clearSelection`, /tableRef\.value\?\.clearSelection/.test(fn), fn.slice(0, 70));
-    // el-table 要真的绑上 ref，否则 tableRef 永远是 null
-    ok(`${name} el-table 绑定了 ref`, /<el-table ref="tableRef"/.test(src), name);
+    // el-table 要真的绑上 ref，否则 tableRef 永远是 null。
+    // 属性顺序不定（v-if / v-else-if / v-loading 可能排在 ref 前面），只要求同一个标签内出现。
+    const tableTag = (src.match(/<el-table\b[^>]*>/g) || []).find((t) => /ref="tableRef"/.test(t));
+    ok(`${name} el-table 绑定了 ref`, !!tableTag, name);
   }
 }
 
@@ -1726,8 +1728,12 @@ console.log('\n【编辑器快捷键：Ctrl+S 存草稿、Ctrl+Enter 发布（�
   // 发布前必须有确认
   const pub = (ae.match(/async function publish[\s\S]{0,900}/) || [''])[0];
   ok('发布前弹确认（快捷键不能绕过）', /ElMessageBox\.confirm/.test(pub) && /发布后文章将对访客可见/.test(pub));
-  // AI 代发才允许跳过，且必须显式传参
-  ok('仅显式传 skipConfirm 才跳过确认', /skipConfirm = false/.test(pub));
+  // 只有「已经由人点过发布确认」的调用方才允许跳过二次弹窗。
+  // 旧实现是 skipConfirm，AI 说一句「发布」就能自动发；现在改成 confirmed，
+  // 且必须由面板的确认卡片传入 —— 快捷键路径永远不带这个参数。
+  ok('仅显式传 confirmed 才跳过二次确认', /confirmed = false/.test(pub));
+  ok('不存在 skipConfirm 旁路', !/skipConfirm/.test(pub));
+  ok('快捷键调用 publish() 不带 confirmed', /publish\(\)/.test(fn));
 }
 
 console.log('\n【帮助面板列出的快捷键必须真的能用】');

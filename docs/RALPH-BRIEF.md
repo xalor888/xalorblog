@@ -22,8 +22,8 @@
 - 前端：`web/`（Vue 3 + Vite + Pinia，双入口 `index.html`=博客、`home.html`=主页；`src/views` 前台，`src/views/admin` 后台）。
 - 后端：`server/`（Express + Knex + MySQL；`src/routes`、`src/middleware`、`src/utils`）。
 - 模块地图/门禁清单：`docs/CODE_MAP.md`。
-- 构建（含 39 步门禁）：`cd web && npm run build`
-- 服务端离线测试：`cd server && npm test`（约 50s，零 DB）
+- 构建（含 49 道门禁）：`cd web && npm run build`
+- 服务端离线测试：`cd server && npm test`（88 个套件，约 70s，零 DB）
 - 集成测试（需一次性库）：`cd server && DB_NAME=xalor_blog_scratch npm run test:all`
 - 端到端冒烟：`cd server && npm run e2e`（自起服务，只读）
 - 生产验收：`curl -s https://blog.xalor.cn/api/health/ready`
@@ -40,7 +40,7 @@
 - 最大 JS：`markdown` 250KB raw / 81KB gz；`vendor` 109KB / 41KB gz；`el-date-picker` 89KB / 25KB gz；`el-table` 84KB / 28KB gz；`markdown2` 85KB / 28KB gz。
 - 最大 CSS：markdown 49KB raw / 11KB gz；ArticleDetail 34KB / 6.4KB gz。
 - 源站 API `/api/anti/puzzle` 本地 2ms；上海→ESA 边缘 TTFB 0.45–1.35s（网络主导，非应用瓶颈）。
-- 测试：`npm test` PASS（含 1326 条 WAF 变体）；构建 39 步全过。
+- 测试（基线时）：`npm test` PASS（含 1326 条 WAF 变体）；构建 39 步全过。当前为 88 个离线套件 / 49 道门禁。
 - 现有 AI：公开问答仅 `search_site_articles` / `search_web` 两个工具、最多 2 轮；后台 AI 面板是聊天 + 图片/文章工具，无持久记忆、无使用观测。
 
 ## 5. 验收清单（全部满足才算 COMPLETE）
@@ -63,19 +63,19 @@
 ### A AI Agent
 - [x] A1 公开阅读助手：流式 + 引用（文章 slug/片段）+ 追问建议 + 取消/重试；工具步骤时间线可见。`test-agent-stream` 43 条锁协议；本地真实链路（假网关+种子库）验证时间线/引用/停止/重试。
 - [x] A2 公开工具 ≥4 个（`get_article`、`search_site_articles`、`search_web`、`get_site_stats`），只读、服务端执行、参数校验、超时与轮数上限；加入 prompt-injection 回归夹具。`aiAgent.test.js` 64 条覆盖四工具/畸形参数/超时/轮数与调用上限/取消/注入语料。
-- [ ] A3 后台写作 Agent：≥12 个工具（读文章/草稿、改选段、生成大纲、标题/摘要/SEO、找图、站内检索、统计等）；写操作只落到草稿并有 diff 预览/撤销，发布必须人工确认。
-- [ ] A4 记忆与上下文：后台会话持久化（DB 表 + API，可继续/重命名/删除）；长对话压缩；访客会话短生命周期。
-- [ ] A5 可观测：后台 AI 用量页（调用数、token、错误率、p50/p95、按工具统计、成本估算）；日志不含密钥/正文。
-- [ ] A6 兼容与降级：OpenAI-compatible 流式 tool-calls；超时/中断/重试；未配置时优雅降级；配置测试按钮。
-- [ ] A7 测试：工具循环、SSRF、限流、abort、畸形 tool args、注入语料全部覆盖。
+- [x] A3 后台写作 Agent：≥12 个工具（读文章/草稿、改选段、生成大纲、标题/摘要/SEO、找图、站内检索、统计等）；写操作只落到草稿并有 diff 预览/撤销，发布必须人工确认。
+- [x] A4 记忆与上下文：后台会话持久化（DB 表 + API，可继续/重命名/删除）；长对话压缩；访客会话短生命周期。
+- [x] A5 可观测：后台 AI 用量页（调用数、token、错误率、p50/p95、按工具统计、成本估算）；日志不含密钥/正文。
+- [x] A6 兼容与降级：OpenAI-compatible 流式 tool-calls；超时/中断/重试；未配置时优雅降级；配置测试按钮。
+- [x] A7 测试：工具循环、SSRF、限流、abort、畸形 tool args、注入语料全部覆盖。`aiSecurity.test.js` 82 条分六组（循环上限 / SSRF 两跳 / 限流与并发 / abort / 畸形 args / 注入语料），带坏样本自检。
 
 ### D 后台体验
-- [ ] D1 新信息架构：仪表盘=今日待办（待审/异常/备份/证书），全局命令面板 ⌘K + 快速新建。
-- [ ] D2 核心任务 ≤3 次点击：发文章、审评论、改设置、传图片。
-- [ ] D3 批量操作 + 撤销、键盘快捷键、列表内联编辑、筛选条件持久化。
-- [ ] D4 编辑器：本地+服务端草稿自动保存、预览一致、粘贴/拖拽上传、未保存拦截、专注模式。
-- [ ] D5 后台 390px 可用（侧栏抽屉、表格转卡片、表单单列）。
-- [ ] D6 后台首屏 payload ≤140KB gz；骨架先行，无白屏等待。
+- [x] D1 新信息架构：仪表盘=今日待办（待审/异常/备份/证书），全局命令面板 ⌘K + 快速新建。`test-admin-click-depth` 锁入口，`CommandPalette` 懒挂载。
+- [x] D2 核心任务 ≤3 次点击：发文章、审评论、改设置、传图片。`test-admin-click-depth` 36 条：四任务各 2 步，含 budget/锚点/自检。
+- [x] D3 批量操作 + 撤销、键盘快捷键、列表内联编辑、筛选条件持久化。`test-list-prefs` 39 条；文章/评论/友链/留言/手记五个列表接入筛选记忆，批量改状态可撤销（按原状态分组回写）。
+- [x] D4 编辑器：本地+服务端草稿自动保存、预览一致、粘贴/拖拽上传、未保存拦截、专注模式。`editorDraft.test.js` 31 条 + `article_drafts` 表 + rev 乐观并发。
+- [x] D5 后台 390px 可用（侧栏抽屉、表格转卡片、表单单列）。`test-admin-mobile` 58 条，覆盖 8 个列表页 + 勾选态按 id 比对。
+- [x] D6 后台首屏 payload ≤140KB gz；骨架先行，无白屏等待。实测 admin 首屏 134.3KB；Markdown 样式改为按需注入（`test-markdown-css` 17 条）。
 
 ## 6. 每轮协议
 1. 读 brief + 日志末尾；`git status` 确认干净；拉取最新主线。

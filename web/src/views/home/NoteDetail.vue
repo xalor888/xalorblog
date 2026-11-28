@@ -81,6 +81,10 @@ import NoteImages from '@/components/home/NoteImages.vue';
 import { noteApi } from '@/api';
 import { useHomeStore } from '@/stores/home';
 import { renderMarkdown, addImgAttrs } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
+ensureMarkdownStyles();
 import { formatDateTime } from '@/utils/format';
 import { applyPageMeta } from '@/utils/pageMeta';
 

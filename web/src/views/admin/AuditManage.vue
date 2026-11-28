@@ -26,6 +26,15 @@
     <div class="table-card card">
       <StateBanner v-if="loadFailed" message="加载审计日志失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load(page)" />
       <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <MobileCardList
+        v-else-if="!loadFailed && isMobile"
+        :items="mobileItems"
+        :actions="[]"
+        aria-label="审计日志"
+        id-prefix="audit"
+      >
+        <template #empty>还没有审计日志</template>
+      </MobileCardList>
       <el-table v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe>
         <el-table-column prop="id" label="ID" v-if="!isMobile" width="70" align="center" />
         <el-table-column label="操作者" width="140">
@@ -71,12 +80,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { auditApi } from '@/api';
 import { formatDateTime } from '@/utils/format';
 import { getCachedAdminPath } from '@/utils/adminPath';
@@ -87,6 +97,12 @@ import { downloadBlob } from '@/utils/download';
 
 const isMobile = useIsMobile();
 const list = ref([]);
+const mobileItems = computed(() => list.value.map((r) => ({
+  id: r.id,
+  title: `${r.username || '—'} · ${r.action || ''}`,
+  badge: String(r.action || '').split(' ')[0] || '',
+  meta: [r.ip, r.detail, formatDateTime(r.created_at)].filter(Boolean).join(' · '),
+})));
 const loading = ref(false);
 const loadFailed = ref(false);
 const clearing = ref(false);

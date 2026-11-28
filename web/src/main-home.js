@@ -24,7 +24,7 @@ import 'element-plus/es/components/message/style/css';
 // message-box 的样式同样不在此引入（与 main.js 同一个理由，见那边的说明）。
 
 import './styles/main.css';
-import './styles/markdown.css';
+// markdown.css 由 styles/markdown.js 按需注入，理由见 main.js 同一处说明（D6）。
 
 migrateLegacyKeys(['xalor_cemail', 'xalor_memail', 'xalor_fp_v2']);
 migrateLegacyPrefix('xalor_draft_');

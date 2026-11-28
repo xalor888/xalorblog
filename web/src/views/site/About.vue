@@ -41,6 +41,10 @@ import { computed, watchEffect } from 'vue';
 import XIcon from '@/components/ui/XIcon.vue';
 import { useSiteStore } from '@/stores/site';
 import { renderMarkdown, addImgAttrs } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
+ensureMarkdownStyles();
 import { formatNumber } from '@/utils/format';
 import { applyPageMeta } from '@/utils/pageMeta';
 

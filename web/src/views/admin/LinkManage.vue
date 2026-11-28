@@ -2,7 +2,7 @@
   <div class="link-manage">
     <!-- 筛选 -->
     <div class="toolbar card">
-      <el-radio-group v-model="status" @change="load">
+      <el-radio-group v-model="status" @change="onFilterChange">
         <el-radio-button value="all">全部</el-radio-button>
         <el-radio-button value="pending">待审核</el-radio-button>
         <el-radio-button value="approved">已通过</el-radio-button>
@@ -29,6 +29,19 @@
     <div class="table-card card">
       <StateBanner v-if="loadFailed" message="加载友链列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
       <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <MobileCardList
+        v-else-if="!loadFailed && isMobile"
+        :items="mobileItems"
+        :actions="mobileActions"
+        selectable
+        :selected-ids="selectedIds"
+        aria-label="友链列表"
+        id-prefix="link"
+        @toggle="toggleOne"
+        @action="onMobileAction"
+      >
+        <template #empty>还没有友链</template>
+      </MobileCardList>
       <el-table ref="tableRef" v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
         <el-table-column type="selection" width="44" />
         <el-table-column label="网站" min-width="200">
@@ -78,19 +91,30 @@
         <el-button size="small" type="danger" plain :loading="batchLoading" @click="batchRemove">批量删除</el-button>
         <el-button size="small" link @click="clearSelection">取消选择</el-button>
       </div>
+
+      <div v-if="undo.pending.value" class="undo-bar" role="status">
+        <span>{{ undo.pending.value.label }}</span>
+        <el-button size="small" type="primary" link :loading="undoing" @click="doUndo">撤销</el-button>
+        <button class="undo-dismiss" type="button" aria-label="关闭撤销提示" @click="undo.dismiss()">
+          <XIcon name="X" :size="13" />
+        </button>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { linkApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { useIsMobile } from '@/composables/useMedia';
+import { useUndo } from '@/composables/useUndo';
+import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
 import { downloadBlob } from '@/utils/download';
 
 const adminStore = useAdminStore();
@@ -99,8 +123,35 @@ const isMobile = useIsMobile();
 const list = ref([]);
 const loading = ref(false);
 const loadFailed = ref(false);
-const status = ref('all');
+const VALID_STATUS = ['all', 'pending', 'approved', 'rejected'];
+const PREF_KEY = 'xalor_admin_link_filters';
+const PREF_SCHEMA = { status: VALID_STATUS };
+const savedPrefs = readListPrefs(PREF_KEY, PREF_SCHEMA, { status: 'all' });
+const status = ref(savedPrefs.status);
 const keyword = ref('');
+
+function onFilterChange() {
+  writeListPrefs(PREF_KEY, { status: status.value }, PREF_SCHEMA);
+  load();
+}
+
+const undo = useUndo();
+const undoing = ref(false);
+
+async function doUndo() {
+  if (undoing.value) return;
+  undoing.value = true;
+  try {
+    await undo.run();
+    ElMessage.success('已撤销');
+    adminStore.fetchPending();
+    load();
+  } catch (e) {
+    ElMessage.error('撤销失败，请手动核对');
+  } finally {
+    undoing.value = false;
+  }
+}
 
 function statusText(s) {
   return { pending: '待审核', approved: '已通过', rejected: '已拒绝' }[s] || s;
@@ -237,13 +288,61 @@ function onSelectionChange(rows) {
   selection.value = rows;
 }
 
+const mobileItems = computed(() => list.value.map((r) => ({
+  id: r.id,
+  title: r.name || r.url || `#${r.id}`,
+  badge: statusText(r.status),
+  badgeTone: r.status === 'approved' ? 'ok' : (r.status === 'pending' ? 'warn' : 'info'),
+  meta: r.url,
+  sub: r.description || '',
+})));
+
+const selectedIds = computed(() => selection.value.map((r) => r.id));
+
+const mobileActions = [
+  { key: 'approve', label: '通过', tone: 'success', when: (item) => item.badge === '待审核' },
+  { key: 'reject', label: '拒绝', tone: 'default', when: (item) => item.badge !== '已拒绝' },
+  { key: 'pending', label: '改待审', tone: 'default', when: (item) => item.badge !== '待审核' },
+  { key: 'delete', label: '删除', tone: 'danger' },
+];
+
+function toggleOne(id) {
+  if (selection.value.some((r) => r.id === id)) {
+    selection.value = selection.value.filter((r) => r.id !== id);
+  } else {
+    const row = list.value.find((r) => r.id === id);
+    if (row) selection.value = [...selection.value, row];
+  }
+}
+
+function onMobileAction({ key, item }) {
+  const row = list.value.find((r) => r.id === item.id);
+  if (!row) return;
+  if (key === 'delete') remove(row);
+  else setStatus(row, key);
+}
+
 async function batchSetStatus(s) {
   if (!selection.value.length) return ElMessage.warning('请先选择友链');
+  const before = selection.value.map((r) => ({ id: r.id, status: r.status }));
   batchLoading.value = true;
   try {
     await linkApi.batchStatus(selection.value.map((r) => r.id), s);
     ElMessage.success(`已${s === 'approved' ? '通过' : '拒绝'} ${selection.value.length} 条友链`);
     selection.value = [];
+    undo.offer({
+      label: `已${s === 'approved' ? '通过' : '拒绝'} ${before.length} 条友链`,
+      undo: async () => {
+        const groups = new Map();
+        for (const b of before) {
+          if (!groups.has(b.status)) groups.set(b.status, []);
+          groups.get(b.status).push(b.id);
+        }
+        for (const [st, ids] of groups) {
+          await linkApi.batchStatus(ids, st);
+        }
+      },
+    });
     load();
   } catch (e) {
     /* 拦截器已提示 */

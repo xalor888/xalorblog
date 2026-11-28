@@ -11,12 +11,12 @@
           @keyup.enter="reload"
           @clear="reload"
         />
-        <el-select v-model="query.status" style="width: 130px" @change="reload">
+        <el-select v-model="query.status" style="width: 130px" @change="onFilterChange">
           <el-option label="全部状态" value="all" />
           <el-option label="已发布" value="published" />
           <el-option label="草稿" value="draft" />
         </el-select>
-        <el-select v-model="query.sort" style="width: 150px" @change="reload">
+        <el-select v-model="query.sort" style="width: 150px" @change="onFilterChange">
           <el-option label="最新在前" value="latest" />
           <el-option label="最早在前" value="oldest" />
         </el-select>
@@ -34,11 +34,32 @@
         <el-button size="small" @click="batch('unpin')">取消置顶</el-button>
         <el-button size="small" type="danger" plain @click="batchDelete">删除</el-button>
       </div>
+
+      <div v-if="undo.pending.value" class="undo-bar" role="status">
+        <span>{{ undo.pending.value.label }}</span>
+        <el-button size="small" type="primary" link :loading="undoing" @click="doUndo">撤销</el-button>
+        <button class="undo-dismiss" type="button" aria-label="关闭撤销提示" @click="undo.dismiss()">
+          <XIcon name="X" :size="13" />
+        </button>
+      </div>
     </div>
 
     <div class="card table-card">
       <StateBanner v-if="loadFailed" message="加载手记列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
       <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <MobileCardList
+        v-else-if="!loadFailed && isMobile"
+        :items="mobileItems"
+        :actions="mobileActions"
+        selectable
+        :selected-ids="selectedIds"
+        aria-label="手记列表"
+        id-prefix="note"
+        @toggle="toggleOne"
+        @action="onMobileAction"
+      >
+        <template #empty>还没有手记，点「写手记」发布第一条</template>
+      </MobileCardList>
       <el-table v-else-if="!loadFailed"
         :data="list"
         v-loading="loading && !!list.length"
@@ -98,16 +119,19 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, reactive, ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { noteApi } from '@/api';
 import { adminHref } from '@/utils/adminPath';
 import { formatDateTime } from '@/utils/format';
 import { useIsMobile } from '@/composables/useMedia';
+import { useUndo } from '@/composables/useUndo';
+import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
 
 const router = useRouter();
 const isMobile = useIsMobile();
@@ -117,8 +141,34 @@ const loading = ref(false);
 const loadFailed = ref(false);
 const selection = ref([]);
 const busyId = ref(null);
-const query = reactive({ keyword: '', status: 'all', sort: 'latest' });
+const PREF_KEY = 'xalor_admin_note_filters';
+const ACTION_LABEL = { publish: '发布', draft: '转草稿', pin: '置顶', unpin: '取消置顶' };
+const PREF_SCHEMA = { status: ['all', 'published', 'draft'], sort: ['latest', 'oldest'] };
+const savedPrefs = readListPrefs(PREF_KEY, PREF_SCHEMA, { status: 'all', sort: 'latest' });
+const query = reactive({ keyword: '', status: savedPrefs.status, sort: savedPrefs.sort });
 const pagination = reactive({ page: 1, pageSize: 10, total: 0 });
+
+function onFilterChange() {
+  writeListPrefs(PREF_KEY, { status: query.status, sort: query.sort }, PREF_SCHEMA);
+  reload();
+}
+
+const undo = useUndo();
+const undoing = ref(false);
+
+async function doUndo() {
+  if (undoing.value) return;
+  undoing.value = true;
+  try {
+    await undo.run();
+    ElMessage.success('已撤销');
+    load();
+  } catch (e) {
+    ElMessage.error('撤销失败，请手动核对');
+  } finally {
+    undoing.value = false;
+  }
+}
 
 async function load() {
   loading.value = true;
@@ -195,10 +245,34 @@ async function batch(action) {
   // 与 ArticleManage 保持一致：未选中就点批量操作要说一句，
   // 原来这里是静默 return —— 点了完全没反应。
   if (!ids.length) return ElMessage.warning('请先选择手记');
+  const before = selection.value.map((r) => ({
+    id: r.id,
+    is_pinned: !!r.is_pinned,
+    status: r.status === 'published' ? 'published' : 'draft',
+  }));
   try {
     await noteApi.batchUpdate(ids, action);
     ElMessage.success('操作完成');
     selection.value = []; // 见 batchDelete 的说明
+    // 只有状态/置顶类动作可逆；批量删除是物理删除，不进撤销条。
+    const inverse = { publish: 'draft', draft: 'publish' }[action];
+    if (inverse || action === 'pin' || action === 'unpin') {
+      undo.offer({
+        label: `已${ACTION_LABEL[action] || '操作'} ${before.length} 条手记`,
+        undo: async () => {
+          if (inverse) {
+            // 只回滚「本来不是目标状态」的那些：原本已发布的不能被一次撤销打回草稿。
+            const idsToInvert = before.filter((b) => b.status === inverse).map((b) => b.id);
+            if (idsToInvert.length) await noteApi.batchUpdate(idsToInvert, inverse);
+          } else {
+            const pinIds = before.filter((b) => b.is_pinned).map((b) => b.id);
+            const unpinIds = before.filter((b) => !b.is_pinned).map((b) => b.id);
+            if (pinIds.length) await noteApi.batchUpdate(pinIds, 'pin');
+            if (unpinIds.length) await noteApi.batchUpdate(unpinIds, 'unpin');
+          }
+        },
+      });
+    }
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -223,6 +297,41 @@ async function batchDelete() {
   } catch (e) {
     /* 拦截器已提示 */
   }
+}
+
+const mobileItems = computed(() => list.value.map((r) => ({
+  id: r.id,
+  title: (r.excerpt || '（无内容）').slice(0, 90),
+  badge: r.is_pinned ? '置顶' : (r.status === 'published' ? '已发布' : '草稿'),
+  badgeTone: r.status === 'published' ? 'ok' : 'warn',
+  meta: [r.mood, r.location, formatDateTime(r.published_at || r.created_at)].filter(Boolean).join(' · '),
+  sub: r.image_count ? `${r.image_count} 张图片` : '',
+})));
+
+const selectedIds = computed(() => selection.value.map((r) => r.id));
+
+const mobileActions = [
+  { key: 'pin', label: '置顶', tone: 'primary', when: (item) => item.badge !== '置顶' },
+  { key: 'unpin', label: '取消置顶', tone: 'default', when: (item) => item.badge === '置顶' },
+  { key: 'edit', label: '编辑', tone: 'primary' },
+  { key: 'delete', label: '删除', tone: 'danger' },
+];
+
+function toggleOne(id) {
+  if (selection.value.some((r) => r.id === id)) {
+    selection.value = selection.value.filter((r) => r.id !== id);
+  } else {
+    const row = list.value.find((r) => r.id === id);
+    if (row) selection.value = [...selection.value, row];
+  }
+}
+
+function onMobileAction({ key, item }) {
+  const row = list.value.find((r) => r.id === item.id);
+  if (!row) return;
+  if (key === 'edit') edit(row);
+  else if (key === 'delete') remove(row);
+  else togglePin(row);
 }
 
 onMounted(load);

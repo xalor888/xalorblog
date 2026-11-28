@@ -1,11 +1,25 @@
 <template>
   <div class="dashboard">
-    <!-- 页头：标题 + 刷新 -->
+    <!-- 页头：标题 + 快速新建 + 刷新 -->
     <div class="dash-head">
       <h2 class="dash-title">数据总览</h2>
-      <button class="dash-refresh" :disabled="refreshing" title="刷新数据" @click="loadAll">
-        <XIcon name="RefreshCw" :size="14" :class="{ 'spin-icon': refreshing }" /> 刷新
-      </button>
+      <div class="dash-actions">
+        <!-- 快速新建：把「发文章 / 写手记 / 传图片」从「侧栏→列表→新建」的三次点击
+             压到一次。命令面板也提供同样的动作，但面板要先知道 ⌘K 存在；
+             这里是最容易被发现的那条路径。 -->
+        <router-link :to="adminHref('articles/new')" class="dash-new" title="写文章（快捷键 N）">
+          <XIcon name="SquarePen" :size="14" /> 写文章
+        </router-link>
+        <router-link :to="adminHref('notes/new')" class="dash-new" title="写手记">
+          <XIcon name="Feather" :size="14" /> 写手记
+        </router-link>
+        <router-link :to="adminHref('images')" class="dash-new" title="上传图片">
+          <XIcon name="Upload" :size="14" /> 传图片
+        </router-link>
+        <button class="dash-refresh" :disabled="refreshing" title="刷新数据" @click="loadAll">
+          <XIcon name="RefreshCw" :size="14" :class="{ 'spin-icon': refreshing }" /> 刷新
+        </button>
+      </div>
     </div>
 
     <!-- 整页取数失败：必须说出来并提供重试。
@@ -46,8 +60,15 @@
       </component>
     </div>
 
-    <!-- 待审事项 -->
-    <div v-if="!initialLoading" class="pending-row">
+    <!-- 今日待办：待审三项 + 运维两项（备份 / 证书）。
+         运维状态来自后端 `ops`，不是前端猜的常量：备份目录读不到就是 unknown，
+         证书解析失败也是 unknown —— 绝不在缺数据时点绿灯。 -->
+    <section v-if="!initialLoading" class="todo-section" aria-labelledby="todo-title">
+      <div class="todo-head">
+        <h3 id="todo-title" class="todo-title">今日待办</h3>
+        <span v-if="todoSummary" class="todo-summary" :class="todoSummary.level">{{ todoSummary.text }}</span>
+      </div>
+      <div class="pending-row">
       <!-- 取数失败时计数显示「—」而不是 0：0 的意思是「没有待审的」，与「没取到」相反 -->
       <router-link :to="adminHref('comments')" class="pending-card card">
         <div class="pending-left">
@@ -70,7 +91,22 @@
         </div>
         <span class="pending-count" :class="{ zero: !loadError && pending.messages === 0 }">{{ loadError ? '—' : pending.messages }}</span>
       </router-link>
-    </div>
+      <!-- 运维两项：level 由后端 todoFromStatus 统一映射，前端不再各写一套文案 -->
+      <router-link
+        v-for="o in opsItems"
+        :key="o.key"
+        :to="o.to"
+        class="pending-card card ops-card"
+        :class="`lv-${o.level}`"
+      >
+        <div class="pending-left">
+          <span class="pending-dot" :class="`lv-${o.level}`"></span>
+          <span class="pending-label">{{ o.label }}</span>
+        </div>
+        <span class="ops-text">{{ o.text }}</span>
+      </router-link>
+      </div>
+    </section>
 
     <!-- 安全概览：单独失败时只降级这一块，其它数据照常渲染。
          重试按钮必须放在卡片外面 —— 卡片本身是 router-link，按钮嵌进去是
@@ -281,6 +317,38 @@ const pending = computed(() => dashboard.value.pending || { comments: 0, links: 
 const trend = computed(() => dashboard.value.trend || []);
 const byCategory = computed(() => dashboard.value.by_category || []);
 const topArticles = computed(() => dashboard.value.top_articles || []);
+
+/**
+ * 运维状态（备份 / 证书）。
+ *
+ * 后端已经把它折算成 `{level, text}`；前端只负责排版，**不重新判断**
+ * 「多少小时算过期」「剩几天算告警」—— 两处各写一份阈值，最后必然分叉。
+ * 缺字段时按 unknown 处理：宁可显示「状态未知」，也不能默认正常。
+ */
+const ops = computed(() => dashboard.value.ops || {});
+const OPS_META = [
+  { key: 'backup', label: '最近备份', to: 'security' },
+  { key: 'cert', label: 'HTTPS 证书', to: 'security' },
+];
+const opsItems = computed(() => OPS_META.map((m) => {
+  const st = ops.value[m.key] || {};
+  const todo = st.todo || { level: 'unknown', text: '状态未知' };
+  return { ...m, level: todo.level || 'unknown', text: todo.text || '状态未知', to: adminHref(m.to) };
+}));
+
+/**
+ * 一句话汇总：只报最严重的那一项。
+ * 全 ok 时也要说「全部正常」—— 否则「没有红色」与「没取到」在视觉上一样。
+ */
+const todoSummary = computed(() => {
+  const rank = { error: 0, warn: 1, unknown: 2, ok: 3 };
+  const worst = opsItems.value.reduce((a, b) => (rank[a.level] <= rank[b.level] ? a : b), opsItems.value[0]);
+  if (!worst) return null;
+  if (worst.level === 'error') return { level: 'error', text: `需处理：${worst.label}` };
+  if (worst.level === 'warn') return { level: 'warn', text: `待关注：${worst.label}` };
+  if (worst.level === 'unknown') return { level: 'unknown', text: `无法确认：${worst.label}` };
+  return { level: 'ok', text: '备份与证书正常' };
+});
 // 趋势全 0（新站尚无访问数据）：显示空态而非 14 根空柱
 const trendEmpty = computed(() => !trend.value.length || trend.value.every((t) => Number(t.pv) === 0 && Number(t.uv) === 0));
 
@@ -483,6 +551,89 @@ onMounted(loadAll);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dash-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 快速新建入口：与「刷新」同高，但用主色描边表示这是动作而非状态操作 */
+.dash-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-2);
+  font-size: 0.84rem;
+  font-weight: 550;
+  transition: all var(--dur) var(--ease);
+}
+
+.dash-new:hover {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 今日待办 */
+.todo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.todo-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.todo-summary {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.todo-summary.ok {
+  color: var(--teal);
+  border-color: color-mix(in srgb, var(--teal) 35%, transparent);
+  background: color-mix(in srgb, var(--teal) 10%, transparent);
+}
+
+.todo-summary.warn {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 35%, transparent);
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+}
+
+.todo-summary.error {
+  color: var(--rose);
+  border-color: color-mix(in srgb, var(--rose) 35%, transparent);
+  background: color-mix(in srgb, var(--rose) 10%, transparent);
+}
+
+.todo-summary.unknown {
+  color: var(--text-3);
 }
 
 .dash-title {
@@ -715,6 +866,32 @@ onMounted(loadAll);
 .pending-count.zero {
   color: var(--text-3);
 }
+
+/* 运维卡片：文案比计数长，单独排版；四种 level 各自有可见差别，
+   不能让 unknown 与 ok 长得一样 —— 那正是「绿灯是常量」的病。 */
+.ops-card {
+  gap: 10px;
+}
+
+.ops-text {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pending-dot.lv-ok { background: var(--teal); }
+.pending-dot.lv-warn { background: var(--amber); }
+.pending-dot.lv-error { background: var(--rose); }
+.pending-dot.lv-unknown {
+  background: transparent;
+  border: 1.5px solid var(--text-3);
+}
+
+.ops-card.lv-warn .ops-text { color: var(--amber); }
+.ops-card.lv-error .ops-text { color: var(--rose); }
+.ops-card.lv-unknown .ops-text { color: var(--text-3); }
 
 /* ============ 热门文章 TOP ============ */
 .top-card {

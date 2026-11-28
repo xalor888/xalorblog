@@ -1471,6 +1471,38 @@ select:focus-visible,
   }
 }
 
+/* 批量操作后的撤销条（D3）：文章/评论/友链/留言/手记共用一套外观。
+   放在全局而不是每个视图各写一份 —— 五份复制必然漂移，而它只需要一种样子。 */
+.undo-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  margin-top: 8px;
+  background: color-mix(in srgb, var(--teal) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--teal) 30%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  color: var(--text-2);
+}
+
+.undo-dismiss {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  transition: all var(--dur) var(--ease);
+}
+
+.undo-dismiss:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
 /* 数字用衬线等宽，阅读更舒服 */
 .num,
 .stat-value,
@@ -1658,6 +1690,7 @@ select:focus-visible,
   .toolbar,
   .filter-row,
   .batch-bar,
+  .undo-bar,
   .pagination-wrap,
   .el-pagination {
     display: none !important;

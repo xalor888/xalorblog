@@ -12,16 +12,16 @@
           @keyup.enter="load(1)"
           @clear="load(1)"
         />
-        <el-select v-model="status" class="status-select" @change="load(1)">
+        <el-select v-model="status" class="status-select" @change="onFilterChange">
           <el-option label="全部状态" value="all" />
           <el-option label="已发布" value="published" />
           <el-option label="草稿" value="draft" />
         </el-select>
-        <el-select v-model="categoryId" class="status-select" placeholder="全部分类" clearable @change="load(1)">
+        <el-select v-model="categoryId" class="status-select" placeholder="全部分类" clearable @change="onFilterChange">
           <el-option label="未分类" :value="0" />
           <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
         </el-select>
-        <el-select v-model="sortBy" class="status-select" @change="load(1)">
+        <el-select v-model="sortBy" class="status-select" @change="onFilterChange">
           <el-option label="按创建时间" value="latest" />
           <el-option label="按最近更新" value="updated" />
           <el-option label="按浏览量" value="views" />
@@ -48,7 +48,22 @@
     <div class="table-card card">
       <StateBanner v-if="loadFailed" message="加载文章列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load(page)" />
       <TableSkeleton v-if="loading && !list.length" :rows="6" />
-      <el-table ref="tableRef" v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
+      <!-- 窄屏：表格转卡片（D5）。表格在 390px 下即使只留两列也会被横向滚动藏掉内容，
+           而触屏没有滚动条提示。这里用同一份 list 渲染卡片，动作与表格一致。 -->
+      <MobileCardList
+        v-else-if="!loadFailed && isMobile"
+        :items="mobileItems"
+        :actions="mobileActions"
+        selectable
+        :selected-ids="selectedIds"
+        aria-label="文章列表"
+        id-prefix="art"
+        @toggle="toggleOne"
+        @action="onMobileAction"
+      >
+        <template #empty>还没有文章，点「写文章」发布第一篇</template>
+      </MobileCardList>
+      <el-table v-else-if="!loadFailed" ref="tableRef" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
         <el-table-column type="selection" width="44" />
         <el-table-column label="封面" width="64" align="center">
           <template #default="{ row }">
@@ -69,7 +84,29 @@
         <el-table-column label="标题" min-width="280">
           <template #default="{ row }">
             <div class="title-cell">
-              <span class="title-text">{{ row.title }}</span>
+              <!-- 行内改标题：改标题是最高频的小修改，原来必须进编辑器 → 改 → 保存 → 回来，
+                   四次操作只为改几个字。双击标题直接编辑，回车提交、Esc 取消。
+                   这里用双击而不是单击：单击标题在列表里通常被读成「打开」。 -->
+              <el-input
+                v-if="inlineEdit.id === row.id"
+                ref="inlineInputRef"
+                v-model="inlineEdit.title"
+                size="small"
+                class="title-inline-input"
+                maxlength="200"
+                :aria-label="`编辑标题：${row.title}`"
+                @keyup.enter="commitInlineTitle(row)"
+                @keyup.esc="cancelInlineTitle"
+                @blur="commitInlineTitle(row)"
+              />
+              <span
+                v-else
+                class="title-text"
+                :title="`双击修改标题：${row.title}`"
+                tabindex="0"
+                @dblclick="startInlineTitle(row)"
+                @keydown.enter.prevent="startInlineTitle(row)"
+              >{{ row.title }}</span>
               <el-tag v-if="row.is_top" size="small" type="danger" effect="light" class="tag">置顶</el-tag>
               <el-tag v-if="row.status === 'draft'" size="small" type="info" effect="plain" class="tag">草稿</el-tag>
             </div>
@@ -127,6 +164,15 @@
         <el-button size="small" link @click="clearSelection">取消选择</el-button>
       </div>
 
+      <!-- 撤销条：批量发布/置顶可回退到操作前的逐条状态；删除不进这里（不可逆） -->
+      <div v-if="undo.pending.value" class="undo-bar" role="status">
+        <span>{{ undo.pending.value.label }}</span>
+        <el-button size="small" type="primary" link :loading="undoing" @click="doUndo">撤销</el-button>
+        <button class="undo-dismiss" type="button" aria-label="关闭撤销提示" @click="undo.dismiss()">
+          <XIcon name="X" :size="13" />
+        </button>
+      </div>
+
       <div class="pagination-wrap">
         <el-pagination
           v-model:current-page="page"
@@ -142,13 +188,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { articleApi, categoryApi } from '@/api';
 import { formatDate } from '@/utils/format';
 import { adminHref } from '@/utils/adminPath';
@@ -157,9 +204,33 @@ import { ensurePass } from '@/utils/pass';
 import { signedFetch } from '@/utils/signedFetch';
 import { useIsMobile } from '@/composables/useMedia';
 import { downloadBlob } from '@/utils/download';
+import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
+import { useUndo } from '@/composables/useUndo';
 
 const router = useRouter();
 const isMobile = useIsMobile();
+
+/**
+ * 批量撤销：记录每条的「原状态 + 原置顶」，撤销时按需反向发请求。
+ * 撤销的是**操作前快照**，不是「把整批设成某个值」—— 混批时后者会改错。
+ */
+const undo = useUndo();
+const undoing = ref(false);
+
+async function doUndo() {
+  if (undoing.value) return;
+  undoing.value = true;
+  try {
+    await undo.run();
+    ElMessage.success('已撤销');
+    selection.value = [];
+    load();
+  } catch (e) {
+    ElMessage.error('撤销失败，请手动核对');
+  } finally {
+    undoing.value = false;
+  }
+}
 
 const list = ref([]);
 const loading = ref(false);
@@ -168,10 +239,82 @@ const page = ref(1);
 const pageSize = 10;
 const total = ref(0);
 const keyword = ref('');
-const status = ref('all');
-const categoryId = ref(null);
-const sortBy = ref('latest');
+
+/**
+ * 筛选条件持久化（D3）：`status` / `categoryId` / `sortBy` 三项记在本地。
+ *
+ * 关键词**不持久化** —— 它是「这一次查找」，下次进页面还卡在某个词上
+ * 会让人以为文章丢了。分类/状态/排序是「工作视图」，才值得记住。
+ */
+const PREFS_KEY = 'xalor_admin_article_filters';
+const PREFS_SCHEMA = {
+  status: ['all', 'published', 'draft'],
+  categoryId: 'number',
+  sortBy: ['latest', 'updated', 'views'],
+};
+const prefs = readListPrefs(PREFS_KEY, PREFS_SCHEMA, { status: 'all', categoryId: null, sortBy: 'latest' });
+const status = ref(prefs.status);
+const categoryId = ref(prefs.categoryId);
+const sortBy = ref(prefs.sortBy);
 const categories = ref([]);
+
+function saveFilters() {
+  writeListPrefs(PREFS_KEY, { status: status.value, categoryId: categoryId.value, sortBy: sortBy.value }, PREFS_SCHEMA);
+}
+
+/** 筛选变化：先落偏好再取数（顺序反了会在失败时留下「界面变了、记忆没变」） */
+function onFilterChange() {
+  saveFilters();
+  load(1);
+}
+
+/**
+ * 行内改标题。
+ *
+ * 只提交 `{ title }`：PUT 的其它字段是「不传即保持原值」，所以这个请求
+ * 不可能顺手把正文/状态/发布时间改掉 —— 行内编辑最容易出的事故就是
+ * 「为了改标题把整行旧数据回写一遍」，把别人刚改的正文覆盖掉。
+ */
+const inlineEdit = ref({ id: null, title: '', saving: false });
+const inlineInputRef = ref(null);
+
+/** 行内输入框实例（el-input 组件引用，需先取 $el 再找原生 input） */
+function startInlineTitle(row) {
+  if (inlineEdit.value.saving) return;
+  inlineEdit.value = { id: row.id, title: row.title, saving: false };
+  nextTick(() => {
+    const el = inlineInputRef.value?.$el?.querySelector?.('input') || inlineInputRef.value?.$el;
+    el?.focus?.();
+    el?.select?.();
+  });
+}
+
+function cancelInlineTitle() {
+  if (inlineEdit.value.saving) return;
+  inlineEdit.value = { id: null, title: '', saving: false };
+}
+
+async function commitInlineTitle(row) {
+  if (inlineEdit.value.id !== row.id || inlineEdit.value.saving) return;
+  const next = String(inlineEdit.value.title || '').trim();
+  // 没变 / 空标题：直接退出，不发请求。空标题服务端会 400，但没必要多跑一趟。
+  if (!next || next === row.title) {
+    cancelInlineTitle();
+    return;
+  }
+  inlineEdit.value.saving = true;
+  const prev = row.title;
+  row.title = next;
+  try {
+    await articleApi.update(row.id, { title: next });
+    ElMessage.success('标题已更新');
+    inlineEdit.value = { id: null, title: '', saving: false };
+  } catch (e) {
+    // 失败回滚显示：否则列表里留着「看起来已保存」的新标题，刷新才变回去
+    row.title = prev;
+    inlineEdit.value = { id: null, title: '', saving: false };
+  }
+}
 
 async function load(p = page.value) {
   loading.value = true;
@@ -371,14 +514,65 @@ function onSelectionChange(rows) {
   selection.value = rows;
 }
 
+/* ---------- 窄屏卡片列表的映射（D5） ----------
+ * 卡片只承载「读得顺的信息 + 可点的动作」，与表格同源（同一份 list），
+ * 所以不存在两套状态需要同步。操作集合按「表格里该行能看到什么」取，
+ * 保证窄屏不是功能阉割版。
+ */
+const mobileItems = computed(() => list.value.map((r) => ({
+  id: r.id,
+  title: r.title,
+  badge: r.status === 'draft' ? '草稿' : (r.is_top ? '置顶' : ''),
+  badgeTone: r.status === 'draft' ? 'warn' : 'ok',
+  meta: [
+    r.category_name || '未分类',
+    r.published_at ? formatDate(r.published_at) : '未发布',
+    `${r.views ?? 0} 阅读`,
+  ].join(' · '),
+})));
+
+// 卡片列表按 id 比对勾选态：selection 里存的是行对象，
+// 直接传进去 `selectedIds.includes(item.id)` 永远是 false —— 勾了也不显示。
+const selectedIds = computed(() => selection.value.map((r) => r.id));
+
+// 发布只对草稿出现：已发布的文章没有「再发布」这个动作
+const mobileActions = [
+  { key: 'edit', label: '编辑', tone: 'primary' },
+  { key: 'publish', label: '发布', tone: 'success', when: (item) => item.badge === '草稿' },
+  { key: 'delete', label: '删除', tone: 'danger' },
+];
+
+function toggleOne(id) {
+  if (selection.value.includes(id)) {
+    selection.value = selection.value.filter((x) => x !== id);
+  } else {
+    const row = list.value.find((r) => r.id === id);
+    if (row) selection.value = [...selection.value, row];
+  }
+}
+
+function onMobileAction({ key, item }) {
+  const row = list.value.find((r) => r.id === item.id);
+  if (!row) return;
+  if (key === 'edit') edit(row);
+  else if (key === 'publish') publish(row);
+  else if (key === 'delete') remove(row);
+}
+
 async function batchPublish() {
   const drafts = selection.value.filter((r) => r.status === 'draft');
   if (!drafts.length) return ElMessage.warning('所选文章均已发布');
+  // 快照必须在请求前取：成功后 load() 会用服务端新值覆盖 list
+  const before = drafts.map((r) => ({ id: r.id, status: r.status }));
   batchActionLoading.value = true;
   try {
     await articleApi.batchUpdate(drafts.map((r) => r.id), 'publish');
     ElMessage.success(`已发布 ${drafts.length} 篇文章`);
     selection.value = [];
+    undo.offer({
+      label: `已发布 ${before.length} 篇文章`,
+      undo: () => articleApi.batchUpdate(before.map((b) => b.id), 'draft'),
+    });
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -391,11 +585,19 @@ async function batchPublish() {
 async function batchTop() {
   const count = selection.value.length;
   if (!count) return ElMessage.warning('请先选择文章');
+  // 只对原本未置顶的那些做撤销：原本已置顶的，撤销时不该被「取消置顶」
+  const toUntop = selection.value.filter((r) => !r.is_top).map((r) => r.id);
   batchActionLoading.value = true;
   try {
     await articleApi.batchUpdate(selection.value.map((r) => r.id), 'top');
     ElMessage.success(`已置顶 ${count} 篇文章`);
     selection.value = [];
+    if (toUntop.length) {
+      undo.offer({
+        label: `已置顶 ${count} 篇文章`,
+        undo: () => articleApi.batchUpdate(toUntop, 'untop'),
+      });
+    }
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -408,11 +610,18 @@ async function batchTop() {
 async function batchUntop() {
   const count = selection.value.length;
   if (!count) return ElMessage.warning('请先选择文章');
+  const toTop = selection.value.filter((r) => r.is_top).map((r) => r.id);
   batchActionLoading.value = true;
   try {
     await articleApi.batchUpdate(selection.value.map((r) => r.id), 'untop');
     ElMessage.success(`已取消置顶 ${count} 篇文章`);
     selection.value = [];
+    if (toTop.length) {
+      undo.offer({
+        label: `已取消置顶 ${count} 篇文章`,
+        undo: () => articleApi.batchUpdate(toTop, 'top'),
+      });
+    }
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -599,6 +808,8 @@ onMounted(async () => {
   margin-right: 6px;
 }
 
+/* 撤销条样式在 styles/main.css（五个列表页共用一份，见那里的注释） */
+
 .status-select {
   width: min(130px, 100%);
 }
@@ -645,6 +856,17 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 340px;
+  /* 可双击编辑：给一个静态的「可交互」线索，但不做常驻虚线（列表会很吵） */
+  border-bottom: 1px dashed transparent;
+  transition: border-color var(--dur) var(--ease);
+}
+
+.title-text:hover {
+  border-bottom-color: var(--border);
+}
+
+.title-inline-input {
   max-width: 340px;
 }
 

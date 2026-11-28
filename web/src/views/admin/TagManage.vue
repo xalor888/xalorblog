@@ -32,6 +32,16 @@
     <div class="table-card card">
       <StateBanner v-if="loadFailed" message="加载标签列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
       <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <MobileCardList
+        v-else-if="!loadFailed && isMobile"
+        :items="mobileItems"
+        :actions="mobileActions"
+        aria-label="标签列表"
+        id-prefix="tag"
+        @action="onMobileAction"
+      >
+        <template #empty>{{ searchKey ? '没有匹配的标签' : '还没有标签，先在上方创建一个' }}</template>
+      </MobileCardList>
       <el-table v-else-if="!loadFailed" :data="filteredList" v-loading="loading && !!list.length" stripe>
         <el-table-column label="标签" min-width="200">
           <template #default="{ row }">
@@ -64,8 +74,12 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { tagApi } from '@/api';
+import { useIsMobile } from '@/composables/useMedia';
 import { downloadBlob } from '@/utils/download';
+
+const isMobile = useIsMobile();
 
 const list = ref([]);
 const searchKey = ref('');
@@ -80,6 +94,25 @@ const filteredList = computed(() => {
   if (!kw) return list.value;
   return list.value.filter((t) => t.name.toLowerCase().includes(kw));
 });
+
+const mobileItems = computed(() => filteredList.value.map((t) => ({
+  id: t.id,
+  title: `# ${t.name}`,
+  badge: `${t.article_count ?? 0} 篇`,
+  meta: '',
+})));
+
+const mobileActions = [
+  { key: 'merge', label: '合并', tone: 'primary' },
+  { key: 'delete', label: '删除', tone: 'danger' },
+];
+
+function onMobileAction({ key, item }) {
+  const row = list.value.find((t) => t.id === item.id);
+  if (!row) return;
+  if (key === 'merge') mergeTag(row);
+  else remove(row);
+}
 
 async function load() {
   loading.value = true;
@@ -196,6 +229,14 @@ onMounted(load);
 .create-row {
   display: flex;
   gap: 12px;
+}
+
+/* 390px 下「输入 + 创建」并排会把输入框压到只剩几十像素 */
+@media (max-width: 640px) {
+  .create-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .create-input {

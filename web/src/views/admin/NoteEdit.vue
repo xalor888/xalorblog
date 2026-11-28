@@ -94,6 +94,10 @@ import XIcon from '@/components/ui/XIcon.vue';
 import { noteApi, uploadApi } from '@/api';
 import { adminHref } from '@/utils/adminPath';
 import { renderMarkdown, addImgAttrs } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
+ensureMarkdownStyles();
 
 const MAX_IMAGES = 9;
 const MOODS = ['开心', '平静', '疲惫', '期待', 'emo', '充实'];

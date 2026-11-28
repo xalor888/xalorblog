@@ -35,7 +35,16 @@ import 'element-plus/es/components/message/style/css';
 // 有门禁 `test-message-box-style.mjs` 盯着这件事（漏了就是"确认框裸样式"，功能正常、只有人眼能发现）。
 
 import './styles/main.css';
-import './styles/markdown.css';
+// markdown.css **故意不在入口引入**（D6）。
+//
+// 它只服务 `.markdown-body` / `.code-block` / `.hljs-*` —— 这些类名只出现在
+// 懒加载的正文页（文章详情、手记详情、关于、后台编辑器）与 AI 面板里。
+// 两个入口静态 import 它，等于让博客首页与个人主页先下载 12.1KB gz 的正文排版，
+// 而它们连一行 Markdown 都不渲染。
+//
+// 现在由 `styles/markdown.js` 统一注入（幂等），只在真正渲染正文的页面调用。
+// 有门禁 `check-perf-budget.mjs` 钉住「首屏不含 Markdown 渲染栈」，
+// `test-markdown-css.mjs` 钉住「用了 markdown-body 的视图确实注入了样式」。
 
 // 一次性迁移旧版持久敏感数据：当前标签页继续可用，同时立即移除 localStorage 副本。
 migrateLegacyKeys(['xalor_cemail', 'xalor_memail', 'xalor_fp_v2']);

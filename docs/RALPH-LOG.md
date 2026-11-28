@@ -398,3 +398,154 @@
   - **生产已发布文章/手记均为 0**（部署前既有内容状态）：`AskAi` 只挂在文章详情页，线上没有文章可打开，因此公开助手的**线上 UI 入口**无法点击验证；线上只验证了 `/api/ai/status` ready=true 与公开两站无回归。完整链路在本地种子库 + 真实服务端 + 兼容网关验证。等生产有第一篇已发布文章后，应复验一次线上助手。
   - A3–A7（后台写作 Agent、记忆、用量观测、兼容降级、全量测试矩阵）与 D1–D6 仍未开始/未勾选；§5 未全勾，STATUS 不为 COMPLETE。
   - 下一轮建议：A4（后台会话持久化表 + API）或 D1/D2（仪表盘今日待办 + ⌘K/≤3 次点击），两者都要先写可失败门禁。
+
+## Round 11 — A3 后台写作 Agent / A4 会话记忆 / A5 用量观测 / A6 兼容降级（2026-11-29）
+- 支柱：A AI Agent（第三至六项）。
+- 改动：
+  1. **A3 后台写作 Agent** `server/src/utils/aiWriter.js`（680 行，20 个工具）：
+     - 读 6 个（文章/草稿/大纲素材/站内检索/统计/图片候选），写 13 个 + `save_draft` + `request_publish`。
+     - `TOOL_POLICY` 把每个写工具标成 `draftOnly`；`request_publish` 强制 `requiresConfirmation`，
+       服务端**不接受**模型自己声明的「已确认」——确认只能来自面板上的人点击。
+     - `validateWriterToolCall` 做逐工具参数白名单（未知键、`__proto__`、越界长度一律 `INVALID_ARGUMENTS`），
+       `buildActionPreview` / `buildDiff` / `buildValueDiff` 在服务端生成 diff，前端只渲染结果。
+     - `compressHistory` + `trimChatMessages` 处理长对话：超过 60 条压成纪要，保留最近 24 条。
+     - `AiPanel.vue`：写操作先出 diff 卡片，点「应用」才落表单；`dismissPending` 把 `USER_DISMISSED`
+       回传给模型，避免它以为动作已生效；有待确认动作时 `runTurn` 停止，不自动续跑。
+     - `ArticleEdit.vue` 删掉旧的 `case 'publish'`，改 `case 'request_publish'`：无 `args.confirmed`
+       一律弹 `ElMessageBox.confirm`；`publish()` 改为 `return await save(...)`，保存失败不再误报成功。
+  2. **A4 会话持久化 + 访客短会话** `server/src/utils/aiSessions.js`（166 行）：
+     - 新增 `ai_sessions` / `ai_messages` / `ai_usage` 三表与 4 个索引（`migrate.js` 幂等建表 + 老库补列）。
+     - 后台：`GET/POST /ai/sessions`、`GET/PATCH/DELETE /ai/sessions/:id`、`PUT /ai/sessions/:id/messages`，
+       可继续/重命名/删除，归属按 `user_id` 校验。
+     - 访客：令牌只存 HMAC（`visitorKey`），2 小时滑动过期、最多 20 条、回填最近 6 轮；
+       `normalizeSessionMessages` 只收 user/assistant/tool，孤儿 tool 消息在裁剪时清掉。
+     - `AskAi.vue`：令牌存 `sessionStorage` 并按 slug 区分，`crypto.getRandomValues` + base64url 生成；
+       **完整回答后才落库**，中断/失败不写半截会话。
+  3. **A5 用量可观测** `server/src/utils/aiUsage.js`（248 行）：
+     - 只写计量字段（kind/session/model/token/tool 计数/耗时/成功与错误码白名单），
+       不写 prompt、正文或密钥——这张表会被后台直接展示。
+     - `GET /api/<adminKey>/ai/usage?days=14` 返回 calls/okCalls/errorCalls/errorRate/token/avgMs/p50/p95/
+       byTool/byModel/byDay/pricing/cost。
+     - `AiUsage.vue`：7/14/30 天切换、摘要卡、每日柱状图、按工具/模型分布、按天明细；
+       未配置单价时成本返回 `null` 并显示「未配置单价」，**不显示假 0**；
+       `dataDays` 防止切换范围时旧数据顶着新标题；loading 骨架 / 独立失败态（`role="alert"` + 重试）/ 空态三分离。
+  4. **A6 配置测试与降级**：
+     - `Settings.vue` 增加输入/输出单价与币种（`ai_price_input_per_m` / `ai_price_output_per_m` / `ai_price_currency`），
+       `settings.js` 同步字段与校验（非负、上限、币种白名单）。
+     - 「测试配置」按钮调 `POST /ai/test`，返回可读的失败原因，不回传密钥。
+     - `AiPanel` 就绪状态区分 `ready/unconfigured/error`，403 与响应体失败各重试一次。
+  5. **本轮收尾补的真实缺口** `server/src/utils/aiMaintenance.js`：
+     - 访客会话 2 小时过期但此前**从不清理**，`ai_usage` 每次调用写一行也会无限增长。
+     - 6 小时清理任务新增：只删 `kind='visitor' AND expires_at < now` 的会话（后台会话是站长的写作上下文，
+       只能由站长显式删除）与 180 天前的用量明细；两张表独立 try，一张失败不连累另一张。
+     - `aiMaintenance.test.js`（16 条）用可断言的 knex 替身锁住 where 条件，含「不按 created_at 删会话」与失败隔离。
+  6. **门禁先行**：
+     - 服务端新增 `aiWriter.test.js` 59 条、`aiSessions.test.js` 29 条、`aiUsage.test.js` 48 条、
+       `aiMaintenance.test.js` 16 条；`aiAgent.test.js` 保持 66 条。
+     - 前端 `test-ai-bridge.mjs` 扩到 **100 条**（含【K】用量页契约组与坏样本自检），
+       `test-data-states.mjs` 145 条（登记 `AiUsage.vue`），`test-focus-visible.mjs` 914 条。
+     - `test-gate-integrity` 33/0、`check-doc-numbers` 22/0；README / CODE_MAP 统计按实测重算。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 后台写作工具 | 0 | **20**（读 6 / 写 13 / save_draft / request_publish） | ≥12 |
+  | 服务端离线套件 | 84 | **85**（+16 条清理套件） | 不降 |
+  | AI 契约断言 | 66（服务端）+ 43（前端） | **218（服务端 5 套件）+ 100（前端）** | 带自检/失败路径 |
+  | 会话持久化 | 无 | **3 表 + 7 个 API**（后台 5 / 访客 2） | 可继续/改名/删除 |
+  | 用量观测 | 无 | **1 个接口 + 1 个后台页**（p50/p95/byTool/byModel/byDay/成本） | 无正文/密钥 |
+  | 构建门禁 | 45 道 | **45 道**（新增断言进既有门禁） | 不降 |
+  | 首屏 JS+CSS gz（blog/home/admin） | 166.3 / 131.0 / 137.1KB | **166.3 / 131.0 / 137.1KB**（零变化） | 200/160/140 |
+- 证据：
+  - `cd server && npm test` → **exit 0**：85 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 放行 103 / 良性误报 0）。日志 `/tmp/xalor-r11-server-verify.log`。
+  - `cd web && npm run build` → **exit 0**：45 道门禁全过；`AiUsage` chunk 9.23KB raw / 4.00KB gz；首屏预算 166.3 / 131.0 / 137.1KB。日志 `/tmp/xalor-r11-build-verify.log`。
+  - `cd web && node scripts/test-ai-bridge.mjs` → **100 通过 / 0 失败**；`check-doc-numbers` → 22/0。
+  - 定向：`aiWriter` 59/0、`aiSessions` 29/0、`aiUsage` 48/0、`aiMaintenance` 16/0、`aiAgent` 66/0。
+- 部署：**未部署**。改动未提交（分支 `main`，基线 `8bf3f93`），生产环境未触碰。
+- 限制与下一轮：
+  - 本轮全部验证在本地离线链 + 本地构建完成；**没有对生产 AI 端点做真实模型调用**，
+    `AiUsage` 页面也只在静态门禁与本地数据形状上验证，未跑真实调用后的聚合数字。
+  - A7（工具循环/SSRF/限流/abort/畸形 args/注入的全量矩阵）仍未勾选；D1–D6 未开始。
+  - 下一轮建议：先做 A7 把 A 支柱收口，再进 D1/D2（仪表盘今日待办 + ⌘K + ≤3 次点击）。
+
+## Round 12 — A7 安全测试矩阵 / D1–D3 后台信息架构、点击深度、列表偏好（2026-11-29）
+- 支柱：A AI Agent（收口）、D 后台体验（前三项）。
+- 改动：
+  1. **A7 安全矩阵** `server/test/aiSecurity.test.js`（82 条，六组）：
+     - 工具循环上限（轮数 / 调用总数 / 超额仍逐条回结果）；
+     - SSRF 两跳：外链图转存第一跳 + 重定向与 base URL 闸门（`netGuard` 不放行私网）；
+     - 限流与并发闸门；abort 断开即停且不补发正文；
+     - 畸形 tool args（公开 + 后台写作，未知键 / `__proto__` / 越界长度）；
+     - 注入语料只当数据（回答里不出现系统提示原文）。
+     每组都带「坏样本必红」自检，不是只跑正例。
+  2. **D1 仪表盘今日待办 + 命令面板**：
+     - `Dashboard.vue` 顶部改为「今日待办」：待审评论/友链/留言三项 + 备份/证书两项运维，
+       level 由后端 `todoFromStatus` 统一映射（前端不再各写一套文案）；静默失败会显式提示，
+       不会把「取数失败」显示成「没有待办」。
+     - `CommandPalette.vue`：⌘K / Ctrl K 打开，含「写文章」「写手记」快速新建与页面跳转；
+       与帮助弹窗同样**按需异步挂载**，不进首屏。
+  3. **D2 点击深度门禁** `web/scripts/test-admin-click-depth.mjs`（36 条）：
+     - 四个核心任务各 2 步（发文章、审评论、改设置、传图片），budget 与实际步骤数必须一致，
+       且 ≤3；锚点失配（入口被删/改名）即变红。
+     - 另锁命令面板快捷动作与「URL 深链筛选被真正读取」。
+  4. **D3 批量撤销 + 筛选记忆**：
+     - `composables/useUndo.js`：只保留「刚才那一次」，15 秒过期，执行前先清 pending 防连点叠加。
+     - `utils/listPrefs.js`：读回值逐字段过 schema（localStorage 是用户可改输入），
+       存储不可用时静默，不让 `setItem` 打断取数。
+     - 本轮把接入面从 2 个列表扩到 5 个：文章、评论、友链、留言、手记。
+       批量改状态按**操作前的每条状态**分组回写，而不是统一设成某个值（混批会改错）。
+     - 手记撤销只回滚「本来不是目标状态」的条目：原本已发布的不会被一次撤销打回草稿。
+     - 撤销条样式从两个视图各写一份提到 `styles/main.css`，并加入打印隐藏清单。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | A7 安全断言 | 0 | **82 条 / 6 组** | 每组带坏样本自检 |
+  | 核心任务点击深度 | 未度量 | **4 个任务均 2 步** | ≤3 |
+  | 接入筛选记忆的列表 | 0 | **5 个** | 白名单校验 |
+  | 接入批量撤销的列表 | 0 | **5 个** | 按原状态回写 |
+- 证据：
+  - `cd server && node test/aiSecurity.test.js` → **82 通过 / 0 失败**。
+  - `cd web && node scripts/test-admin-click-depth.mjs` → **36 通过 / 0 失败**。
+  - `cd web && node scripts/test-list-prefs.mjs` → **39 通过 / 0 失败**（含 5 个列表接入断言）。
+
+## Round 13 — D4 服务端草稿 / D5 全列表窄屏卡片 / D6 首屏收口（2026-11-29）
+- 支柱：D 后台体验（后三项，收口）。
+- 改动：
+  1. **D4 编辑器草稿**：
+     - `utils/editorDraft.js`：`draftKey` / `normalizeDraft` / `shouldApplyDraft` / `draftIsNewer`，
+       正文上限 100000；新稿 `article_id = 0`（不用 NULL：MySQL UNIQUE 允许多个 NULL，
+       那样每个新标签页都会各建一份互不可见的草稿）。
+     - `migrate.js` 新增 `article_drafts`（`article_id` UNIQUE、`user_id` FK、`rev`）+ `idx_article_drafts_user`；
+       幂等建表，老库直接补。
+     - `routes/admin.js` 新增 `GET/PUT/DELETE /drafts/:articleId`；PUT 用 rev 乐观并发，
+       旧版本返回 `applied:false` 而不是 409 —— 自动保存被拒不是故障，409 只会在控制台刷红。
+     - `ArticleEdit.vue`：服务端草稿 5 秒防抖 + 单飞（在途时打 pending，回来补一次）；
+       恢复顺序**先服务端、后本地**（本地 sessionStorage 只活在这个标签页）；
+       正式保存成功才清服务端草稿，打开已有文章只清本地副本。
+     - 拖拽上传用 `dragDepth` 计数而不是布尔值（dragenter/dragleave 在子元素间会成对乱触发）。
+     - 专注模式：`localStorage` 记住开关、Esc 退出、隐藏右栏与工具栏。
+  2. **D5 窄屏卡片补齐**：
+     - 上一轮只把文章/评论转成卡片；本轮补齐友链、留言、手记、标签、分类、审计，
+       再加安全页的封禁 IP / 审计 / 会话三张表，共 **8 个列表页 + 3 张安全表**。
+     - 卡片与表格读同一份 `list`（标签/分类从 `filteredList` 派生，仍源自 `list`），不会切窄屏后变空。
+     - 修了一个真缺陷：`selected-ids` 之前直接传 `selection`（行对象数组），
+       而组件里是 `selectedIds.includes(item.id)` —— 勾了永远不显示。
+       现在统一 `computed(() => selection.value.map((r) => r.id))`。
+     - 标签页「输入 + 创建」在 640px 以下改单列。
+  3. **D6 首屏**：
+     - `markdown.css` 从 `main.js` / `main-home.js` 移出，改 `styles/markdown.js` 的
+       `ensureMarkdownStyles()`：动态 import、幂等、失败可重试；8 处需要渲染 Markdown 的视图各自注入。
+     - `admin/Layout.vue` 的 `ShortcutHelp` 改 `defineAsyncComponent`，按下 `?` 才挂载。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 后台首屏 JS+CSS gz | 138.5KB | **134.3KB** | ≤140KB |
+  | 博客 / 主页首屏 | 166.3 / 131.0KB | **165.2 / 130.0KB** | 200 / 160KB |
+  | 窄屏可用列表 | 2 个 | **8 个列表 + 3 张安全表** | 390px 无横向滚动 |
+  | 服务端草稿 | 仅本地 | **DB 表 + 3 个 API + rev 并发** | 换设备可恢复 |
+  | 构建门禁 | 47 道 | **49 道** | 不降 |
+  | 服务端离线套件 | 87 | **88** | 不降 |
+- 证据：
+  - `cd web && npm run build` → **exit 0**：49 道门禁全过；首屏 165.2 / 130.0 / 134.3KB；日志 `/tmp/xalor-r13-build5.log`。
+  - `cd server && npm test` → **exit 0**：88 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 放行 103 / 良性误报 0）；日志 `/tmp/xalor-r13-server.log`。
+  - 定向：`editorDraft` 31/0、`aiSecurity` 82/0、`opsStatus` 41/0；前端 `test-admin-mobile` 58/0、`test-markdown-css` 17/0、`test-admin-click-depth` 36/0、`test-list-prefs` 39/0。
+  - `check-doc-numbers` → 22/0；`test-gate-integrity` 33/0。

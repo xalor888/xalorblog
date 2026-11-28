@@ -97,6 +97,14 @@
         <XIcon name="Smile" :size="26" />
         <p>当前没有封禁的 IP</p>
       </div>
+      <MobileCardList
+        v-else-if="isMobile"
+        :items="bannedItems"
+        :actions="bannedActions"
+        aria-label="封禁中的 IP"
+        id-prefix="ban"
+        @action="onBannedAction"
+      />
       <el-table v-else :data="stats.banned" size="small" class="sec-table">
         <el-table-column prop="ip" label="IP 地址" width="140" />
         <el-table-column prop="reason" label="封禁原因" v-if="!isMobile" min-width="200" show-overflow-tooltip />
@@ -129,6 +137,13 @@
         <XIcon name="FileClock" :size="26" />
         <p>暂无审计记录</p>
       </div>
+      <MobileCardList
+        v-else-if="isMobile"
+        :items="auditItems"
+        :actions="[]"
+        aria-label="管理员操作审计"
+        id-prefix="sec-audit"
+      />
       <el-table v-else :data="auditLogs" size="small" class="sec-table">
         <el-table-column prop="username" label="操作者" width="100" />
         <el-table-column prop="action" label="操作" min-width="200" />
@@ -154,6 +169,14 @@
         <XIcon name="MonitorOff" :size="26" />
         <p>暂无会话记录</p>
       </div>
+      <MobileCardList
+        v-else-if="isMobile"
+        :items="sessionItems"
+        :actions="sessionActions"
+        aria-label="登录会话"
+        id-prefix="sess"
+        @action="onSessionAction"
+      />
       <el-table v-else :data="sessions" size="small" class="sec-table">
         <el-table-column label="设备指纹" v-if="!isMobile" min-width="180">
           <template #default="{ row }">
@@ -280,6 +303,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { securityApi, authApi } from '@/api';
 import { formatDateTime } from '@/utils/format';
 import { useIsMobile } from '@/composables/useMedia';
@@ -309,6 +333,41 @@ const TYPE_LABELS = {
 
 function typeLabel(type) {
   return TYPE_LABELS[type] || type || '事件';
+}
+
+const bannedItems = computed(() => (stats.value.banned || []).map((r) => ({
+  id: r.ip,
+  title: r.ip,
+  badge: formatRemain(r.remain),
+  meta: [r.reason, `${r.strikes ?? 0} 次违规`, `${r.banCount ?? 0} 轮`].filter(Boolean).join(' · '),
+})));
+
+const bannedActions = [{ key: 'unban', label: '解封', tone: 'primary' }];
+
+function onBannedAction({ key, item }) {
+  if (key === 'unban') unbanIp(item.id);
+}
+
+const auditItems = computed(() => auditLogs.value.map((r) => ({
+  id: r.id,
+  title: `${r.username || '—'} · ${r.action || ''}`,
+  meta: [r.detail, r.ip, formatTime(r.created_at)].filter(Boolean).join(' · '),
+})));
+
+const sessionItems = computed(() => sessions.value.map((r) => ({
+  id: r.jti,
+  title: r.fp || r.ip || '未知设备',
+  badge: r.current ? '当前设备' : (r.revoked ? '已撤销' : '在线'),
+  badgeTone: r.current ? 'ok' : (r.revoked ? 'info' : 'warn'),
+  meta: [r.ip, formatTime(r.created_at)].filter(Boolean).join(' · '),
+})));
+
+const sessionActions = [
+  { key: 'revoke', label: '撤销', tone: 'danger', when: (item) => item.badge === '在线' },
+];
+
+function onSessionAction({ key, item }) {
+  if (key === 'revoke') revoke(item.id);
 }
 
 function typeClass(type) {

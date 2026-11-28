@@ -27,6 +27,16 @@
     <div class="table-card card">
       <StateBanner v-if="loadFailed" message="加载分类列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load()" />
       <TableSkeleton v-if="loading && !list.length" :rows="6" />
+      <MobileCardList
+        v-else-if="!loadFailed && isMobile"
+        :items="mobileItems"
+        :actions="mobileActions"
+        aria-label="分类列表"
+        id-prefix="cat"
+        @action="onMobileAction"
+      >
+        <template #empty>{{ searchKey ? '没有匹配的分类' : '还没有分类，先创建一个' }}</template>
+      </MobileCardList>
       <el-table v-else-if="!loadFailed" :data="filteredList" v-loading="loading && !!list.length" stripe>
         <el-table-column label="名称" min-width="160">
           <template #default="{ row }">
@@ -112,6 +122,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { categoryApi } from '@/api';
 import { THEME_COLORS } from '@/stores/theme';
 import { useIsMobile } from '@/composables/useMedia';
@@ -150,6 +161,26 @@ const filteredList = computed(() => {
   if (!kw) return list.value;
   return list.value.filter((c) => (c.name && c.name.toLowerCase().includes(kw)) || (c.description && c.description.toLowerCase().includes(kw)));
 });
+
+const mobileItems = computed(() => filteredList.value.map((c) => ({
+  id: c.id,
+  title: c.name,
+  badge: `${c.article_count ?? 0} 篇`,
+  meta: c.description || '',
+  sub: `排序 ${c.sort ?? 0}`,
+})));
+
+const mobileActions = [
+  { key: 'edit', label: '编辑', tone: 'primary' },
+  { key: 'delete', label: '删除', tone: 'danger' },
+];
+
+function onMobileAction({ key, item }) {
+  const row = list.value.find((c) => c.id === item.id);
+  if (!row) return;
+  if (key === 'edit') openEdit(row);
+  else remove(row);
+}
 
 function onDialogOpened() { if (trap.value) trap.value.engage(); }
 function onDialogClosed() { if (trap.value) trap.value.disengage(); }

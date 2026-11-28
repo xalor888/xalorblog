@@ -3,7 +3,7 @@
     <!-- 筛选 -->
     <div class="toolbar card">
       <div class="toolbar-left">
-        <el-radio-group v-model="status" @change="load(1)">
+        <el-radio-group v-model="status" @change="onFilterChange">
           <el-radio-button value="all">全部</el-radio-button>
           <el-radio-button value="pending">待审核</el-radio-button>
           <el-radio-button value="approved">已通过</el-radio-button>
@@ -18,7 +18,7 @@
           @keyup.enter="load(1)"
           @clear="load(1)"
         />
-        <el-checkbox v-model="aiOnly" @change="load(1)">仅看 AI 标记</el-checkbox>
+        <el-checkbox v-model="aiOnly" @change="onFilterChange">仅看 AI 标记</el-checkbox>
         <el-select
           v-model="articleId"
           placeholder="按文章筛选"
@@ -42,7 +42,21 @@
     <div class="table-card card">
       <StateBanner v-if="loadFailed" message="加载评论列表失败，可能是网络波动或服务暂时不可用" :loading="loading" @retry="load(page)" />
       <TableSkeleton v-if="loading && !list.length" :rows="6" />
-      <el-table ref="tableRef" v-else-if="!loadFailed" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
+      <!-- 窄屏：表格转卡片（D5）。评论正文是长文本，横向表格在 390px 下几乎不可读。 -->
+      <MobileCardList
+        v-else-if="!loadFailed && isMobile"
+        :items="mobileItems"
+        :actions="mobileActions"
+        selectable
+        :selected-ids="selectedIds"
+        aria-label="评论列表"
+        id-prefix="cmt"
+        @toggle="toggleOne"
+        @action="onMobileAction"
+      >
+        <template #empty>暂无评论</template>
+      </MobileCardList>
+      <el-table v-else-if="!loadFailed" ref="tableRef" :data="list" v-loading="loading && !!list.length" stripe @selection-change="onSelectionChange">
         <el-table-column type="selection" width="44" />
         <el-table-column label="评论者" width="150">
           <template #default="{ row }">
@@ -122,6 +136,16 @@
         <el-button size="small" link @click="clearSelection">取消选择</el-button>
       </div>
 
+      <!-- 批量操作后的撤销条：只保留「刚才那一次」，15 秒后自动消失。
+           删除不可撤销（服务端已物理删除），所以删除按钮不走这里。 -->
+      <div v-if="undo.pending.value" class="undo-bar" role="status">
+        <span>{{ undo.pending.value.label }}</span>
+        <el-button size="small" type="primary" link :loading="undoing" @click="doUndo">撤销</el-button>
+        <button class="undo-dismiss" type="button" aria-label="关闭撤销提示" @click="undo.dismiss()">
+          <XIcon name="X" :size="13" />
+        </button>
+      </div>
+
       <div class="pagination-wrap">
         <el-pagination
           v-model:current-page="page"
@@ -137,12 +161,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
+import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { commentApi, articleApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { getCachedAdminPath } from '@/utils/adminPath';
@@ -150,10 +176,38 @@ import { ensurePass } from '@/utils/pass';
 import { signedFetch } from '@/utils/signedFetch';
 import { formatDateTime } from '@/utils/format';
 import { useIsMobile } from '@/composables/useMedia';
+import { useUndo } from '@/composables/useUndo';
+import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
 import { downloadBlob } from '@/utils/download';
 
 const adminStore = useAdminStore();
 const isMobile = useIsMobile();
+const route = useRoute();
+
+/**
+ * 批量撤销：记录「操作前的每条状态」，撤销时逐条写回原值。
+ *
+ * 为什么不能只发一次「反向批量」：一批里可能混着 pending / approved / rejected，
+ * 统一设成某一个值会把原本已通过的也改掉。所以按原状态分组，
+ * 每组发一次 batchStatus —— 请求数 = 本批里出现过的状态种类（≤3）。
+ */
+const undo = useUndo();
+const undoing = ref(false);
+
+async function doUndo() {
+  if (undoing.value) return;
+  undoing.value = true;
+  try {
+    await undo.run();
+    ElMessage.success('已撤销');
+    adminStore.fetchPending();
+    load();
+  } catch (e) {
+    ElMessage.error('撤销失败，请手动核对');
+  } finally {
+    undoing.value = false;
+  }
+}
 
 const list = ref([]);
 const loading = ref(false);
@@ -161,11 +215,35 @@ const loadFailed = ref(false);
 const page = ref(1);
 const pageSize = 10;
 const total = ref(0);
-const status = ref('all');
+/**
+ * 初始筛选可来自 URL（`?status=pending`）。
+ *
+ * 为什么必须有：命令面板与仪表盘的「审待审评论」都是一次点击直达，
+ * 如果落地页仍停在「全部」，用户还得再点一次「待审核」—— 点击路径变成 2 次，
+ * 而且他刚点的那条链接看起来「没生效」。深链只认合法枚举值，
+ * 非法值退回 all（不把 URL 当可信输入拼进请求）。
+ */
+const VALID_STATUS = ['all', 'pending', 'approved', 'rejected'];
+/**
+ * 初始筛选优先级：URL 深链 > 本地记忆 > all。
+ * 深链必须赢：命令面板/仪表盘刚点的那条链接如果被「上次的筛选」盖掉，
+ * 用户会看到自己点的动作没生效。
+ */
+const PREF_KEY = 'xalor_admin_comment_filters';
+const PREF_SCHEMA = { status: VALID_STATUS, aiOnly: 'boolean' };
+const savedPrefs = readListPrefs(PREF_KEY, PREF_SCHEMA, { status: 'all', aiOnly: false });
+const queryStatus = String(route.query.status || '');
+const initialStatus = VALID_STATUS.includes(queryStatus) ? queryStatus : savedPrefs.status;
+const status = ref(initialStatus);
 const keyword = ref('');
-const aiOnly = ref(false);
+const aiOnly = ref(savedPrefs.aiOnly);
 const articleId = ref(null);
 const articleOptions = ref([]);
+
+function onFilterChange() {
+  writeListPrefs(PREF_KEY, { status: status.value, aiOnly: aiOnly.value }, PREF_SCHEMA);
+  load(1);
+}
 
 function statusText(s) {
   return { pending: '待审核', approved: '已通过', rejected: '已拒绝' }[s] || s;
@@ -333,16 +411,71 @@ function onSelectionChange(rows) {
   selection.value = rows;
 }
 
+/* ---------- 窄屏卡片映射（D5） ---------- */
+const STATUS_LABEL = { pending: '待审', approved: '已通过', rejected: '已拒绝' };
+const mobileItems = computed(() => list.value.map((r) => ({
+  id: r.id,
+  title: `${r.nickname || '匿名'}：${r.content || ''}`.slice(0, 90),
+  badge: STATUS_LABEL[r.status] || r.status,
+  badgeTone: r.status === 'approved' ? 'ok' : (r.status === 'pending' ? 'warn' : 'info'),
+  meta: [r.article_title ? `文章：${r.article_title}` : '', formatDateTime(r.created_at)].filter(Boolean).join(' · '),
+})));
+
+const selectedIds = computed(() => selection.value.map((r) => r.id));
+
+const mobileActions = [
+  { key: 'approve', label: '通过', tone: 'success', when: (item) => item.badge !== '已通过' },
+  { key: 'reject', label: '拒绝', tone: 'default', when: (item) => item.badge !== '已拒绝' },
+  { key: 'reai', label: 'AI 复核', when: (item) => item.badge === '已拒绝' },
+  { key: 'delete', label: '删除', tone: 'danger' },
+];
+
+function toggleOne(id) {
+  if (selection.value.includes(id)) {
+    selection.value = selection.value.filter((x) => x !== id);
+  } else {
+    const row = list.value.find((r) => r.id === id);
+    if (row) selection.value = [...selection.value, row];
+  }
+}
+
+function onMobileAction({ key, item }) {
+  const row = list.value.find((r) => r.id === item.id);
+  if (!row) return;
+  if (key === 'approve') setStatus(row, 'approved');
+  else if (key === 'reject') setStatus(row, 'rejected');
+  else if (key === 'reai') reAi(row);
+  else if (key === 'delete') remove(row);
+}
+
 async function batchSetStatus(s) {
   // 服务端有 `if (!ids.length) return fail('请选择评论')` 兜底，
   // 但不该让一次空选择走到网络上：既多发一个请求，
   // 回来的提示也变成接口口径（「请选择评论」）而不是这一页的语境。
   if (!selection.value.length) return ElMessage.warning('请先选择评论');
+  // 先快照原状态再发请求：请求成功后列表会重载，届时 row.status 已是新值，
+  // 再想「撤销回什么」就没有依据了。
+  const before = selection.value.map((r) => ({ id: r.id, status: r.status }));
   batchLoading.value = true;
   try {
     await commentApi.batchStatus(selection.value.map((r) => r.id), s);
     ElMessage.success(`已${s === 'approved' ? '通过' : '拒绝'} ${selection.value.length} 条评论`);
     selection.value = [];
+    undo.offer({
+      label: `已${s === 'approved' ? '通过' : '拒绝'} ${before.length} 条评论`,
+      undo: async () => {
+        // 按原状态分组回写：混批里可能既有 pending 也有 approved，统一设一个值会改错
+        const groups = new Map();
+        for (const b of before) {
+          if (!groups.has(b.status)) groups.set(b.status, []);
+          groups.get(b.status).push(b.id);
+        }
+        for (const [st, ids] of groups) {
+          await commentApi.batchStatus(ids, st);
+        }
+      },
+    });
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -503,6 +636,8 @@ onMounted(() => {
   border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
   border-radius: var(--radius-sm);
 }
+
+/* 撤销条样式在 styles/main.css（五个列表页共用一份） */
 
 .batch-count {
   font-size: 0.86rem;

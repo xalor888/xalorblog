@@ -67,6 +67,17 @@
              只是渲染成了非标题元素。改成 h1 一处修复覆盖全部 17 页。 -->
         <h1 class="header-title">{{ currentTitle }}</h1>
         <div class="header-right">
+          <!-- 命令面板入口：⌘K 是后台最值得学的唯一快捷键（页面多、层级深）。
+               按钮上直接写键位，用户不必先看帮助才知道有这个键。 -->
+          <button
+            class="theme-btn cmd-trigger"
+            title="命令面板（Ctrl/Cmd K）"
+            aria-label="打开命令面板"
+            @click="cmdOpen = true"
+          >
+            <XIcon name="Search" :size="17" />
+            <kbd class="cmd-trigger-kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
+          </button>
           <button
             class="theme-btn ai-trigger"
             :class="{ active: aiOpen }"
@@ -116,8 +127,17 @@
           </transition>
         </router-view>
       </main>
-      <ShortcutHelp />
+      <!-- 快捷键帮助只在按 ? / Shift+/ 时需要；首屏挂载它会连带 scrollLock + 焦点陷阱。
+           改成异步组件后，键盘事件由 Layout 自己转交（见 onGlobalKeydown）。 -->
+      <ShortcutHelp v-if="helpMounted" ref="helpRef" />
       <AiPanel :open="aiOpen" @close="aiOpen = false" />
+      <CommandPalette
+        v-if="cmdMounted"
+        v-model:open="cmdOpen"
+        :menus="menus"
+        @new-article="router.push(adminHref('articles/new'))"
+        @new-note="router.push(adminHref('notes/new'))"
+      />
     </div>
   </div>
 </template>
@@ -126,7 +146,7 @@
 // ElMessageBox 的样式（含 el-button / el-input / el-overlay / el-dialog 依赖链）。
 // 放在这里而不是 main.js：放进入口会让这 35,933 字节进首屏，而首屏并不需要它们。
 import 'element-plus/es/components/message-box/style/css';
-import { ref, computed, defineAsyncComponent, watch, watchEffect } from 'vue';
+import { ref, computed, defineAsyncComponent, watch, watchEffect, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
@@ -135,12 +155,26 @@ import { useThemeStore, THEME_COLORS } from '@/stores/theme';
 import { useAdminStore } from '@/stores/admin';
 import { adminHref } from '@/utils/adminPath';
 import { useIsMobile } from '@/composables/useMedia';
-import ShortcutHelp from '@/components/ui/ShortcutHelp.vue';
+const ShortcutHelp = defineAsyncComponent(() => import('@/components/ui/ShortcutHelp.vue'));
+// 帮助弹窗的挂载开关：按下 ? 才创建（与 CommandPalette 同一策略）。
+const helpMounted = ref(false);
+let helpOpenRequested = false;
+const helpRef = ref(null);
+// 组件刚挂载时 nextTick 后 ref 才有值：把「这次按键要打开」的意图补交给它。
+watch(helpMounted, async (v) => {
+  if (!v || !helpOpenRequested) return;
+  helpOpenRequested = false;
+  await nextTick();
+  helpRef.value?.openHelp?.();
+});
 // AiPanel 是后台最重的非首屏组件（正个 AI 面板 + Markdown 渲染栈）。首屏只需要一个
 // 触发按钮，面板在第一次打开时才需要代码 —— 用异步组件把它挡在后台首屏闭包之外。
 // 静态 import 时 admin Layout 会连带 marked/hljs/dompurify（约 57KB gz），
 // 后台首屏预算 140KB 根本放不下；check-perf-budget.mjs 会验证这一点。
 const AiPanel = defineAsyncComponent(() => import('./AiPanel.vue'));
+// 命令面板同理：它含搜索/列表/焦点陷阱，只有按下 ⌘K 才值得下载。
+// 首屏只留一个按钮，`cmdMounted` 在第一次打开（或预热）后置位。
+const CommandPalette = defineAsyncComponent(() => import('@/components/admin/CommandPalette.vue'));
 
 const route = useRoute();
 const router = useRouter();
@@ -154,6 +188,44 @@ const mobileOpen = ref(false);
 
 // AI 写作助手面板（右侧抽屉）
 const aiOpen = ref(false);
+
+// 命令面板（D1）：⌘K / Ctrl+K 打开；窄屏无物理键盘，靠头部按钮
+const cmdOpen = ref(false);
+const cmdMounted = ref(false);
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+
+watch(cmdOpen, (v) => {
+  if (v) cmdMounted.value = true;
+});
+
+function onGlobalKeydown(e) {
+  const tag = e.target?.tagName;
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable;
+  // ? / Shift+/：打开快捷键帮助。帮助组件本身也监听这个键，但它现在按需挂载 ——
+  // 首次按下时组件还不存在，所以由这里负责「先挂载，再让它自己处理这次按键」。
+  if (!typing && (e.key === '?' || (e.key === '/' && e.shiftKey))) {
+    if (!helpMounted.value) {
+      e.preventDefault();
+      helpOpenRequested = true;
+      helpMounted.value = true;
+      return;
+    }
+  }
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    cmdMounted.value = true;
+    cmdOpen.value = !cmdOpen.value;
+    return;
+  }
+  // 「/」快速打开：仅在非输入状态；编辑器里按 / 是正常打字
+  if (!typing && e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    cmdMounted.value = true;
+    cmdOpen.value = true;
+  }
+}
+onMounted(() => window.addEventListener('keydown', onGlobalKeydown));
+onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown));
 
 // 侧栏折叠偏好本地记忆（每次进后台保持上次状态）
 const collapsed = ref((() => {
@@ -182,6 +254,7 @@ const menus = [
   { path: 'images', title: '图片管理', icon: 'Image', group: '博客' },
   { path: 'security', title: '安全中心', icon: 'ShieldCheck', group: '系统' },
   { path: 'audit', title: '审计日志', icon: 'History', group: '系统' },
+  { path: 'ai-usage', title: 'AI 用量', icon: 'BarChart3', group: '系统' },
   { path: 'settings', title: '站点设置', icon: 'Settings2', group: '系统' },
 ];
 

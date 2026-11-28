@@ -1,5 +1,5 @@
 <template>
-  <div class="article-edit">
+  <div class="article-edit" :class="{ 'focus-mode': focusMode }">
     <!-- 顶栏：吸顶玻璃条 -->
     <header class="ed-topbar">
       <div class="ed-topbar-left">
@@ -12,6 +12,20 @@
         <span v-if="autosavedAt" class="ed-autosave">
           <XIcon name="Check" :size="12" /> 已自动保存 {{ autosavedAt }}
         </span>
+        <!-- 服务端草稿状态与本地分开显示：两者都成功才说「已保存」，
+             只写进本地时明确写「仅本机」——否则换设备打开才发现没同步。 -->
+        <span v-if="serverDraftState" class="ed-autosave ed-autosave-server" :class="serverDraftState.tone">
+          <XIcon :name="serverDraftState.icon" :size="12" /> {{ serverDraftState.text }}
+        </span>
+        <button
+          class="ed-icon-btn ed-focus-btn"
+          :title="focusMode ? '退出专注模式（Esc）' : '专注模式：隐藏侧栏与工具栏'"
+          :aria-pressed="focusMode"
+          aria-label="切换专注模式"
+          @click="toggleFocusMode"
+        >
+          <XIcon :name="focusMode ? 'Minimize2' : 'Maximize2'" :size="16" />
+        </button>
         <el-button :loading="savingDraft" @click="saveDraft">保存草稿</el-button>
         <el-button type="primary" :loading="publishing" @click="publish">发布</el-button>
       </div>
@@ -39,7 +53,14 @@
           />
         </div>
 
-        <section class="ed-editor">
+        <section
+          class="ed-editor"
+          :class="{ 'drag-over': dragOver }"
+          @dragenter.prevent="onDragEnter"
+          @dragover.prevent="onDragOver"
+          @dragleave.prevent="onDragLeave"
+          @drop.prevent="onDrop"
+        >
           <div class="ed-toolbar">
             <button class="ed-tab" :class="{ active: mode === 'write' }" @click="mode = 'write'">编辑</button>
             <button class="ed-tab" :class="{ active: mode === 'preview' }" @click="mode = 'preview'">预览</button>
@@ -70,9 +91,14 @@
               :rows="22"
               resize="none"
               class="md-editor"
-              placeholder="支持 Markdown，Ctrl+V 可直接粘贴截图"
+              placeholder="支持 Markdown，Ctrl+V 粘贴截图，或把图片拖进来"
               @paste="onEditorPaste"
             />
+            <!-- 拖拽遮罩：只在拖入时出现，避免常驻提示占地方 -->
+            <div v-if="dragOver" class="ed-drop-hint" aria-hidden="true">
+              <XIcon name="Upload" :size="22" />
+              <span>松开即可上传并插入</span>
+            </div>
           </div>
 
           <div v-show="mode === 'preview'" class="ed-preview">
@@ -186,10 +212,15 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
-import { articleApi, categoryApi, tagApi, uploadApi } from '@/api';
+import { articleApi, categoryApi, tagApi, uploadApi, draftApi } from '@/api';
 import { renderMarkdown } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
+ensureMarkdownStyles();
 import { countWords, readingMinutes as readingMinutesOf } from '@/utils/wordStats';
 import { adminHref } from '@/utils/adminPath';
+import { draftIsNewer } from '@/utils/draftFreshness';
 import { setAiContext, setAiApplier, setAiSelection, pushAiUndo, resetAiBridge, aiSelection as aiSelectionRef } from '@/utils/aiBridge';
 import {
   migrateLegacyPrefix,
@@ -287,6 +318,87 @@ async function onEditorPaste(e) {
   }
 }
 
+/* ---------- 拖拽图片上传（D4） ----------
+ * 粘贴与点选已经支持，唯独拖拽没有 —— 而从文件管理器拖图进来是写作者最顺手的动作。
+ * 三个事件必须分开写：dragenter/dragleave 在子元素间移动时会成对乱触发，
+ * 用计数器而不是布尔值，否则鼠标划过一行字就会把遮罩闪没。
+ */
+const dragOver = ref(false);
+let dragDepth = 0;
+
+function hasImageFile(e) {
+  const items = e.dataTransfer?.items;
+  if (items && items.length) {
+    return [...items].some((it) => it.kind === 'file' && String(it.type || '').startsWith('image/'));
+  }
+  return [...(e.dataTransfer?.files || [])].some((f) => String(f.type || '').startsWith('image/'));
+}
+
+function onDragEnter(e) {
+  if (!hasImageFile(e)) return;
+  dragDepth += 1;
+  dragOver.value = true;
+}
+
+function onDragOver(e) {
+  // 必须显式设置 dropEffect，否则部分浏览器（Safari）不允许 drop
+  if (hasImageFile(e) && e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+}
+
+function onDragLeave(e) {
+  if (!hasImageFile(e)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) dragOver.value = false;
+}
+
+async function onDrop(e) {
+  dragDepth = 0;
+  dragOver.value = false;
+  const files = [...(e.dataTransfer?.files || [])];
+  const img = files.find((f) => String(f.type || '').startsWith('image/'));
+  if (!img) return;
+  if (uploading.value) {
+    ElMessage.warning('已有图片在上传，请稍候');
+    return;
+  }
+  uploading.value = true;
+  try {
+    const res = await uploadApi.upload(img);
+    const textarea = document.querySelector('.md-editor textarea');
+    const pos = textarea?.selectionStart ?? form.value.content.length;
+    form.value.content =
+      form.value.content.slice(0, pos) + `\n![${img.name.replace(/\.[^.]+$/, '') || '图片'}](${res.url})\n` + form.value.content.slice(pos);
+    ElMessage.success('图片已上传并插入');
+  } catch (err) {
+    /* 拦截器已提示 */
+  } finally {
+    uploading.value = false;
+  }
+}
+
+/* ---------- 专注模式（D4） ----------
+ * 只做一件事：把「不属于写作」的东西从视野里拿掉（侧栏、设置面板、工具栏）。
+ * 不用全屏 API：全屏会切走浏览器 UI，Esc 的行为也随之改变，反而打断写作。
+ * 状态存 localStorage：下次进编辑器仍是你上次选的样子（写作者通常连续写几篇）。
+ */
+const FOCUS_KEY = 'xalor_editor_focus';
+const focusMode = ref(readFlag(FOCUS_KEY));
+
+function readFlag(key) {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function toggleFocusMode() {
+  focusMode.value = !focusMode.value;
+  try {
+    localStorage.setItem(FOCUS_KEY, focusMode.value ? '1' : '0');
+  } catch (e) { /* 隐私模式下忽略 */ }
+}
+
 const mode = ref('write');
 const categories = ref([]);
 const allTags = ref([]); // 已有标签（下拉选择数据源）
@@ -342,8 +454,18 @@ watch(
 const DRAFT_KEY = () => `xalor_draft_${editingId.value || 'new'}`;
 migrateLegacyPrefix('xalor_draft_');
 let autosaveTimer = null;
+// 服务端草稿的防抖定时器与版本号分开维护：
+//   - 本地写入是同步的，2 秒足够；
+//   - 服务端要走网络，5 秒一次，避免每个字符都打一个 PUT。
+// rev 必须单调递增：它是服务端乐观并发的唯一判据（乱序到达时旧稿不能覆盖新稿）。
+let serverDraftTimer = null;
+let serverDraftRev = 0;
+let serverDraftInFlight = false;
+let serverDraftPending = false;
 // 最近一次自动保存时间（编辑头部显示，确认草稿已落盘）
 const autosavedAt = ref('');
+// 服务端草稿状态：idle 不显示，saving/saved/local-only/error 四种
+const serverDraftState = ref(null);
 // 程序赋值（加载/恢复草稿）期间抑制自动保存，避免未编辑也标记为已修改
 let suppressWatch = false;
 
@@ -354,7 +476,57 @@ function scheduleAutosave() {
   autosaveTimer = setTimeout(() => {
     writeSessionValue(DRAFT_KEY(), JSON.stringify(form.value));
     autosavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    scheduleServerDraft();
   }, 2000);
+}
+
+/**
+ * 服务端草稿：5 秒防抖 + 单飞。
+ *
+ * 「单飞」是必须的：保存请求还没回来时又到了下一次防抖，如果直接并发两个 PUT，
+ * 服务端按 rev 会拒掉旧的那个，但**网络层不知道谁先到** —— 两个请求的 rev 可能
+ * 在客户端被同时递增成不同值，最后到达的未必是内容最新的那次。
+ * 所以这里只允许一个在途请求；期间的新改动打 `pending` 标记，回来后立刻补一次。
+ */
+function scheduleServerDraft() {
+  clearTimeout(serverDraftTimer);
+  serverDraftTimer = setTimeout(flushServerDraft, 5000);
+}
+
+async function flushServerDraft() {
+  if (serverDraftInFlight) {
+    serverDraftPending = true;
+    return;
+  }
+  if (suppressWatch) return;
+  serverDraftInFlight = true;
+  serverDraftPending = false;
+  serverDraftRev += 1;
+  const rev = serverDraftRev;
+  serverDraftState.value = { tone: 'saving', icon: 'CloudUpload', text: '同步中…' };
+  try {
+    const res = await draftApi.save(editingId.value || 0, {
+      ...form.value,
+      rev,
+    });
+    if (res && res.applied === false) {
+      // 服务端已有更新版本（例如另一个标签页在写同一篇）：
+      // 把自己的 rev 抬到服务端之上，下一次改动才能生效，并明确告知用户。
+      serverDraftRev = Math.max(serverDraftRev, Number(res.rev) || 0);
+      serverDraftState.value = { tone: 'warn', icon: 'CloudOff', text: '另一处有更新' };
+    } else {
+      serverDraftState.value = { tone: 'ok', icon: 'CloudUpload', text: '已同步到服务器' };
+    }
+  } catch (e) {
+    // 网络失败不能让「已自动保存」这句话继续成立：本地确实写了，但换设备就没了。
+    serverDraftState.value = { tone: 'warn', icon: 'CloudOff', text: '仅保存在本机' };
+  } finally {
+    serverDraftInFlight = false;
+    if (serverDraftPending) {
+      serverDraftPending = false;
+      scheduleServerDraft();
+    }
+  }
 }
 
 /** 程序性替换表单值（不触发「已修改」标记） */
@@ -368,10 +540,58 @@ async function assignForm(next) {
 function clearDraft() {
   dirty.value = false;
   clearTimeout(autosaveTimer);
+  clearTimeout(serverDraftTimer);
+  removeStoredValue(DRAFT_KEY());
+  // 正式保存成功后服务端草稿就没用了：不清的话下次打开会提示恢复一份过期内容。
+  draftApi.remove(editingId.value || 0).catch(() => {});
+}
+
+/** 只清本地副本：打开已有文章时用这个 —— 此时服务端草稿可能正是要恢复的那份。 */
+function clearLocalDraft() {
+  dirty.value = false;
+  clearTimeout(autosaveTimer);
   removeStoredValue(DRAFT_KEY());
 }
 
-function restoreDraft() {
+/**
+ * 恢复草稿：**先服务端、后本地**。
+ *
+ * 顺序不能反：服务端草稿是「换设备/清缓存后唯一还在的那份」，而 sessionStorage
+ * 只活在这个标签页里。如果先弹本地，用户点了「丢弃」就把它一起删了 ——
+ * 于是服务端那份明明更新，却再也没机会被看到。
+ *
+ * `articleUpdatedAt` 是文章本体的更新时间：草稿比它还旧就没有恢复价值，
+ * 静默清掉（不打扰，也不留一份会反复弹窗的僵尸草稿）。
+ */
+async function restoreDraft(articleUpdatedAt = '') {
+  let server = null;
+  try {
+    const res = await draftApi.get(editingId.value || 0);
+    server = res && res.draft ? res.draft : null;
+  } catch (e) {
+    // 服务端取不到（离线/接口失败）不阻塞编辑器，继续尝试本地
+    server = null;
+  }
+  if (server) {
+    if (!draftIsNewer(server.updated_at, articleUpdatedAt)) {
+      draftApi.remove(editingId.value || 0).catch(() => {});
+    } else {
+      serverDraftRev = Number(server.rev) || 0;
+      const at = server.updated_at ? String(server.updated_at).replace('T', ' ').slice(0, 16) : '';
+      try {
+        await ElMessageBox.confirm(
+          `服务器上有一份${at ? ` ${at} ` : ''}的自动草稿，是否恢复？`,
+          '恢复草稿',
+          { confirmButtonText: '恢复', cancelButtonText: '丢弃', type: 'info' }
+        );
+        await assignForm(server);
+        ElMessage.success('已恢复服务器草稿');
+        return;
+      } catch (e) {
+        draftApi.remove(editingId.value || 0).catch(() => {});
+      }
+    }
+  }
   try {
     const raw = readSessionValue(DRAFT_KEY());
     if (!raw) return;
@@ -597,10 +817,11 @@ async function saveDraft() {
   }
 }
 
-async function publish({ skipConfirm = false } = {}) {
+async function publish({ confirmed = false } = {}) {
   // 新建或草稿状态下发布：二次确认（误点发布会直接对访客可见）
-  // skipConfirm：AI 助手代为发布时跳过弹窗 —— 用户对 AI 说「发布」本身就是确认
-  if (!skipConfirm && articleStatus.value !== 'published') {
+  // confirmed：调用方（AI 面板的发布确认卡片）已经让用户点过一次「发布」，
+  // 这里不再重复弹窗；但那条路径本身必须有人工点击，不存在自动发布。
+  if (!confirmed && articleStatus.value !== 'published') {
     try {
       await ElMessageBox.confirm('发布后文章将对访客可见，确定发布吗？', '发布确认', {
         type: 'warning',
@@ -613,7 +834,9 @@ async function publish({ skipConfirm = false } = {}) {
   }
   publishing.value = true;
   try {
-    await save({ status: 'published' });
+    // 必须把 save 的布尔结果透出去：AI 面板据此判断「已发布」还是失败，
+    // 原来这里没有 return，失败时也会显示成功。
+    return await save({ status: 'published' });
   } finally {
     publishing.value = false;
   }
@@ -662,9 +885,10 @@ onMounted(async () => {
     // 记下库里的 slug 作为「原始值」：之后用户没动过地址栏时，保存请求里就不该出现 slug
     // （出现 = 后端会重新 slugify 一遍，白跑一次去重；清空时才需要发 ''）。
     originalSlug.value = article.slug || '';
-    clearDraft();
+    clearLocalDraft();
+    await restoreDraft(article.updated_at || '');
   } else {
-    restoreDraft();
+    await restoreDraft('');
   }
   window.addEventListener('beforeunload', onBeforeUnload);
   window.addEventListener('keydown', onEditorKeydown);
@@ -852,10 +1076,22 @@ setAiApplier(async (name, args) => {
       await saveDraft();
       return '已保存草稿';
     }
-    case 'publish': {
-      // 发布（用户明确要求时）：跳过确认弹窗，复用页面发布逻辑（含校验/导航）
+    case 'request_publish': {
+      // 发布请求：面板的确认卡片已经让人点过一次「发布」，这里带 confirmed 跳过
+      // 二次弹窗；若调用方没带确认标记，仍强制弹窗 —— 任何路径都不能自动发布。
       if (savingDraft.value || publishing.value) return null;
-      const okPublished = await publish({ skipConfirm: true });
+      if (!args?.confirmed) {
+        try {
+          await ElMessageBox.confirm('发布后文章将对访客可见，确定发布吗？', '发布确认', {
+            type: 'warning',
+            confirmButtonText: '发布',
+            cancelButtonText: '继续编辑',
+          });
+        } catch (e) {
+          return null;
+        }
+      }
+      const okPublished = await publish({ confirmed: true });
       return okPublished === false ? null : '已发布';
     }
     case 'set_slug': {
@@ -878,6 +1114,10 @@ function onEditorKeydown(e) {
   } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault();
     if (!savingDraft.value && !publishing.value) publish();
+  } else if (e.key === 'Escape' && focusMode.value) {
+    // Esc 退出专注模式。不 preventDefault：如果此时有 Element Plus 的
+    // 下拉/弹窗打开，它们先拿到 Esc 关自己，不该被这里抢走。
+    toggleFocusMode();
   }
 }
 
@@ -961,6 +1201,72 @@ watch(form, scheduleAutosave, { deep: true });
   grid-template-columns: minmax(0, 1fr) 336px;
   gap: 20px;
   align-items: start;
+}
+
+/* ---------------- 专注模式（D4） ----------------
+ * 隐藏右侧设置栏与 Markdown 工具栏，正文区独占宽度。
+ * 不用 position:fixed 覆盖全屏：编辑器在后台 Layout 的 main 里，
+ * 固定定位会盖住顶栏的「保存/发布」——而专注写作恰恰最需要随手保存。
+ */
+.focus-mode .ed-side {
+  display: none;
+}
+
+.focus-mode .ed-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.focus-mode .ed-toolbar .md-toolbar,
+.focus-mode .ed-toolbar .ed-stats {
+  display: none;
+}
+
+.focus-mode .ed-title {
+  font-size: clamp(1.5rem, 3.4vw, 2.3rem);
+}
+
+/* 专注模式下编辑器更高：把省下来的右栏空间还给正文 */
+.focus-mode .md-editor :deep(.el-textarea__inner) {
+  min-height: 62vh;
+}
+
+.ed-focus-btn[aria-pressed='true'] {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.ed-autosave-server.ok {
+  color: var(--success-text);
+}
+
+.ed-autosave-server.warn {
+  color: var(--warning-text);
+}
+
+/* ---------------- 拖拽上传（D4） ---------------- */
+.ed-editor {
+  position: relative;
+}
+
+.ed-editor.drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.ed-drop-hint {
+  position: absolute;
+  inset: 44px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+  z-index: 2;
 }
 
 .ed-main {

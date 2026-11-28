@@ -36,6 +36,7 @@ export const adminRoutes = [
       { path: 'images', name: 'admin-images', component: () => import('@/views/admin/ImageManage.vue'), meta: { title: '图片管理' } },
       { path: 'security', name: 'admin-security', component: () => import('@/views/admin/SecurityManage.vue'), meta: { title: '安全中心' } },
       { path: 'audit', name: 'admin-audit', component: () => import('@/views/admin/AuditManage.vue'), meta: { title: '审计日志' } },
+      { path: 'ai-usage', name: 'admin-ai-usage', component: () => import('@/views/admin/AiUsage.vue'), meta: { title: 'AI 用量' } },
       { path: 'settings', name: 'admin-settings', component: () => import('@/views/admin/Settings.vue'), meta: { title: '站点设置' } },
     ],
   },
