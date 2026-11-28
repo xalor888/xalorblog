@@ -60,6 +60,7 @@ const EXPECTED_TABLES = [
   'article_tags', 'articles', 'audit_logs', 'categories', 'comments', 'gate_tickets',
   'ip_bans', 'links', 'messages', 'notes', 'security_config', 'sessions', 'settings',
   'tags', 'users', 'visit_uv', 'visits',
+  'ai_sessions', 'ai_messages', 'ai_usage',
 ];
 
 async function main() {

@@ -128,7 +128,12 @@ import { useFocusTrap } from '@/composables/useFocusTrap';
 import { signedFetch } from '@/utils/signedFetch';
 import { ensurePass } from '@/utils/pass';
 import { renderMarkdown } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// AI 回答里的代码块用 markdown.css 的 .code-block 外壳（复制按钮等），按需注入
+ensureMarkdownStyles();
 import { copyText } from '@/utils/clipboard';
+import { readSessionValue, writeSessionValue } from '@/utils/secureStorage';
 import {
   applyAgentEvent,
   buildAskHistory,
@@ -159,6 +164,80 @@ const listEl = ref(null);
 let controller = null;
 
 const suggests = ['总结一下全文', '核心观点是什么', '列出 3 个要点'];
+
+/* ---------- 访客短会话（A4） ----------
+ * 令牌只放在 sessionStorage：换标签页/关浏览器就换一个身份，服务端按它的
+ * HMAC 归并问答，2 小时滑动过期。库里不存原令牌，也不存任何读者身份信息。
+ */
+/** 按文章分键：读者在 A 文里的问答不该出现在 B 文的面板里 */
+const VISITOR_KEY = `xalor-ai-visitor:${props.slug}`;
+const VISITOR_RE = /^[A-Za-z0-9_-]{16,64}$/;
+let visitorToken = '';
+
+function randomToken(bytes = 24) {
+  const buf = new Uint8Array(bytes);
+  try {
+    crypto.getRandomValues(buf);
+  } catch (e) {
+    for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+  }
+  let s = '';
+  for (const b of buf) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function ensureVisitorToken() {
+  if (visitorToken) return visitorToken;
+  const saved = readSessionValue(VISITOR_KEY);
+  visitorToken = VISITOR_RE.test(saved) ? saved : randomToken();
+  if (visitorToken !== saved) writeSessionValue(VISITOR_KEY, visitorToken);
+  return visitorToken;
+}
+
+/** 打开面板时回填同一标签页里的历史（最多 10 条） */
+async function loadVisitorSession() {
+  const token = ensureVisitorToken();
+  if (!token) return;
+  try {
+    await ensurePass();
+    const res = await signedFetch(`${API_PREFIX}/ai/visitor/session?token=${encodeURIComponent(token)}`);
+    const json = await res.json().catch(() => null);
+    const rows = Array.isArray(json?.data?.messages) ? json.data.messages : [];
+    if (!rows.length || messages.value.length) return;
+    const restored = [];
+    for (const m of rows) {
+      if (!m || typeof m.content !== 'string' || !m.content.trim()) continue;
+      if (m.role === 'user') {
+        restored.push({ role: 'user', content: m.content });
+      } else if (m.role === 'assistant') {
+        const reply = createReplyState('');
+        reply.content = m.content;
+        reply.streaming = false;
+        reply.done = true;
+        restored.push(reply);
+      }
+    }
+    if (restored.length) messages.value = restored;
+  } catch (e) {
+    /* 历史只是加分项：失败不打扰读者 */
+  }
+}
+
+/** 一轮问答完成后落库；失败静默（不能因为观测打断对话） */
+async function saveVisitorTurn(question, answer) {
+  const token = ensureVisitorToken();
+  const q = String(question || '').trim().slice(0, 500);
+  const a = String(answer || '').trim().slice(0, 8000);
+  if (!token || !q || !a) return;
+  try {
+    await signedFetch(`${API_PREFIX}/ai/visitor/messages`, {
+      method: 'POST',
+      body: { token, question: q, answer: a },
+    });
+  } catch (e) {
+    /* 静默 */
+  }
+}
 
 async function scrollToEnd() {
   await nextTick();
@@ -291,6 +370,10 @@ async function runStream(question, reply) {
     pending.value = false;
     controller = null;
     scrollToEnd();
+    // 只有拿到完整回答才落库：中断/失败的回答存进去，下次回填会被当成事实
+    if (!reply.cancelled && !reply.error && String(reply.content || '').trim()) {
+      saveVisitorTurn(question, reply.content);
+    }
   }
 }
 
@@ -348,6 +431,7 @@ onMounted(() => {
   window.addEventListener('resize', syncBottom);
   checkAvailable().then(() => {
     if (!available.value) scheduleRetry();
+    else loadVisitorSession();
   });
 });
 

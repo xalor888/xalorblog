@@ -54,6 +54,11 @@ const DEFAULT_SETTINGS = {
   ai_ctx_turns: '',
   // 对话超过保留条数时，把最早的对话先让模型压成一段纪要再续聊（默认开，可多烧一小次调用）
   ai_ctx_compress: true,
+  // AI 成本估算单价（每百万 token，按输入/输出分开填）：留空则不估算。
+  // 不内置厂商价格 —— 价格会变，写死只会给出错误数字。
+  ai_price_input_per_m: '',
+  ai_price_output_per_m: '',
+  ai_price_currency: 'USD',
   // 网页搜索（Tavily）：AI 助手的 search_web 工具数据源。
   // websearch_api_key 是敏感字段：公开接口不下发、设置导出剔除，后台只显示「是否已配置」。
   websearch_enabled: false,
@@ -302,6 +307,15 @@ async function saveSettings(entries) {
     if (key === 'ai_ctx_turns' && raw) {
       const n = parseInt(raw, 10);
       if (!Number.isFinite(n) || n < 6 || n > 200) { reject(key, '上下文轮数需要在 6–200 之间'); continue; }
+    }
+    // AI 成本估算单价：每百万 token，留空=不估算；填了必须是 0–10000 的数字
+    if ((key === 'ai_price_input_per_m' || key === 'ai_price_output_per_m') && raw) {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0 || n > 10000) { reject(key, '单价需要在 0–10000 之间（每百万 token）'); continue; }
+    }
+    if (key === 'ai_price_currency' && raw && !/^[A-Z]{3,8}$/i.test(raw.trim())) {
+      reject(key, '币种写 3-8 位字母，如 USD / CNY');
+      continue;
     }
     let safeValue;
     if (BOOL_KEYS.has(key)) {

@@ -116,6 +116,12 @@
               <el-input v-model="form.ai_ctx_chars" placeholder="正文字数上限 1000-100000，默认 20000" />
               <el-input v-model="form.ai_ctx_turns" placeholder="保留对话轮数 6-200，默认 48" />
             </div>
+            <!-- 成本估算（A5）：按「每百万 token」填单价；不内置厂商价格，留空则用量页不显示金额 -->
+            <div class="ai-config-row three">
+              <el-input v-model="form.ai_price_input_per_m" placeholder="输入单价 / 百万 token（可留空）" />
+              <el-input v-model="form.ai_price_output_per_m" placeholder="输出单价 / 百万 token（可留空）" />
+              <el-input v-model="form.ai_price_currency" placeholder="币种，如 USD" />
+            </div>
             <el-input
               v-model="form.ai_system_prompt"
               type="textarea"
@@ -123,6 +129,12 @@
               maxlength="3000"
               placeholder="自定义 AI 角色设定与文风（留空使用内置写作助手）"
             />
+            <div class="ai-config-row">
+              <el-button size="small" plain :loading="aiTesting" @click="testAiConfig">
+                {{ aiTesting ? '测试中…' : '测试配置' }}
+              </el-button>
+              <span class="field-hint">用当前已保存的配置发一次最小请求，验证地址 / 密钥 / 模型名</span>
+            </div>
           </div>
         </el-form-item>
         <el-form-item label="对话过长时自动总结">
@@ -372,6 +384,10 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import { settingsApi, uploadApi, authApi } from '@/api';
 import { renderMarkdown } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
+ensureMarkdownStyles();
 import { formatDateTime } from '@/utils/format';
 import { getCachedAdminPath, getAdminPath } from '@/utils/adminPath';
 import { ensurePass } from '@/utils/pass';
@@ -461,6 +477,35 @@ function applyPreset(name) {
   form.value.ai_base_url = p.base;
   form.value.ai_model = p.model;
   presetPick.value = name;
+}
+
+/**
+ * 测试模型配置（A6）：只发一次最小请求，不改任何设置。
+ *
+ * 服务端读的是**已保存**的配置 —— 表单里刚改还没保存的值不会生效。
+ * 提示里写明这一点，避免「测试失败 → 以为表单填错了」的误判。
+ */
+const aiTesting = ref(false);
+async function testAiConfig() {
+  if (aiTesting.value) return;
+  aiTesting.value = true;
+  try {
+    await ensurePass();
+    const key = getCachedAdminPath();
+    const res = await signedFetch(`/api/${key}/ai/test`, { method: 'POST', body: {} });
+    const json = await res.json().catch(() => null);
+    if (json?.code === 0) {
+      const ms = json.data?.ms;
+      const model = json.data?.model;
+      ElMessage.success(`模型可用${model ? `（${model}）` : ''}${Number.isFinite(ms) ? `，${ms} ms` : ''}`);
+    } else {
+      ElMessage.error(json?.message || '模型不可用，请检查地址、密钥与模型名');
+    }
+  } catch (e) {
+    ElMessage.error('测试请求失败，请检查网络与后台路径');
+  } finally {
+    aiTesting.value = false;
+  }
 }
 const saving = ref(false);
 const uploading = ref(false);
@@ -1163,6 +1208,10 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.ai-config-row.three {
+  grid-template-columns: 1fr 1fr 0.7fr;
 }
 
 @media (max-width: 820px) {

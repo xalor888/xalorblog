@@ -4,6 +4,7 @@ const db = require('./db');
 const { loadPersistedBans } = require('./middleware/ipGuard');
 const { loadPersistedTickets, purgeExpiredTickets } = require('./middleware/gate');
 const { localDateStr } = require('./utils/datetime');
+const { cleanupAiData } = require('./utils/aiMaintenance');
 const securitySettings = require('./utils/securitySettings');
 
 // 仅直接运行时启动服务（npm start / npm run dev）；
@@ -29,6 +30,7 @@ async function main() {
 
 // 定时清理（每 6 小时一次，unref 不阻止进程退出）：
 // 过期会话 / 已撤销超 24h 的会话 / 过期封禁 / 90 天前审计日志 / 2 年前访问明细
+// AI 侧：过期访客会话（2h TTL）与 180 天前用量明细，见 utils/aiMaintenance.js
 setInterval(async () => {
   try {
     const dayAgo = new Date(Date.now() - 24 * 3600e3);
@@ -36,7 +38,7 @@ setInterval(async () => {
     // 日期边界用本地日期（day 列按本地时区存储；toISOString 是 UTC 日期，
     // +8 服务器下阈值漂移 8 小时 —— 方向保守但仍保持一致性）
     const visitsCutoff = localDateStr(new Date(Date.now() - 730 * 86400e3));
-    const [sessExp, sessRev, banDel, auditDel, visitDel, uvDel, ticketDel] = await Promise.all([
+    const [sessExp, sessRev, banDel, auditDel, visitDel, uvDel, ticketDel, ai] = await Promise.all([
       db('sessions').where('expires_at', '<', db.fn.now()).del(),
       db('sessions').where('revoked', true).where('created_at', '<', dayAgo).del(),
       db('ip_bans').where('banned_until', '<', db.fn.now()).del(),
@@ -44,10 +46,12 @@ setInterval(async () => {
       db('visits').where('day', '<', visitsCutoff).del(),
       db('visit_uv').where('day', '<', visitsCutoff).del(),
       purgeExpiredTickets(),
+      cleanupAiData(db),
     ]);
-    const total = sessExp + sessRev + banDel + auditDel + visitDel + uvDel + ticketDel;
+    const aiTotal = ai.sessions + ai.usage;
+    const total = sessExp + sessRev + banDel + auditDel + visitDel + uvDel + ticketDel + aiTotal;
     if (total) {
-      console.log(`[cleanup] 清理过期会话 ${sessExp}、已撤销会话 ${sessRev}、过期封禁 ${banDel}、旧审计 ${auditDel}、旧访问明细 ${visitDel + uvDel}、过期票据 ${ticketDel}`);
+      console.log(`[cleanup] 清理过期会话 ${sessExp}、已撤销会话 ${sessRev}、过期封禁 ${banDel}、旧审计 ${auditDel}、旧访问明细 ${visitDel + uvDel}、过期票据 ${ticketDel}、过期访客会话 ${ai.sessions}、旧 AI 用量 ${ai.usage}`);
     }
   } catch (e) { /* 数据库不可用时静默跳过 */ }
 }, 6 * 3600 * 1000).unref();

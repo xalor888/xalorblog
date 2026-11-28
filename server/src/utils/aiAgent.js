@@ -172,12 +172,34 @@ function withTimeout(promise, ms, code = 'TOOL_TIMEOUT') {
 }
 
 /** 工具参数校验：返回 {ok} 或 {ok:false, code}。所有工具都只接受普通对象参数。 */
+/** 每个只读工具声明的参数（与 execAskTool 的 ALLOWED_ARGS 保持同一份来源） */
+const TOOL_ARGS = Object.freeze({
+  get_article: ['slug'],
+  search_site_articles: ['query', 'limit'],
+  search_web: ['query'],
+  get_site_stats: [],
+});
+
+/** 原型污染键：JSON.parse 出来的 `__proto__` 是**自有属性**，Object.keys 看得见 */
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function validateToolCall(call) {
   if (!call || typeof call.name !== 'string' || !TOOL_NAMES.includes(call.name)) {
     return { ok: false, code: 'UNKNOWN_TOOL', note: '工具不存在' };
   }
   if (call.argsError === true || !call.args || typeof call.args !== 'object' || Array.isArray(call.args)) {
     return { ok: false, code: 'INVALID_ARGUMENTS', note: '工具参数不是合法 JSON 对象' };
+  }
+  // 在执行前就拒绝多余键与原型污染键，而不是等 execAskTool 再拦一次：
+  // 校验函数是所有调用路径的共同入口，任何新增工具都不该漏掉这一步。
+  const allowed = TOOL_ARGS[call.name] || [];
+  for (const key of Object.keys(call.args)) {
+    if (UNSAFE_KEYS.has(key)) {
+      return { ok: false, code: 'INVALID_ARGUMENTS', note: `不支持的参数：${key}` };
+    }
+    if (!allowed.includes(key)) {
+      return { ok: false, code: 'INVALID_ARGUMENTS', note: `不支持的参数：${key}` };
+    }
   }
   return { ok: true };
 }
@@ -217,13 +239,7 @@ async function execAskTool(name, args, ctx = {}) {
   const settings = ctx.settings || {};
   // 每个工具只接受自己声明的字段：多余键一律拒绝，避免模型把「另一个工具的意图」
   // 混进参数里（例如 get_site_stats 带 query），也避免未知字段穿透到查询层。
-  const ALLOWED_ARGS = {
-    get_article: ['slug'],
-    search_site_articles: ['query', 'limit'],
-    search_web: ['query'],
-    get_site_stats: [],
-  };
-  const allowed = ALLOWED_ARGS[name];
+  const allowed = TOOL_ARGS[name];
   if (!allowed) return { ok: false, code: 'UNKNOWN_TOOL', note: '工具不存在' };
   const extra = Object.keys(args).filter((k) => !allowed.includes(k));
   if (extra.length) {
@@ -467,11 +483,17 @@ async function runReaderAgent(opts = {}) {
         }
       }
 
-      if (!calls.length) break;
       if (!allowTools) {
-        onEvent({ type: 'limit', code: 'TOOL_ROUND_CAP', message: '已达到工具调用上限，直接作答' });
+        const code = toolCalls >= MAX_TOOL_CALLS ? 'TOOL_CALL_CAP' : 'TOOL_ROUND_CAP';
+        // 这一轮已经不再给模型工具清单，循环到此结束（不会再发上游请求），
+        // 因此不需要为幻觉出的 tool_call 补协议回执；也不能给它渲染工具卡片，
+        // 否则界面上会出现「一次从未执行的调用」。
+        // 但 limit 事件必须发：即使这一轮没有 tool_call，也要让客户端知道
+        // 「预算是被用尽的」，否则无法解释后面为什么不再检索。
+        onEvent({ type: 'limit', code, message: '已达到工具调用上限，直接作答' });
         break;
       }
+      if (!calls.length) break;
 
       // 协议要求：assistant.tool_calls 的参数串必须与模型产出一致
       messages.push({

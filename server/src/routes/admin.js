@@ -23,6 +23,8 @@ const { getConfig, saveConfig, isValidIpOrCidr } = require('../utils/securitySet
 const { RULE_INDEX, scanText, scanAll } = require('../middleware/waf');
 const { saveSettings, getAllSettings, ALLOWED_KEYS } = require('../utils/settings');
 const { parseImages, serializeImages, buildExcerpt, noteSummary } = require('../utils/notes');
+const { opsStatus } = require('../utils/opsStatus');
+const { normalizeDraft, shouldApplyDraft } = require('../utils/editorDraft');
 // 阅读统计缓存失效：任何「文章内容 / 发布状态变了」的写操作之后都要调用，
 // 否则主页与侧栏的字数、阅读时长最多陈旧 60 秒（cacheInvalidation.test.js 锁死全部路径）。
 const { invalidateReadingCache } = require('./stats');
@@ -763,6 +765,89 @@ router.post('/articles/admin/import', async (req, res) => {
     return fail(res, '导入失败', 500);
   }
 });
+
+/* ---------------- 编辑器服务端草稿（D4） ----------------
+ *
+ * 与「保存草稿」（PUT /articles/:id, status=draft）是两件事：
+ *   - 保存草稿：显式动作，写进正式文章表，会出现在列表里，可以发布；
+ *   - 自动草稿：后台静默保存，只用于崩溃/换设备后找回，**不进文章列表**。
+ *
+ * 分开存是必须的：自动保存如果直接写 articles，每 2 秒一次的中间态会让
+ * 「最近更新时间」失去意义，也会让导入/导出多出一堆半成品。
+ */
+
+/** 读草稿（article_id=0 表示新稿）。没有草稿时返回 null，不是 404 —— 404 会被前端当成错误提示。 */
+router.get('/drafts/:articleId', asyncGuard(async (req, res) => {
+  const key = Number(req.params.articleId);
+  if (!Number.isInteger(key) || key < 0) return fail(res, '文章 ID 不合法');
+  const row = await db('article_drafts').where({ article_id: key, user_id: req.user.id }).first();
+  if (!row) return ok(res, { draft: null });
+  return ok(res, {
+    draft: {
+      article_id: row.article_id,
+      title: row.title || '',
+      content: row.content || '',
+      slug: row.slug || '',
+      cover: row.cover || '',
+      summary: row.summary || '',
+      category_id: row.category_id || null,
+      tags: row.tags ? safeJson(row.tags) || [] : [],
+      published_at: row.published_at || '',
+      rev: row.rev,
+      updated_at: row.updated_at,
+    },
+  });
+}));
+
+/**
+ * 写草稿（upsert + 乐观并发）。
+ *
+ * 返回 `applied: false` 而不是 409：客户端每 N 秒自动保存一次，409 会在控制台
+ * 刷出一串红色错误；而「旧版本被拒」本来就不是故障，是正常收敛。
+ * 前端据此把本地 rev 提升到服务端 rev 再重试，或者直接放弃这一次（内容没变）。
+ */
+router.put('/drafts/:articleId', asyncGuard(async (req, res) => {
+  const key = Number(req.params.articleId);
+  if (!Number.isInteger(key) || key < 0) return fail(res, '文章 ID 不合法');
+  const normalized = normalizeDraft({ ...(req.body || {}), article_id: key });
+  if (normalized.error) return fail(res, normalized.error, 400);
+  if (key > 0) {
+    // 只允许给存在的文章挂草稿：否则删掉文章后草稿会变成孤儿，
+    // 而孤儿草稿在「恢复」时会指向一个不存在的 id，保存必然失败。
+    const exists = await db('articles').where('id', key).first('id');
+    if (!exists) return notFound(res, '文章不存在');
+  }
+  const current = await db('article_drafts').where({ article_id: key, user_id: req.user.id }).first('rev');
+  if (current && !shouldApplyDraft(Number(current.rev), normalized.rev)) {
+    return ok(res, { applied: false, rev: Number(current.rev) }, '草稿版本较旧，已忽略');
+  }
+  const payload = {
+    title: normalized.title,
+    content: normalized.content,
+    slug: normalized.slug,
+    cover: normalized.cover,
+    summary: normalized.summary,
+    category_id: normalized.category_id,
+    tags: JSON.stringify(normalized.tags),
+    published_at: normalized.published_at,
+    rev: normalized.rev,
+    updated_at: db.fn.now(),
+  };
+  if (current) {
+    await db('article_drafts').where({ article_id: key, user_id: req.user.id }).update(payload);
+  } else {
+    await db('article_drafts').insert({ ...payload, article_id: key, user_id: req.user.id });
+  }
+  return ok(res, { applied: true, rev: normalized.rev }, '草稿已保存');
+}));
+
+/** 删除草稿：正式保存成功后清掉，避免下次打开又提示恢复一份过期内容。 */
+router.delete('/drafts/:articleId', asyncGuard(async (req, res) => {
+  const key = Number(req.params.articleId);
+  if (!Number.isInteger(key) || key < 0) return fail(res, '文章 ID 不合法');
+  await db('article_drafts').where({ article_id: key, user_id: req.user.id }).del();
+  return ok(res, { article_id: key }, '草稿已清理');
+}));
 
 // ============ 手记（个人主页） ============
 
@@ -1646,6 +1731,25 @@ const DASHBOARD_TTL = 15 * 1000;
 const DASHBOARD_CACHE_MAX = 128;
 const dashboardCache = new Map(); // key -> { at, data }
 
+/**
+ * 运维探测结果单独缓存（60s），与仪表盘主缓存分开：
+ *
+ * 备份目录与证书文件在文件系统上，stat/readFile 比 SQL 便宜但也比内存读贵，
+ * 而且**它的变化频率是小时级**，不该跟着 15 秒的仪表盘缓存一起重扫。
+ * 放在主 payload 之外还有一层好处：主缓存命中时也要能拿到运维项，
+ * 否则「刚部署完第一次点开有、之后 15 秒内刷新就没了」。
+ */
+const OPS_TTL = 60 * 1000;
+let opsCache = null; // { at, data }
+
+function readOpsStatus() {
+  if (opsCache && Date.now() - opsCache.at < OPS_TTL) return opsCache.data;
+  // opsStatus 内部对每一项独立 try：单块探测抛错只让那一项变 unknown
+  const data = opsStatus({ backupDir: config.ops.backupDir, certFile: config.ops.certFile });
+  opsCache = { at: Date.now(), data };
+  return data;
+}
+
 function readDashboardCache(key) {
   const rec = dashboardCache.get(key);
   if (!rec) return null;
@@ -1668,6 +1772,7 @@ function writeDashboardCache(key, data) {
 /** 立即失效（测试、以及将来任何需要「改完立刻看到」的调用点） */
 function invalidateDashboardCache() {
   dashboardCache.clear();
+  opsCache = null;
 }
 
 /** 后台仪表盘数据 */
@@ -1681,7 +1786,8 @@ router.get('/stats/dashboard', async (req, res) => {
 
     const cacheKey = `${(req.user && req.user.role) || 'anon'}|${days}`;
     const cached = readDashboardCache(cacheKey);
-    if (cached) return ok(res, cached);
+    // 运维项不进主缓存：见 readOpsStatus 的注释
+    if (cached) return ok(res, { ...cached, ops: readOpsStatus() });
 
     const [trend, byCategory, pendingComments, pendingLinks, pendingMessages, total, topArticles, recentComments, recentMessages, recentArticles, commentTrend, messageTrend, draftCount, totalViews, totalComments, totalMessages, todayVisits, uncategorized] = await Promise.all([
       db('visits')
@@ -1812,7 +1918,7 @@ router.get('/stats/dashboard', async (req, res) => {
       })),
     };
     writeDashboardCache(cacheKey, payload);
-    return ok(res, payload);
+    return ok(res, { ...payload, ops: readOpsStatus() });
   } catch (e) {
     return fail(res, '获取仪表盘数据失败', 500);
   }
@@ -2355,402 +2461,51 @@ router.post('/security/test', (req, res) => {
      客户端把工具执行结果回传（role:'tool'），模型能「看到」
      自己动作的结果并继续推理——搜图、读旧文都靠这个闭环。
       模型配置走「站点设置 → 内容审核 → AI 模型」，留空回落 .env。
-      只提供「改内容」的工具，发布权永远在人手上（没有 publish）。
+      工具清单 / 参数白名单 / 写操作策略 / 提示词 / 压缩统一在
+      utils/aiWriter.js（可离线测）；发布权永远在人手上：
+      模型只能调 request_publish，前端必须弹人工确认卡片。
    ============================================================ */
 
-/** 写作助手可调用的工具（写正文 ×6 + 元数据 ×4 + 检索 ×3，全部白名单化） */
-const AI_TOOLS = [
-  {
-    type: 'function',
-    function: {
-      name: 'set_title',
-      description: '设置文章标题',
-      parameters: {
-        type: 'object',
-        properties: { title: { type: 'string', description: '新标题，40 字以内' } },
-        required: ['title'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'set_content',
-      description: '整体替换文章正文（Markdown）。只在用户明确要求重写/新写整篇时使用',
-      parameters: {
-        type: 'object',
-        properties: { markdown: { type: 'string', description: '完整正文，Markdown 格式' } },
-        required: ['markdown'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'append_content',
-      description: '在正文末尾追加内容（Markdown）。用于续写/补充',
-      parameters: {
-        type: 'object',
-        properties: { markdown: { type: 'string', description: '要追加的 Markdown 片段' } },
-        required: ['markdown'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'replace_selection',
-      description: '替换用户当前在编辑器里选中的那段文本。用于润色/改写选中内容',
-      parameters: {
-        type: 'object',
-        properties: { markdown: { type: 'string', description: '替换后的文本（Markdown）' } },
-        required: ['markdown'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'insert_at_cursor',
-      description: '在编辑器光标处插入内容（Markdown）。用于插入一段/一张图',
-      parameters: {
-        type: 'object',
-        properties: { markdown: { type: 'string', description: '要插入的 Markdown 片段' } },
-        required: ['markdown'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'set_summary',
-      description: '设置文章摘要',
-      parameters: {
-        type: 'object',
-        properties: { summary: { type: 'string', description: '摘要，150 字以内' } },
-        required: ['summary'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'set_tags',
-      description: '设置文章标签（整体替换）。优先从「已有标签」里选',
-      parameters: {
-        type: 'object',
-        properties: { tags: { type: 'array', items: { type: 'string' }, description: '标签数组，2-5 个' } },
-        required: ['tags'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'set_category',
-      description: '设置文章分类。必须是「已有分类」之一（传分类名）',
-      parameters: {
-        type: 'object',
-        properties: { category: { type: 'string', description: '分类名，必须已存在' } },
-        required: ['category'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'set_cover',
-      description: '设置文章封面图（https 图片地址，通常是搜图结果里用户指定的那张）',
-      parameters: {
-        type: 'object',
-        properties: { url: { type: 'string', description: '图片的 https 地址' } },
-        required: ['url'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'set_options',
-      description: '设置文章选项：置顶/允许评论/允许复制/发布时间（只传要改的字段）',
-      parameters: {
-        type: 'object',
-        properties: {
-          is_top: { type: 'boolean', description: '置顶' },
-          allow_comment: { type: 'boolean', description: '允许评论' },
-          allow_copy: { type: 'boolean', description: '允许复制' },
-          publish_time: { type: 'string', description: '发布时间，格式 YYYY-MM-DD HH:mm' },
-        },
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'search_images',
-      description: '搜索可用作封面/插图的网络图片（Wikimedia Commons，CC 许可）。query 用英文，1-3 个词',
-      parameters: {
-        type: 'object',
-        properties: { query: { type: 'string', description: '英文搜索关键词，如 mountain sunrise' } },
-        required: ['query'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'search_web',
-      description: '联网搜索公开网页（返回标题/链接/摘要）。写文章需要查证事实、找资料或了解较新的信息时用',
-      parameters: {
-        type: 'object',
-        properties: { query: { type: 'string', description: '搜索关键词' } },
-        required: ['query'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'list_articles',
-      description: '检索站内文章（标题 + slug + 状态），匹配范围含标题/摘要/标签，用于找参考文章',
-      parameters: {
-        type: 'object',
-        properties: { keyword: { type: 'string', description: '关键词，留空列出最近的' } },
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'read_article',
-      description: '读取站内一篇文章的全文（Markdown），用于参考旧文写作',
-      parameters: {
-        type: 'object',
-        properties: { slug: { type: 'string', description: '文章 slug（从 list_articles 拿）' } },
-        required: ['slug'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'list_comments',
-      description: '查看最近评论（文章标题 + 读者昵称 + 内容 + 状态），用于了解读者在问什么',
-      parameters: { type: 'object', properties: {} },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'list_messages',
-      description: '查看最近留言板留言（昵称 + 内容），用于了解读者反馈',
-      parameters: { type: 'object', properties: {} },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'link_article',
-      description: '在光标处插入一篇站内文章的链接（Markdown）。用于正文里引用旧文',
-      parameters: {
-        type: 'object',
-        properties: {
-          slug: { type: 'string', description: '被引用文章的 slug' },
-          text: { type: 'string', description: '链接文字，留空用文章标题' },
-        },
-        required: ['slug'],
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'save_draft',
-      description: '把当前文章保存为草稿（不是发布）。写完/改完一段后用户说「存一下」时用',
-      parameters: { type: 'object', properties: {} },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'publish',
-      description: '发布当前文章（立即对访客可见）。只在用户明确说「发布」时使用，绝不主动调用',
-      parameters: { type: 'object', properties: {} },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'set_slug',
-      description: '设置文章的链接地址（slug）。建议用英文小写加连字符，如 my-first-post',
-      parameters: {
-        type: 'object',
-        properties: { slug: { type: 'string', description: '新的 slug，建议 ASCII' } },
-        required: ['slug'],
-      },
-    },
-  },
-];
+const {
+  AI_TOOLS,
+  TOOL_POLICY,
+  policyFor,
+  validateWriterToolCall,
+  buildDiff,
+  buildValueDiff,
+  buildActionPreview,
+  loadSiteBrief,
+  buildWriterSystemPrompt,
+  compressHistory,
+  trimChatMessages,
+} = require('../utils/aiWriter');
+const {
+  sessionTitleFrom,
+  normalizeSessionMessages,
+  capMessages,
+  deterministicSummary,
+  ADMIN_COMPRESS_AT,
+  ADMIN_KEEP_AFTER_COMPRESS,
+  MAX_TITLE_CHARS,
+} = require('../utils/aiSessions');
+const {
+  recordAiUsage,
+  normalizeUsage,
+  estimateCost,
+  summarizeUsage,
+  usageByDay,
+  usagePricing,
+} = require('../utils/aiUsage');
 
-/** 站点简报：已有分类/标签/最近文章 —— 服务端直接查库补进提示词，
- *  模型据此才能「优先复用已有标签」「分类必须已存在」「找到旧文 slug」 */
-async function loadSiteBrief() {
-  const [cats, tags, recent] = await Promise.all([
-    db('categories').orderBy('id', 'asc').limit(30).select('name'),
-    db('tags').orderBy('id', 'asc').limit(80).select('name'),
-    db('articles').orderBy('updated_at', 'desc').limit(10).select('slug', 'title', 'status'),
-  ]);
-  return {
-    categories: cats.map((c) => c.name),
-    tags: tags.map((t) => t.name),
-    recentArticles: recent.map((a) => `《${a.title}》 slug=${a.slug} [${a.status}]`),
-  };
-}
-
-/** 写作助手的系统提示：文风要求写死，避免生成「AI 味」内容。
- *  systemPrompt 非空时用站长自定义的人设替换内置「角色与文风」层；
- *  工具说明与文章上下文始终保留（那是工具调用的功能底线，自定义不碰）。 */
-function buildWriterSystemPrompt(context = {}, site = {}, systemPrompt = '', ctxChars = 6000) {
-  const role = systemPrompt
-    ? systemPrompt
-    : [
-        '你是「Xalor的小站」博客后台的 AI 写作助手，帮站长写文章、改稿、找配图。直接干活，不啰嗦。',
-        '',
-        '文风（很重要）：',
-        '- 第一人称、口语、直接，像一个有主见的技术博主在讲话。',
-        '- 禁止套话：「总而言之」「综上所述」「值得注意的是」「在这个快节奏的时代」「让我们一起」「希望对你有帮助」。',
-        '- 有话则长，无话则短；不堆排比、不堆形容词。',
-        '- 技术内容要具体：版本、命令、报错、坑点写清楚，不空泛。',
-        '- 聊天回复保持短，力气花在文章里；改完只用一两句话说明改了什么。',
-      ].join('\n');
-
-  const parts = [
-    role,
-    '',
-    '工具使用：',
-    '- 改文章一律调工具写入，不要在聊天里贴大段正文让人复制。',
-    '- 局部修改优先 replace_selection（上下文里有「用户选中的文本」时）或 append_content；set_content 是推倒重写，仅在明确要求重写时用。',
-    '- 起标题：列出 3-5 个候选、各配一句理由，再调 set_title 应用你最推荐的。',
-    '- 标签优先从「已有标签」里选，一篇 2-5 个；分类必须是「已有分类」之一。',
-    '- 搜图：query 用英文（中文主题先翻译成 1-3 个英文词）。搜完让用户在卡片里挑一张，不要自作主张替用户 set_cover，除非用户明确让你选。',
-    '- 要参考旧文：先 list_articles 找 slug，再 read_article 读全文；正文里引用旧文用 link_article 插入链接。',
-    '- 想知道读者在关注什么：list_comments 看最近评论、list_messages 看最近留言。',
-    '- 用户说「存一下/保存」时调 save_draft（这只是存草稿，不是发布）。',
-    '- 用户明确说「发布」时才调 publish，绝不主动发布；发布前可以先 save_draft 兜底。',
-    '- slug 建议英文小写连字符，中文 slug 对 SEO 和分享不友好。',
-    '- 发布是高危操作：只有用户明确说「发布」时才调 publish，说「保存」一律 save_draft。',
-  ];
-
-  const siteLines = [];
-  if (site.categories?.length) siteLines.push(`已有分类：${site.categories.join('、')}`);
-  if (site.tags?.length) siteLines.push(`已有标签：${site.tags.join('、')}`);
-  if (site.recentArticles?.length) siteLines.push(`最近文章：\n${site.recentArticles.map((s) => `- ${s}`).join('\n')}`);
-  if (siteLines.length) parts.push('', '站点信息（标签/分类请对号入座）：', ...siteLines);
-
-  const ctx = [];
-  if (context.title) ctx.push(`标题：${String(context.title).slice(0, 200)}`);
-  if (context.slug) ctx.push(`slug：${String(context.slug).slice(0, 200)}`);
-  if (context.status) ctx.push(`状态：${context.status}`);
-  if (context.category) ctx.push(`当前分类：${String(context.category).slice(0, 60)}`);
-  if (context.summary) ctx.push(`摘要：${String(context.summary).slice(0, 500)}`);
-  if (Array.isArray(context.tags) && context.tags.length) ctx.push(`标签：${context.tags.join('、')}`);
-  if (context.selection) {
-    ctx.push(`用户在编辑器里选中的文本（润色/改写针对它，用 replace_selection）：\n${String(context.selection).slice(0, 3000)}`);
+/** 读回一个 TEXT/JSON 列：库里可能是合法 JSON，也可能是旧数据（空串/坏串）。 */
+function safeJson(raw) {
+  if (raw == null || raw === '') return undefined;
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(String(raw));
+  } catch (e) {
+    return undefined;
   }
-  if (context.content) {
-    const raw = String(context.content);
-    ctx.push(`当前正文${raw.length > ctxChars ? '（已截断）' : ''}：\n\n${raw.slice(0, ctxChars)}`);
-  }
-  if (ctx.length) parts.push('', '当前正在编辑的文章：', ...ctx);
-  // 对话超长时，最早的部分已被压成纪要（见 compressHistory），挂在最后
-  if (context._compression) {
-    parts.push('', '此前对话纪要（更早的细节已省略）：', String(context._compression).slice(0, 800));
-  }
-  return parts.join('\n');
-}
-
-/** 对话压缩：历史超出保留条数时，把最早的部分让模型压成一段纪要，
- *  挂在 system prompt 里（不插进对话流，避免模型误把它当新指令） */
-async function compressHistory(messages, keep, cfg) {
-  const { chatOnce } = require('../utils/aiClient');
-  // 取被截掉的旧段（同一份清洗规则，孤儿 tool 也会被清掉）
-  const oldSeg = trimChatMessages(messages.slice(0, messages.length - keep), 999);
-  const oldText = oldSeg
-    .filter((m) => m.role === 'user' || (m.role === 'assistant' && m.content))
-    .map((m) => `${m.role === 'user' ? '站长' : 'AI'}：${String(m.content).slice(0, 500)}`)
-    .join('\n')
-    .slice(0, 6000);
-  if (!oldText) return '';
-  const summary = await chatOnce({
-    messages: [
-      {
-        role: 'system',
-        content: '把站长与 AI 写作助手的对话压缩成 150 字以内的纪要：站长要什么、已完成了哪些修改、正在处理什么。只输出纪要本身，不要评价、不要复述原文。',
-      },
-      { role: 'user', content: oldText },
-    ],
-    maxTokens: 300,
-  }).catch(() => '');
-  return String(summary || '').trim();
-}
-
-/**
- * 对话消息清洗：支持三角色透传
- *  - user / assistant（纯文本）
- *  - assistant + tool_calls（工具调用记录，function.arguments 必须是 JSON 字符串）
- *  - tool（工具执行结果，tool_call_id 与上面配对）
- * 只保留最近 24 条；孤儿 tool 消息（配对的 assistant 被截掉）直接丢弃，
- * 否则上游会因 id 对不上而 400。
- */
-function trimChatMessages(messages, turns = 24) {
-  const list = Array.isArray(messages) ? messages : [];
-  const out = [];
-  for (let i = list.length - 1; i >= 0 && out.length < turns; i--) {
-    const m = list[i];
-    if (!m || typeof m !== 'object') continue;
-
-    if (m.role === 'user' && typeof m.content === 'string' && m.content.trim()) {
-      out.unshift({ role: 'user', content: m.content.slice(0, 4000) });
-      continue;
-    }
-
-    if (m.role === 'assistant') {
-      const content = typeof m.content === 'string' ? m.content.slice(0, 4000) : '';
-      const calls = Array.isArray(m.tool_calls)
-        ? m.tool_calls.slice(0, 8).map((tc) => ({
-            id: String(tc?.id || '').slice(0, 80),
-            type: 'function',
-            function: {
-              name: String(tc?.function?.name || '').slice(0, 48),
-              arguments:
-                typeof tc?.function?.arguments === 'string'
-                  ? tc.function.arguments.slice(0, 24000)
-                  : '{}',
-            },
-          }))
-        : [];
-      const named = calls.filter((c) => c.function.name && c.id);
-      if (!content && !named.length) continue;
-      out.unshift(named.length ? { role: 'assistant', content, tool_calls: named } : { role: 'assistant', content });
-      continue;
-    }
-
-    if (m.role === 'tool') {
-      const id = String(m.tool_call_id || '').slice(0, 80);
-      if (!id) continue;
-      const content = typeof m.content === 'string' ? m.content : JSON.stringify(m.content || {});
-      out.unshift({ role: 'tool', tool_call_id: id, content: content.slice(0, 8000) });
-    }
-  }
-
-  // 清孤儿：tool 消息的 id 必须出现在它前面的某条 assistant.tool_calls 里
-  const callIds = new Set();
-  for (const m of out) {
-    if (m.role === 'assistant' && Array.isArray(m.tool_calls)) {
-      for (const c of m.tool_calls) callIds.add(c.id);
-    }
-  }
-  return out.filter((m) => m.role !== 'tool' || callIds.has(m.tool_call_id));
 }
 
 /* ---------------- 图片搜索（Wikimedia Commons） ----------------
@@ -2825,21 +2580,7 @@ router.get('/ai/images', asyncGuard(async (req, res) => {
 const IMG_MIME_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 /** 图片源安全校验：仅 https、拒绝 IP 字面量/内网域名/userinfo（SSRF 防护） */
-function riskyImageSource(raw) {
-  let u;
-  try {
-    u = new URL(raw);
-  } catch (e) {
-    return true;
-  }
-  if (u.protocol !== 'https:') return true;
-  if (u.username || u.password) return true;
-  const h = u.hostname.toLowerCase();
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
-  if (h.includes(':')) return true; // IPv6 字面量，一刀切拒绝
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return true; // IPv4 字面量（含全部内网段）
-  return false;
-}
+const { riskyImageSource } = require('../utils/aiGuards');
 
 router.post('/ai/save-image', async (req, res) => {
   const raw = String(req.body?.url || '').trim().slice(0, 500);
@@ -2977,11 +2718,200 @@ router.get('/ai/status', async (req, res) => {
   try {
     const { getAiConfig } = require('../utils/aiClient');
     const ai = await getAiConfig();
-    return ok(res, { ready: ai.ready, model: ai.ready ? ai.model : '' }, 'ok');
+    return ok(res, {
+      ready: ai.ready,
+      model: ai.ready ? ai.model : '',
+      // 工具清单随状态一起下发：面板据此渲染「可做什么」与发布确认卡片
+      tools: AI_TOOLS.map((t) => ({
+        name: t.function.name,
+        label: TOOL_POLICY[t.function.name]?.label || '',
+        write: !!TOOL_POLICY[t.function.name]?.write,
+        read: !!TOOL_POLICY[t.function.name]?.read,
+        requiresConfirmation: !!TOOL_POLICY[t.function.name]?.requiresConfirmation,
+      })),
+    }, 'ok');
   } catch (e) {
     return ok(res, { ready: false, model: '' }, 'ok');
   }
 });
+
+/**
+ * 配置测试（A6）：真的打一次模型接口，返回可用性/模型名/耗时。
+ * 不保存设置、不改任何状态；只回传一句人话，不透传上游原文（可能含密钥/URL）。
+ */
+router.post('/ai/test', async (req, res) => {
+  const started = Date.now();
+  try {
+    // 复用 aiClient.chatOnce 而不是另写一处 fetch：出站请求的
+    // 「强制 https / 禁止重定向 / 超时 / 错误码」全部单点在那边维护，
+    // 这里再写一遍就会多一个需要同步的 SSRF 窗口（outboundFetch 门禁也会红）。
+    const { getAiConfig, chatOnce } = require('../utils/aiClient');
+    const ai = await getAiConfig();
+    if (!ai.ready) return fail(res, '模型尚未配置：请填写接口地址与 API Key', 400);
+    const reply = String(await chatOnce({
+      messages: [{ role: 'user', content: '只回复 OK' }],
+      maxTokens: 16,
+    }) || '').trim();
+    return ok(res, {
+      model: ai.model,
+      ms: Date.now() - started,
+      reply: reply.slice(0, 40),
+    }, '模型可用');
+  } catch (e) {
+    const msg = e?.name === 'AbortError'
+      ? '模型接口超时，请检查地址与网络'
+      : e?.code === 'AI_UPSTREAM'
+        ? '模型接口返回错误，请检查地址/模型名/密钥'
+        : '连接模型接口失败，请检查网络与地址';
+    return fail(res, msg, 502);
+  }
+});
+
+/* ---------------- AI 会话（A4：后台持久化 / 访客短生命周期） ---------------- */
+
+/** 后台会话列表（最近 30 条，只给标题与统计，不带正文） */
+router.get('/ai/sessions', asyncGuard(async (req, res) => {
+  const rows = await db('ai_sessions')
+    .where({ kind: 'admin', user_id: req.user.id })
+    .orderBy('last_active_at', 'desc')
+    .limit(30)
+    .select('id', 'title', 'message_count', 'last_active_at', 'created_at');
+  return ok(res, { sessions: rows });
+}));
+
+/** 新建后台会话 */
+router.post('/ai/sessions', asyncGuard(async (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, MAX_TITLE_CHARS) || '新会话';
+  const [id] = await db('ai_sessions').insert({
+    kind: 'admin',
+    user_id: req.user.id,
+    title,
+    message_count: 0,
+    last_active_at: db.fn.now(),
+  });
+  return ok(res, { id, title, message_count: 0 }, '已新建会话');
+}));
+
+/** 读一个后台会话的完整消息（用于「继续」） */
+router.get('/ai/sessions/:id', asyncGuard(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
+  const row = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id }).first();
+  if (!row) return notFound(res, '会话不存在');
+  const rows = await db('ai_messages').where({ session_id: id }).orderBy('seq', 'asc')
+    .select('seq', 'role', 'content', 'tool_calls', 'tool_call_id', 'meta', 'created_at');
+  const messages = rows.map((m) => ({
+    seq: m.seq,
+    role: m.role,
+    content: m.content || '',
+    tool_calls: m.tool_calls ? safeJson(m.tool_calls) : undefined,
+    tool_call_id: m.tool_call_id || undefined,
+    meta: m.meta ? safeJson(m.meta) : undefined,
+  }));
+  return ok(res, { session: { id: row.id, title: row.title, summary: row.summary || '' }, messages });
+}));
+
+/** 重命名 */
+router.patch('/ai/sessions/:id', asyncGuard(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
+  const title = String(req.body?.title || '').trim().slice(0, MAX_TITLE_CHARS);
+  if (!title) return fail(res, '标题不能为空');
+  const n = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id })
+    .update({ title, updated_at: db.fn.now() });
+  if (!n) return notFound(res, '会话不存在');
+  return ok(res, { id, title }, '已重命名');
+}));
+
+/** 删除（连带消息，外键 CASCADE） */
+router.delete('/ai/sessions/:id', asyncGuard(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
+  const n = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id }).del();
+  if (!n) return notFound(res, '会话不存在');
+  return ok(res, { id }, '已删除会话');
+}));
+
+/**
+ * 保存一次对话快照。
+ *
+ * 客户端在每轮工具循环结束后把「完整消息」发上来，服务端整体替换该会话的消息。
+ * 这样做而不是逐条 append：工具调用/结果必须成对，逐条写很容易在断开时留下半对。
+ * 长对话超过 ADMIN_COMPRESS_AT 时先压缩最早部分（失败回落确定性纪要）。
+ */
+router.put('/ai/sessions/:id/messages', asyncGuard(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
+  const row = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id }).first();
+  if (!row) return notFound(res, '会话不存在');
+
+  const normalized = normalizeSessionMessages(req.body?.messages);
+  if (!normalized.length) return fail(res, '没有可保存的消息');
+  const capped = capMessages(normalized, 200);
+
+  let summary = row.summary || '';
+  if (capped.length > ADMIN_COMPRESS_AT) {
+    const cfg = await require('../utils/aiClient').getAiConfig().catch(() => ({}));
+    const older = capped.slice(0, capped.length - ADMIN_KEEP_AFTER_COMPRESS);
+    let next = '';
+    if (cfg.ctxCompress !== false) {
+      next = await compressHistory(older, older.length, cfg).catch(() => '');
+    }
+    summary = next || deterministicSummary(older) || summary;
+  }
+
+  const title = row.title && row.title !== '新会话' ? row.title : sessionTitleFrom(normalized);
+  await db.transaction(async (trx) => {
+    await trx('ai_messages').where({ session_id: id }).del();
+    if (capped.length) {
+      await trx('ai_messages').insert(capped.map((m, i) => ({
+        session_id: id,
+        seq: i + 1,
+        role: m.role,
+        content: m.content || '',
+        tool_calls: m.tool_calls ? JSON.stringify(m.tool_calls) : null,
+        tool_call_id: m.tool_call_id || '',
+        meta: m.meta || null,
+      })));
+    }
+    await trx('ai_sessions').where({ id }).update({
+      title,
+      summary: summary || null,
+      message_count: capped.length,
+      last_active_at: trx.fn.now(),
+      updated_at: trx.fn.now(),
+    });
+  });
+  return ok(res, { id, title, message_count: capped.length, summary }, '会话已保存');
+}));
+
+/** 用量汇总（A5）：调用数/token/错误率/p50/p95/按工具/成本估算 */
+router.get('/ai/usage', asyncGuard(async (req, res) => {
+  const days = Math.min(Math.max(Number(req.query.days) || 14, 1), 90);
+  const since = new Date(Date.now() - days * 86400000);
+  const rows = await db('ai_usage').where('created_at', '>=', since)
+    .select(
+      'kind', 'model', 'prompt_tokens', 'completion_tokens', 'total_tokens',
+      'tool_calls', 'tools', 'duration_ms', 'ok', 'error_code', 'created_at',
+    );
+  const summary = summarizeUsage(rows);
+  const byDay = usageByDay(rows, days);
+  const pricing = usagePricing(await getAllSettings().catch(() => ({})));
+  // 成本估算只在两端都填了单价时给；否则 null（前端显示「未配置单价」）
+  const cost = pricing.configured
+    ? estimateCost(
+        { prompt_tokens: summary.promptTokens, completion_tokens: summary.completionTokens },
+        pricing,
+      )
+    : null;
+  return ok(res, {
+    days,
+    ...summary,
+    byDay,
+    pricing,
+    cost,
+  });
+}));
 
 /** AI 写作助手：SSE 流式对话（支持工具结果回传的多轮循环） */
 router.post('/ai/chat', async (req, res) => {
@@ -3006,6 +2936,10 @@ router.post('/ai/chat', async (req, res) => {
 
   try {
     const { messages = [], context = {} } = req.body || {};
+    const startedAt = Date.now();
+    const usageTotal = { prompt: 0, completion: 0, total: 0 };
+    const toolCounts = {};
+    let upstreamError = null;
     const { streamChat, getAiConfig } = require('../utils/aiClient');
     const aiCfg = await getAiConfig();
     const keep = aiCfg.ctxTurns || 24;
@@ -3026,17 +2960,74 @@ router.post('/ai/chat', async (req, res) => {
     // maxTokens 不传：让后台配置的 ai_max_tokens 生效（默认 4096）
     const payload = [{ role: 'system', content: buildWriterSystemPrompt(ctx, site, aiCfg.systemPrompt, aiCfg.ctxChars) }, ...chat];
 
-    for await (const ev of streamChat({
-      messages: payload,
-      tools: AI_TOOLS,
-      signal: ac.signal,
-    })) {
-      if (ev.type === 'text') send({ type: 'text', text: ev.text });
-      // raw = 原始参数 JSON 串：客户端要靠它重建 assistant.tool_calls 才能回传结果
-      else if (ev.type === 'tool') send({ type: 'action', id: ev.id, name: ev.name, args: ev.args, raw: ev.raw });
-      else if (ev.type === 'usage') send({ type: 'usage', usage: ev.usage });
+    try {
+      for await (const ev of streamChat({
+        messages: payload,
+        tools: AI_TOOLS,
+        signal: ac.signal,
+      })) {
+        if (ev.type === 'text') send({ type: 'text', text: ev.text });
+        else if (ev.type === 'tool') {
+          // 服务端先过一遍参数白名单：不合法的调用也照常回给模型（附错误），
+          // 但不带 action 语义 —— 前端拿到 invalid 只回传错误，不执行任何写操作。
+          const check = validateWriterToolCall(ev);
+          const policy = policyFor(ev.name);
+          toolCounts[ev.name] = (toolCounts[ev.name] || 0) + 1;
+          if (!check.ok) {
+            send({
+              type: 'action',
+              id: ev.id,
+              name: ev.name,
+              args: {},
+              raw: ev.raw,
+              valid: false,
+              code: check.code,
+              note: check.note,
+              policy,
+            });
+            continue;
+          }
+          // 写操作带预览：diff 在服务端算，面板直接渲染；
+          // 发布请求没有 diff，只有 requiresConfirmation + confirmKind。
+          const preview = policy.write ? buildActionPreview(ev.name, ev.args, ctx) : null;
+          send({
+            type: 'action',
+            id: ev.id,
+            name: ev.name,
+            args: ev.args,
+            raw: ev.raw,
+            valid: true,
+            policy,
+            preview,
+          });
+        } else if (ev.type === 'usage') {
+          const u = normalizeUsage(ev.usage);
+          usageTotal.prompt += u.prompt;
+          usageTotal.completion += u.completion;
+          usageTotal.total += u.total;
+          send({ type: 'usage', usage: ev.usage });
+        }
+      }
+      send({ type: 'done' });
+    } catch (e) {
+      upstreamError = e;
+      throw e;
+    } finally {
+      // 用量落库：一次对话（可能多轮）一条记录；失败不影响已发出的流
+      await recordAiUsage(db, {
+        kind: 'admin',
+        model: aiCfg.model,
+        usage: {
+          prompt_tokens: usageTotal.prompt,
+          completion_tokens: usageTotal.completion,
+          total_tokens: usageTotal.total,
+        },
+        tools: toolCounts,
+        durationMs: Date.now() - startedAt,
+        ok: !upstreamError,
+        error: upstreamError,
+      });
     }
-    send({ type: 'done' });
   } catch (e) {
     send({ type: 'error', message: e.message || '生成失败' });
   } finally {

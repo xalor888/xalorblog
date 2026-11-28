@@ -78,6 +78,16 @@ module.exports = {
     expiresIn: process.env.JWT_EXPIRES_IN || '2h',
   },
   uploadDir: path.join(__dirname, '..', 'uploads'),
+  /**
+   * 仪表盘「今日待办」的运维探测目标（D1）。只读：
+   *   - backupDir：backup.sh 的输出目录（默认 /var/backups/xalor）
+   *   - certFile ：源站证书的**公钥** PEM（默认 certbot 的 live 路径）
+   * 读不到时仪表盘显示「未知」，不会伪造绿灯。开发机没有这两个路径属正常。
+   */
+  ops: {
+    backupDir: String(process.env.OPS_BACKUP_DIR || '/var/backups/xalor').trim(),
+    certFile: String(process.env.OPS_CERT_FILE || '/etc/letsencrypt/live/xalor.cn/fullchain.pem').trim(),
+  },
   // 允许的 Host（防 Host 头注入/缓存投毒）
   allowedHosts: (process.env.ALLOWED_HOSTS || 'localhost,127.0.0.1,::1')
     .split(',')

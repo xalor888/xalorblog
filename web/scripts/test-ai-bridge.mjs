@@ -28,6 +28,9 @@ import {
   setAiContext, setAiSelection, setAiApplier,
   pushAiUndo, undoAiLast, aiUndoTopId, applyAiAction, resetAiBridge,
 } from '../src/utils/aiBridge.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -256,6 +259,147 @@ console.log('\n【I. 自检：判据真的能区分】');
   partialReset();
   ok('自检：只清一半的 reset 会留下可撤销项（这就是要防的）', aiCanUndo.value === true);
   ok('自检：真实的 resetAiBridge 清干净了', (() => { fresh(); return !aiCanUndo.value; })());
+}
+
+/**
+ * 【J】A3/A4/A6 的**结构性契约**（读真实源码，不靠人工 review）。
+ *
+ * 这一组防的是「功能回退」而不是「函数行为」：待确认 diff、发布确认、
+ * 会话持久化、配置测试按钮都横跨组件与页面，纯函数测试碰不到。
+ * 判据写成「必须有 X」与「必须没有 Y」两种，且末尾有坏样本自检，
+ * 否则一条写错的正则会让门禁永远绿。
+ */
+const here = dirname(fileURLToPath(import.meta.url));
+const src = (...p) => readFileSync(join(here, '..', 'src', ...p), 'utf8');
+
+/**
+ * 判据函数化：同一套规则既跑真实源码，也跑坏样本。
+ * 只有这样才能证明「断言不是恒真」—— 直接对字符串写死 ok() 的自检
+ * 常常是自说自话（把坏样本也判成通过）。
+ */
+function panelRules(text) {
+  return {
+    noSkipConfirm: !text.includes('skipConfirm'),
+    hasPublishTool: text.includes('request_publish'),
+    hasPendingList: text.includes('m.pending'),
+    hasApplyPending: text.includes('applyPending'),
+    hasConfirmPublish: text.includes('confirmPublish'),
+    publishConfirmDialog: /confirmPublish[\s\S]{0,400}ElMessageBox\.confirm/.test(text),
+    hasSessionApi: text.includes('/ai/sessions'),
+    // 变量名可以变（reply / live），判据盯的是「待确认非空就 return」这个结构
+    stopsOnPending: /\b\w+\.pending\.length\)\s*return/.test(text),
+  };
+}
+
+function editRules(text) {
+  return {
+    noPublishCase: !/case\s+'publish'\s*:/.test(text),
+    hasRequestPublish: /case\s+'request_publish'\s*:/.test(text),
+    publishConfirmDialog: /case\s+'request_publish'[\s\S]{0,600}ElMessageBox\.confirm/.test(text),
+    noSkipConfirmParam: !/publish\(\{[^}]*skipConfirm/.test(text),
+  };
+}
+
+/** A5 用量页：指标齐全、失败可见、成本不造假、范围切换不串数据 */
+function usageRules(text) {
+  return {
+    // 六个指标：调用/成功/错误率、token、p50/p95、按工具、按模型、按天、成本
+    hasCalls: text.includes('calls'),
+    hasErrorRate: text.includes('errorCalls') || text.includes('errorRate'),
+    hasTokens: text.includes('totalTokens') && text.includes('promptTokens'),
+    hasLatency: text.includes('p50') && text.includes('p95'),
+    hasByTool: text.includes('byTool') && text.includes('toolCalls'),
+    hasByModel: text.includes('byModel'),
+    hasByDay: text.includes('byDay'),
+    // 成本为 null 时主值必须显示「—」而不是 0，副文案说「未配置单价」
+    noFakeCost: /value:\s*cost\s*===\s*null[^?]*\?\s*'—'/.test(text) && /未配置单价/.test(text),
+    // 失败态必须是独立分支，且重试就在分支内
+    hasErrorBranch: /v-if="loadFailed"[\s\S]{0,600}@click="load"/.test(text),
+    hasAlert: /class="panel load-error" role="alert"/.test(text),
+    // 范围切换在途时不能拿旧范围数据冒充新范围
+    staleGuard: text.includes('dataDays') && /dataDays\s*!==\s*days/.test(text),
+    // 移动端单列
+    mobileSingleColumn: /@media\s*\(max-width:\s*820px\)[\s\S]{0,800}?grid-template-columns:\s*1fr/.test(text),
+  };
+}
+
+function allTrue(obj) {
+  return Object.values(obj).every(Boolean);
+}
+
+console.log('\n【J. 组件契约：发布必须人工确认、写操作先预览】');
+{
+  const panel = src('views', 'admin', 'AiPanel.vue');
+  const edit = src('views', 'admin', 'ArticleEdit.vue');
+  const settings = src('views', 'admin', 'Settings.vue');
+
+  const p = panelRules(panel);
+  ok('AiPanel 不再有 skipConfirm 旁路', p.noSkipConfirm);
+  ok('AiPanel 认识 request_publish', p.hasPublishTool);
+  ok('AiPanel 有待确认卡片容器 m.pending', p.hasPendingList);
+  ok('AiPanel 有 applyPending（人点才应用）', p.hasApplyPending);
+  ok('AiPanel 有 confirmPublish（发布二次确认）', p.hasConfirmPublish);
+  ok('AiPanel 的发布确认走 ElMessageBox', p.publishConfirmDialog);
+  ok('AiPanel 持久化会话（/ai/sessions）', p.hasSessionApi);
+  ok('AiPanel 有待确认就停下本轮（不自动续跑）', p.stopsOnPending);
+
+  const e = editRules(edit);
+  ok('ArticleEdit 不再有 case \'publish\'', e.noPublishCase);
+  ok('ArticleEdit 有 case \'request_publish\'', e.hasRequestPublish);
+  ok('ArticleEdit 的发布分支含人工确认', e.publishConfirmDialog);
+  ok('ArticleEdit 的 publish() 不再有 skipConfirm 参数', e.noSkipConfirmParam);
+
+  ok('Settings 有测试配置入口（/ai/test）', settings.includes('/ai/test'));
+  ok('Settings 有成本单价字段', settings.includes('ai_price_input_per_m') && settings.includes('ai_price_output_per_m'));
+
+  // 自检：坏样本必须被判红。两个样本分别对应两类真实回退：
+  //   1) 发布绕过人工确认（恢复 skipConfirm 自动发布）
+  //   2) 待确认动作后仍让模型自动续跑（没人点就改稿）
+  const badPanel1 = panel.replace(/\b\w+\.pending\.length\)\s*return/, '') + '\npublish({ skipConfirm: true });';
+  const badPanel2 = panel.replaceAll('request_publish', 'auto_publish');
+  ok('自检：恢复 skipConfirm 自动发布会被判红', !allTrue(panelRules(badPanel1)));
+  ok('自检：发布工具被改名绕过会被判红', !allTrue(panelRules(badPanel2)));
+  ok('自检：把 request_publish 改回 publish 会被判红',
+    !allTrue(editRules(edit.replace(/case\s+'request_publish'\s*:/, "case 'publish':"))));
+  ok('自检：真实源码在同一套判据下全绿（证明坏样本的失败来自内容）',
+    allTrue(panelRules(panel)) && allTrue(editRules(edit)));
+}
+
+console.log('\n【K. 用量页：指标齐全 / 成本不造假 / 失败可见】');
+{
+  const usage = src('views', 'admin', 'AiUsage.vue');
+  const api = src('api', 'index.js');
+  const routes = src('router', 'routes-admin.js');
+  const layout = src('views', 'admin', 'Layout.vue');
+
+  const u = usageRules(usage);
+  ok('用量页有调用数', u.hasCalls);
+  ok('用量页有失败数 / 错误率', u.hasErrorRate);
+  ok('用量页有输入/输出 token', u.hasTokens);
+  ok('用量页有 p50 / p95', u.hasLatency);
+  ok('用量页有按工具统计', u.hasByTool);
+  ok('用量页有按模型统计', u.hasByModel);
+  ok('用量页有按天明细', u.hasByDay);
+  ok('成本为 null 时显示「未配置单价」（不显示 0）', u.noFakeCost);
+  ok('失败态独立且分支内有重试', u.hasErrorBranch);
+  ok('失败态 role="alert"', u.hasAlert);
+  ok('切换范围时用 dataDays 防止旧数据串新范围', u.staleGuard);
+  ok('移动端单列', u.mobileSingleColumn);
+
+  ok('api 暴露 aiUsageApi.usage', /aiUsageApi[\s\S]{0,160}\/ai\/usage/.test(api));
+  ok('路由注册了 admin-ai-usage', /name:\s*'admin-ai-usage'[\s\S]{0,160}AiUsage\.vue/.test(routes));
+  ok('侧栏有 AI 用量入口', /path:\s*'ai-usage'[\s\S]{0,120}AI 用量/.test(layout));
+
+  // 自检：把成本 0 冒充成真实值、去掉失败分支、去掉范围护栏，都必须判红
+  const badCost = usage.replace(
+    /value:\s*cost\s*===\s*null[^?]*\?\s*'—'\s*:/,
+    "value: `${pricing.value.currency || ''} 0`.trim(),",
+  );
+  const badError = usage.replace(/<div v-if="loadFailed"[\s\S]{0,600}?<\/div>/, '');
+  const badStale = usage.replaceAll('dataDays', 'days');
+  ok('自检：成本 null 被当成 0 会被判红', !allTrue(usageRules(badCost)));
+  ok('自检：删掉失败分支会被判红', !allTrue(usageRules(badError)));
+  ok('自检：去掉范围护栏会被判红', !allTrue(usageRules(badStale)));
 }
 
 console.log(`\n结果：${fail ? 'FAIL' : 'PASS'}（${pass} 通过 / ${fail} 失败）`);

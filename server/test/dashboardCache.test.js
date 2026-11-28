@@ -110,8 +110,13 @@ console.log('\n=== E. 源码契约：命中时不能先跑 18 条查询 ===');
   ok('先读缓存再进入 Promise.all（顺序不能反）',
     win.indexOf('const cached = readDashboardCache(cacheKey)') > -1
     && win.indexOf('const cached = readDashboardCache(cacheKey)') < win.indexOf('Promise.all('));
-  ok('命中即 return ok(res, cached)（不进入查询）',
-    /if \(cached\) return ok\(res, cached\);/.test(win));
+  // 命中分支在 D1 之后要附加**实时** ops（备份/证书新鲜度），所以形状从
+  // `ok(res, cached)` 变成了 `ok(res, { ...cached, ops: ... })`。
+  // 判据仍然必须保证：命中即 return、且 ops 不读 DB —— 否则「命中不查库」的承诺就没了。
+  ok('命中即返回缓存并附加实时 ops（不进入查询）',
+    /if \(cached\) return ok\(res, \{ \.\.\.cached, ops: readOpsStatus\(\) \}\);/.test(win));
+  ok('ops 不进主缓存（否则备份/证书状态会被缓存 15 秒掩盖）',
+    !/writeDashboardCache\(cacheKey, \{ \.\.\.payload, ops/.test(src));
   ok('查询结束后写缓存（否则永远不命中）',
     /writeDashboardCache\(cacheKey, payload\);/.test(src));
   ok('缓存 key 含 role 与 days',

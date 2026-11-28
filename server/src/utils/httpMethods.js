@@ -21,8 +21,14 @@
  * 后三种都是**静默失效**：功能正常，防护没有。所以清单必须只有一份。
  */
 
-/** 写方法（有副作用、需要防护与审计） */
-const WRITE_METHODS = Object.freeze(['POST', 'PUT', 'DELETE']);
+/**
+ * 写方法（有副作用、需要防护与审计）。
+ *
+ * PATCH 是后加的（AI 会话重命名 `PATCH /ai/sessions/:id` 需要它）。
+ * 它之所以只改这一行就够：白名单 / 防重放 / 审计 / 跨站拦截 / WAF 五处
+ * 都从这里取，不存在「路由能走但没防护」的漏网形态。
+ */
+const WRITE_METHODS = Object.freeze(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /** 读方法（无副作用） */
 const READ_METHODS = Object.freeze(['GET', 'HEAD']);

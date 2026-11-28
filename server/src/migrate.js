@@ -424,6 +424,104 @@ async function migrate() {
   });
 
   // ---------- 索引优化（幂等：仅在缺失时创建） ----------
+  // ---------- AI 会话 / 消息 / 用量（A3–A5） ----------
+  // 后台写作助手与公开阅读助手共用会话表：kind 区分 admin / visitor。
+  // visitor 用 token_hash 归并同一浏览器，2 小时滑动过期；admin 持久保存。
+  await db.schema.hasTable('ai_sessions').then(async (exists) => {
+    if (!exists) {
+      await db.schema.createTable('ai_sessions', (t) => {
+        t.increments('id').primary();
+        t.enum('kind', ['admin', 'visitor']).notNullable().defaultTo('admin');
+        t.integer('user_id').unsigned().nullable().references('id').inTable('users').onDelete('CASCADE');
+        t.string('token_hash', 64).defaultTo('');
+        t.string('title', 80).defaultTo('新会话');
+        t.text('summary'); // 长对话压缩后的纪要
+        t.integer('message_count').defaultTo(0);
+        t.timestamp('last_active_at').defaultTo(db.fn.now());
+        t.timestamp('expires_at').nullable();
+        t.timestamp('created_at').defaultTo(db.fn.now());
+        t.timestamp('updated_at').defaultTo(db.fn.now());
+      });
+      console.log('[migrate] ai_sessions 表已创建');
+    }
+  });
+
+  await db.schema.hasTable('ai_messages').then(async (exists) => {
+    if (!exists) {
+      await db.schema.createTable('ai_messages', (t) => {
+        t.increments('id').primary();
+        t.integer('session_id').unsigned().notNullable().references('id').inTable('ai_sessions').onDelete('CASCADE');
+        t.integer('seq').notNullable().defaultTo(0);
+        t.enum('role', ['user', 'assistant', 'tool']).notNullable();
+        t.mediumtext('content');
+        t.text('tool_calls'); // assistant 的工具调用 JSON
+        t.string('tool_call_id', 80).defaultTo('');
+        t.text('meta'); // 面板展示用（图片卡片/引用/动作标签），不含密钥
+        t.timestamp('created_at').defaultTo(db.fn.now());
+      });
+      console.log('[migrate] ai_messages 表已创建');
+    }
+  });
+
+  // 只存计量字段：调用数 / token / 耗时 / 工具次数 / 成功失败码。
+  // 绝不存 prompt、正文或密钥 —— 后台用量页会直接展示这张表。
+  await db.schema.hasTable('ai_usage').then(async (exists) => {
+    if (!exists) {
+      await db.schema.createTable('ai_usage', (t) => {
+        t.increments('id').primary();
+        t.enum('kind', ['admin', 'visitor']).notNullable().defaultTo('admin');
+        t.integer('session_id').unsigned().nullable();
+        t.string('model', 80).defaultTo('');
+        t.integer('prompt_tokens').defaultTo(0);
+        t.integer('completion_tokens').defaultTo(0);
+        t.integer('total_tokens').defaultTo(0);
+        t.integer('tool_calls').defaultTo(0);
+        t.text('tools'); // 按工具计数 JSON：{tool_name: count}，不含参数/结果
+        t.integer('duration_ms').defaultTo(0);
+        t.boolean('ok').defaultTo(true);
+        t.string('error_code', 40).defaultTo('');
+        t.timestamp('created_at').defaultTo(db.fn.now());
+      });
+      console.log('[migrate] ai_usage 表已创建');
+    }
+    // 老库自愈：A5 先落地了不带 tools 列的版本，这里补列（幂等）
+    await db.schema.hasColumn('ai_usage', 'tools').then(async (has) => {
+      if (!has) {
+        await db.schema.alterTable('ai_usage', (t) => t.text('tools'));
+        console.log('[migrate] ai_usage.tools 列已添加');
+      }
+    });
+  });
+
+  // ---------- 编辑器服务端草稿（D4） ----------
+  // 每篇文章最多一份草稿（article_id 唯一，新稿挂 0），rev 做乐观并发。
+  // 不建历史版本表：草稿的价值是「找回最后一次」，历史版本会让表随编辑次数线性增长，
+  // 而真正需要历史时该用的是文章本身的更新记录，不是自动保存的中间态。
+  await db.schema.hasTable('article_drafts').then(async (exists) => {
+    if (!exists) {
+      await db.schema.createTable('article_drafts', (t) => {
+        t.increments('id').primary();
+        // 0 = 还没保存过的新文章。不用 NULL 是因为 MySQL 的 UNIQUE 允许多个 NULL，
+        // 那样每个新标签页都会各建一份草稿，永远互相看不见。
+        t.integer('article_id').unsigned().notNullable().defaultTo(0).unique();
+        t.integer('user_id').unsigned().notNullable().references('id').inTable('users').onDelete('CASCADE');
+        t.string('title', 200).defaultTo('');
+        t.mediumtext('content');
+        t.string('slug', 220).defaultTo('');
+        t.string('cover', 500).defaultTo('');
+        t.string('summary', 500).defaultTo('');
+        t.integer('category_id').unsigned().nullable();
+        t.text('tags');
+        t.string('published_at', 32).defaultTo('');
+        t.integer('rev').notNullable().defaultTo(0);
+        t.timestamp('created_at').defaultTo(db.fn.now());
+        t.timestamp('updated_at').defaultTo(db.fn.now());
+      });
+      console.log('[migrate] article_drafts 表已创建');
+    }
+  });
+
+  // ---------- 索引优化（幂等：仅在缺失时创建） ----------
   async function ensureIndex(table, indexName, columns) {
     const exists = await db.schema.hasTable(table);
     if (!exists) return;
@@ -472,6 +570,13 @@ async function migrate() {
   await ensureIndex('notes', 'idx_notes_status_published_at', ['status', 'published_at']);
   // 审计日志按时间与用户筛选
   await ensureIndex('audit_logs', 'idx_audit_logs_created', ['created_at']);
+  // AI 会话：后台按用户列最近会话；访客按 token 哈希 + 过期时间取当前会话
+  await ensureIndex('ai_sessions', 'idx_ai_sessions_user', ['kind', 'user_id', 'last_active_at']);
+  await ensureIndex('ai_sessions', 'idx_ai_sessions_token', ['token_hash', 'expires_at']);
+  await ensureIndex('ai_messages', 'idx_ai_messages_session', ['session_id', 'seq']);
+  await ensureIndex('ai_usage', 'idx_ai_usage_created', ['created_at', 'kind']);
+  // 草稿按用户隔离查询（article_id 已由 UNIQUE 覆盖单篇查找）
+  await ensureIndex('article_drafts', 'idx_article_drafts_user', ['user_id', 'updated_at']);
 
   console.log('[migrate] 所有表已就绪 ✓');
 }

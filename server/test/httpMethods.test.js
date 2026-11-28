@@ -50,7 +50,7 @@ check('小写也认（Express 的 req.method 恒大写，但别处可能传小�
 });
 check('读方法为 false', () => READ_METHODS.every((m) => isWriteMethod(m) === false));
 check('OPTIONS 为 false（CORS 预检无副作用）', () => assert.strictEqual(isWriteMethod('OPTIONS'), false));
-check('未列出方法为 false（如 PATCH）', () => assert.strictEqual(isWriteMethod('PATCH'), false));
+check('未列出方法为 false（如 TRACE）', () => assert.strictEqual(isWriteMethod('TRACE'), false));
 check('null/undefined/数字不抛', () => {
   assert.strictEqual(isWriteMethod(null), false);
   assert.strictEqual(isWriteMethod(undefined), false);
@@ -81,27 +81,30 @@ console.log('\n=== C. 源码里不许再有硬编码清单 ===');
 }
 
 console.log('\n=== D. 写方法清单必须覆盖所有有副作用的 HTTP 语义 ===');
-check('POST/PUT/DELETE 都在（项目目前只支持这三个）', () => {
-  assert.deepStrictEqual([...WRITE_METHODS], ['POST', 'PUT', 'DELETE']);
+check('POST/PUT/PATCH/DELETE 都在', () => {
+  assert.deepStrictEqual([...WRITE_METHODS], ['POST', 'PUT', 'PATCH', 'DELETE']);
 });
-check('项目里确实没有 router.patch（所以 PATCH 不在清单里是对的）', () => {
+check('凡是有 router.patch 的文件，PATCH 都必须在 WRITE_METHODS 里', () => {
   const routesDir = path.join(__dirname, '..', 'src', 'routes');
   const withPatch = fs.readdirSync(routesDir)
     .filter((f) => f.endsWith('.js'))
     .filter((f) => /router\.patch\(/.test(fs.readFileSync(path.join(routesDir, f), 'utf8')));
-  assert.deepStrictEqual(withPatch, [],
-    `这些文件有 PATCH 路由但 PATCH 不在 WRITE_METHODS 里：${withPatch.join(', ')} —— 加接口时必须同步加方法`);
+  if (!WRITE_METHODS.includes('PATCH')) {
+    assert.deepStrictEqual(withPatch, [],
+      `这些文件有 PATCH 路由但 PATCH 不在 WRITE_METHODS 里：${withPatch.join(', ')} —— 加接口时必须同步加方法`);
+  }
+  assert.ok(WRITE_METHODS.includes('PATCH'), '有 PATCH 路由时清单必须含 PATCH');
 });
 
 console.log('\n=== E. 自检：清单缺一项时确实会被 C/D 抓到 ===');
 check('自检：手写少一项的列表 ≠ ALLOWED_METHODS', () => {
-  const wrong = ['GET', 'HEAD', 'POST', 'PUT', 'OPTIONS'];   // 少了 DELETE
+  const wrong = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'OPTIONS'];   // 少了 DELETE
   assert.notDeepStrictEqual(wrong, [...ALLOWED_METHODS]);
   assert.ok(WRITE_METHODS.filter((m) => !wrong.includes(m)).length === 1);
 });
 check('自检：isWriteMethod 对未列出的方法返回 false（不是 undefined）', () => {
-  assert.strictEqual(isWriteMethod('PATCH'), false);
-  assert.notStrictEqual(isWriteMethod('PATCH'), undefined);
+  assert.strictEqual(isWriteMethod('TRACE'), false);
+  assert.notStrictEqual(isWriteMethod('TRACE'), undefined);
 });
 
 console.log(`\nhttpMethods 套件结果: ${passCount} 通过, ${failCount} 失败`);

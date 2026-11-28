@@ -336,6 +336,13 @@ export const articleApi = {
   importBackup: (items) => adminPost('/articles/admin/import', { items }),
 };
 
+/** 编辑器服务端草稿（D4）：自动保存 / 恢复 / 正式保存后清理 */
+export const draftApi = {
+  get: (articleId) => adminGet(`/drafts/${articleId}`),
+  save: (articleId, data) => adminPut(`/drafts/${articleId}`, data),
+  remove: (articleId) => adminDelete(`/drafts/${articleId}`),
+};
+
 export const categoryApi = {
   list: () => request.get('/categories'),
   create: (data) => adminPost('/categories', data),
@@ -428,6 +435,12 @@ export const auditApi = {
   list: (params) => adminGet('/audit/logs', params),
   clear: () => adminDelete('/audit/logs', { data: { confirm: true } }),
 };
+
+/** AI 用量（A5）：只读汇总，days 由服务端夹到 1..90 */
+export const aiUsageApi = {
+  usage: (days = 14) => adminGet('/ai/usage', { days }),
+};
+
 export const uploadApi = {
   upload: (file) => {
     const form = new FormData();

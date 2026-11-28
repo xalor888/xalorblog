@@ -3,10 +3,49 @@
     <header class="ai-head">
       <span class="ai-title">AI 助手</span>
       <span v-if="modelName" class="ai-model">{{ modelName }}</span>
+      <button
+        class="ai-icon-btn session-btn"
+        :class="{ active: showSessions }"
+        title="历史会话"
+        aria-label="历史会话"
+        :aria-expanded="showSessions"
+        @click="toggleSessions"
+      >
+        <XIcon name="History" :size="15" />
+      </button>
       <button class="ai-icon-btn" title="收起" @click="emit('close')">
         <XIcon name="X" :size="15" />
       </button>
     </header>
+
+    <!-- 历史会话（A4）：持久在服务端，可继续 / 重命名 / 删除 -->
+    <section v-if="showSessions" class="ai-sessions" aria-label="历史会话">
+      <div class="ai-sessions-head">
+        <span class="ai-sessions-title">历史会话</span>
+        <button class="ai-sessions-new" :disabled="pending" @click="newSession">新会话</button>
+      </div>
+      <p v-if="sessionsLoading" class="ai-sessions-empty">加载中…</p>
+      <p v-else-if="!sessions.length" class="ai-sessions-empty">还没有保存过的会话</p>
+      <ul v-else class="ai-sessions-list">
+        <li
+          v-for="s in sessions"
+          :key="s.id"
+          class="ai-session"
+          :class="{ current: s.id === sessionId }"
+        >
+          <button class="ai-session-open" :disabled="pending" @click="openSession(s)">
+            <span class="ai-session-title">{{ s.title || '未命名会话' }}</span>
+            <span class="ai-session-meta">{{ s.message_count || 0 }} 条 · {{ shortTime(s.last_active_at) }}</span>
+          </button>
+          <button class="ai-session-act" title="重命名" aria-label="重命名会话" @click="renameSession(s)">
+            <XIcon name="SquarePen" :size="12" />
+          </button>
+          <button class="ai-session-act danger" title="删除" aria-label="删除会话" @click="deleteSession(s)">
+            <XIcon name="Trash2" :size="12" />
+          </button>
+        </li>
+      </ul>
+    </section>
 
     <!-- 未配置模型：一键直达设置页 -->
     <div v-if="aiState === 'unconfigured'" class="ai-notice">
@@ -118,6 +157,75 @@
                   </button>
                 </span>
               </span>
+
+              <!-- 待确认的写操作（A3）：先看 diff，再点「应用」。
+                   发布请求永远走这里 —— 卡片上明确写「不会自动发布」。 -->
+              <div v-if="m.pending && m.pending.length" class="ai-pending">
+                <div v-for="p in m.pending" :key="p.id" class="ai-diff" :class="{ publish: p.name === 'request_publish' }">
+                  <div class="ai-diff-head">
+                    <span class="ai-diff-label">{{ p.label }}</span>
+                    <span v-if="p.name === 'request_publish'" class="ai-diff-badge">需人工确认</span>
+                  </div>
+
+                  <!-- 发布：只给按钮，不预演任何自动动作 -->
+                  <template v-if="p.name === 'request_publish'">
+                    <p class="ai-diff-note">模型请求发布这篇文章。点「发布」会再弹一次确认，确认后才会对访客可见。</p>
+                    <div class="ai-diff-acts">
+                      <button class="ai-diff-btn primary" :disabled="pending || p.busy" @click="confirmPublish(p)">发布…</button>
+                      <button class="ai-diff-btn" :disabled="p.busy" @click="dismissPending(p)">暂不发布</button>
+                    </div>
+                  </template>
+
+                  <template v-else>
+                    <!-- 文本 diff：只显示改动行 -->
+                    <div v-if="p.preview && p.preview.kind === 'text'" class="ai-diff-body">
+                      <div
+                        v-for="(l, li) in p.preview.lines"
+                        :key="li"
+                        class="ai-diff-line"
+                        :class="l.type === '+' ? 'add' : 'del'"
+                      >
+                        <span class="ai-diff-sign" aria-hidden="true">{{ l.type }}</span>
+                        <span class="ai-diff-text">{{ l.text }}</span>
+                      </div>
+                      <p v-if="p.preview.truncated" class="ai-diff-more">（只显示前几行）</p>
+                      <p class="ai-diff-stat">
+                        -{{ p.preview.removed }} 行 / +{{ p.preview.added }} 行
+                      </p>
+                    </div>
+
+                    <!-- 选区缺失：明确告诉用户为什么不能应用 -->
+                    <p v-else-if="p.preview && p.preview.kind === 'selection'" class="ai-diff-note">
+                      没有可用的选中文本：请先在编辑器里选中要替换的段落，再重新发送指令。
+                    </p>
+
+                    <!-- 单值 diff -->
+                    <div v-else-if="p.preview && p.preview.kind === 'value'" class="ai-diff-body">
+                      <p class="ai-diff-value del">{{ p.preview.before || '（空）' }}</p>
+                      <p class="ai-diff-value add">{{ p.preview.after || '（空）' }}</p>
+                    </div>
+
+                    <!-- 选项类：逐字段 -->
+                    <div v-else-if="p.preview && p.preview.kind === 'options'" class="ai-diff-body">
+                      <p v-for="f in p.preview.fields" :key="f.key" class="ai-diff-opt">
+                        {{ f.label }}：<span class="del">{{ f.before || '关' }}</span> →
+                        <span class="add">{{ f.after || '关' }}</span>
+                      </p>
+                    </div>
+
+                    <p v-else class="ai-diff-note">{{ p.note || '这个动作没有可预览的差异。' }}</p>
+
+                    <div class="ai-diff-acts">
+                      <button
+                        class="ai-diff-btn primary"
+                        :disabled="pending || p.busy || (p.preview && p.preview.missing)"
+                        @click="applyPending(p)"
+                      >应用</button>
+                      <button class="ai-diff-btn" :disabled="p.busy" @click="dismissPending(p)">放弃</button>
+                    </div>
+                  </template>
+                </div>
+              </div>
             </div>
           </div>
         </template>
@@ -160,11 +268,15 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import { signedFetch } from '@/utils/signedFetch';
 import { ensurePass } from '@/utils/pass';
 import { renderMarkdown } from '@/utils/markdown';
+import { ensureMarkdownStyles } from '@/styles/markdown';
+
+// AI 回答里的代码块用 markdown.css 的 .code-block 外壳（复制按钮等），按需注入
+ensureMarkdownStyles();
 import { aiContext, aiSelection, applyAiAction, undoAiLast, aiUndoTopId } from '@/utils/aiBridge';
 import { getCachedAdminPath, adminHref } from '@/utils/adminPath';
 
@@ -200,6 +312,31 @@ const listEl = ref(null);
 let controller = null;
 /** 单次用户指令内最多几个「工具→继续」回合，防止死循环烧 token */
 const MAX_ROUNDS = 4;
+
+/* ---------- 会话（A4：后台持久化） ---------- */
+const sessionId = ref(0);
+const sessions = ref([]);
+const sessionsLoading = ref(false);
+const showSessions = ref(false);
+
+/** 写操作里「先预览、再应用」的那一批；其余（save_draft / link_article）保持即时 */
+const PREVIEW_TOOLS = new Set([
+  'set_content', 'append_content', 'replace_selection', 'insert_at_cursor',
+  'set_title', 'set_summary', 'set_tags', 'set_category', 'set_cover',
+  'set_options', 'set_slug',
+]);
+
+/** 「HH:mm」/「MM-DD」短时间：会话列表只用来区分新旧，不需要完整时间戳 */
+function shortTime(v) {
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay
+    ? `${pad(d.getHours())}:${pad(d.getMinutes())}`
+    : `${d.getMonth() + 1}-${pad(d.getDate())}`;
+}
 
 const hasSelection = computed(() => !!aiSelection.value?.text);
 
@@ -333,6 +470,38 @@ async function apiJson(url, opts = {}) {
   return json || {};
 }
 
+/** 工具名 → 中文标签（服务端 policy 已带 label，缺省时退回本表） */
+const TOOL_LABELS = {
+  set_title: '改标题',
+  set_content: '替换正文',
+  append_content: '追加正文',
+  replace_selection: '替换选区',
+  insert_at_cursor: '光标插入',
+  set_summary: '写摘要',
+  set_tags: '设标签',
+  set_category: '设分类',
+  set_cover: '设封面',
+  set_options: '调选项',
+  set_slug: '改链接地址',
+};
+
+function policyLabel(name) {
+  return TOOL_LABELS[name] || name;
+}
+
+/** 改写已回传的工具结果：用户点「应用/放弃」后，下一轮模型必须看到真实结局 */
+function setToolResult(reply, id, obj) {
+  const row = Array.isArray(reply?.tool_results)
+    ? reply.tool_results.find((r) => r.tool_call_id === id)
+    : null;
+  if (row) row.content = JSON.stringify(obj).slice(0, 8000);
+}
+
+/** 从消息列表里找回某个待确认卡片所属的助手消息 */
+function pendingOwner(p) {
+  return messages.value.find((m) => Array.isArray(m.pending) && m.pending.includes(p)) || null;
+}
+
 /** 执行一个工具动作：写表单走页面 applier；检索类打服务端接口并回传结果给模型 */
 async function handleTool(ev, reply) {
   const id = String(ev.id || `tc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`);
@@ -340,6 +509,48 @@ async function handleTool(ev, reply) {
   const args = ev.args || {};
   const call = { id, type: 'function', function: { name, arguments: ev.raw || JSON.stringify(args) } };
   let result;
+
+  const finish = (r) => {
+    reply.tool_calls.push(call);
+    reply.tool_results.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(r).slice(0, 8000) });
+  };
+
+  // 服务端参数校验没过：不执行任何动作，只把错误回传给模型让它改
+  if (ev.valid === false) {
+    finish({ ok: false, code: ev.code || 'INVALID_ARGUMENTS', note: ev.note || '工具参数不合法' });
+    return;
+  }
+
+  // 发布永远不自动执行：只落一张人工确认卡片
+  if (name === 'request_publish' || ev.policy?.requiresConfirmation) {
+    reply.pending.push({
+      id,
+      name: 'request_publish',
+      label: '请求发布（需你确认）',
+      args: {},
+      preview: null,
+      busy: false,
+    });
+    finish({ ok: true, status: 'awaiting_confirmation', note: '已显示人工确认卡片，等待站长点击「发布」' });
+    return;
+  }
+
+  // 改草稿的写操作：先给 diff，人点「应用」才落到表单
+  if (ev.policy?.write && PREVIEW_TOOLS.has(name)) {
+    const preview = ev.preview || null;
+    if (preview && preview.missing) {
+      reply.pending.push({ id, name, label: policyLabel(name), args, preview, busy: false });
+      finish({ ok: false, code: 'NO_SELECTION', note: '站长当前没有选中文本，请提示他先选中要替换的段落' });
+      return;
+    }
+    if (!preview) {
+      finish({ ok: false, code: 'NO_CHANGE', note: '这次调用与当前内容一致，不会产生修改' });
+      return;
+    }
+    reply.pending.push({ id, name, label: policyLabel(name), args, preview, busy: false });
+    finish({ ok: true, status: 'awaiting_apply', note: '已显示修改预览，等待站长点「应用」' });
+    return;
+  }
 
   if (name === 'search_images') {
     const q = String(args.query || '').trim().slice(0, 80);
@@ -389,14 +600,81 @@ async function handleTool(ev, reply) {
     if (applied) reply.applied.push({ label: `已插入链接：${text.slice(0, 16)}`, snapshotId: applied.snapshotId, undone: false });
     result = { ok: !!applied, label: applied ? '已插入站内链接' : '当前页面不支持' };
   } else {
-    // 写操作：交给当前页面执行（撤销快照在页面 applier 里压，save_draft 无快照=不可撤销）
+    // 即时写操作（save_draft / link_article）：交给当前页面执行
+    // （撤销快照在页面 applier 里压，save_draft 无快照 = 不可撤销）
     const applied = await applyAiAction(name, args);
     if (applied) reply.applied.push({ label: applied.label, snapshotId: applied.snapshotId, undone: false });
     result = { ok: !!applied, label: applied ? applied.label : '当前页面不支持这个操作' };
   }
 
-  reply.tool_calls.push(call);
-  reply.tool_results.push({ role: 'tool', tool_call_id: id, content: JSON.stringify(result).slice(0, 8000) });
+  finish(result);
+}
+
+/** 应用一张 diff 卡片：真正改的是页面表单，改完把结局写回工具结果 */
+async function applyPending(p) {
+  if (!p || p.busy || pending.value) return;
+  p.busy = true;
+  try {
+    const applied = await applyAiAction(p.name, p.args);
+    const owner = pendingOwner(p);
+    if (!applied) {
+      ElMessage.warning('当前页面不支持这个操作，请到文章编辑页重试');
+      return;
+    }
+    if (owner) {
+      owner.pending = owner.pending.filter((x) => x !== p);
+      owner.applied.push({ label: applied.label, snapshotId: applied.snapshotId, undone: false });
+      setToolResult(owner, p.id, { ok: true, applied: true, label: applied.label });
+    }
+    ElMessage.success(applied.label || '已应用');
+    scrollToEnd();
+    saveSession();
+  } finally {
+    p.busy = false;
+  }
+}
+
+/** 放弃一张 diff 卡片：不改表单，但要告诉模型「用户拒绝了」 */
+function dismissPending(p) {
+  const owner = pendingOwner(p);
+  if (owner) {
+    owner.pending = owner.pending.filter((x) => x !== p);
+    setToolResult(owner, p.id, { ok: false, code: 'USER_DISMISSED', note: '站长放弃了这个修改' });
+    saveSession();
+  }
+}
+
+/** 发布确认：对话框由人点「发布」才算数；确认后页面执行时不再重复弹窗 */
+async function confirmPublish(p) {
+  if (!p || p.busy || pending.value) return;
+  try {
+    await ElMessageBox.confirm(
+      '发布后文章将对访客可见，确定发布吗？',
+      '发布确认',
+      { type: 'warning', confirmButtonText: '发布', cancelButtonText: '继续编辑' },
+    );
+  } catch (e) {
+    return; // 取消：卡片留着，用户可以继续编辑后再发
+  }
+  p.busy = true;
+  try {
+    const applied = await applyAiAction('request_publish', { confirmed: true });
+    const owner = pendingOwner(p);
+    if (!applied) {
+      ElMessage.warning('当前页面不是文章编辑页，无法发布');
+      return;
+    }
+    if (owner) {
+      owner.pending = owner.pending.filter((x) => x !== p);
+      owner.applied.push({ label: applied.label, snapshotId: applied.snapshotId, undone: false });
+      setToolResult(owner, p.id, { ok: true, published: true, label: applied.label });
+    }
+    ElMessage.success('已发布');
+    scrollToEnd();
+    saveSession();
+  } finally {
+    p.busy = false;
+  }
 }
 
 /** 读一轮 SSE：文本流式入气泡；action 即时执行并记录（供下一轮回传） */
@@ -404,7 +682,7 @@ async function streamOnce(reply) {
   try {
     const res = await signedFetch(adminUrl('/ai/chat'), {
       method: 'POST',
-      body: { messages: buildHistory(), context: currentContext() },
+      body: { messages: buildHistory(), context: currentContext(), sessionId: sessionId.value || 0 },
       headers: { Accept: 'text/event-stream' },
       signal: controller.signal,
     });
@@ -444,7 +722,15 @@ async function streamOnce(reply) {
         }
       }
     }
-    if (!reply.content && !reply.applied.length && !reply.images && !reply.articleList && !reply.articleRead && !reply.webResults) {
+    if (
+      !reply.content &&
+      !reply.applied.length &&
+      !reply.pending.length &&
+      !reply.images &&
+      !reply.articleList &&
+      !reply.articleRead &&
+      !reply.webResults
+    ) {
       reply.content = '（没有返回内容）';
     }
     return true;
@@ -467,16 +753,24 @@ async function runTurn() {
       webResults: null,
       tool_calls: [],
       tool_results: [],
+      pending: [],
       streaming: true,
     };
     messages.value.push(reply);
+    // 必须把数组里的**响应式代理**读回来再改：push 进去的是裸对象，
+    // 直接改 reply.content 不会触发渲染（流式正文一个字都不上屏）。
+    // 与前台 AskAi.vue 同一个坑，那边已经踩过一次。
+    const live = messages.value[messages.value.length - 1];
     await scrollToEnd();
 
-    const cont = await streamOnce(reply);
-    reply.streaming = false;
+    const cont = await streamOnce(live);
+    live.streaming = false;
     await scrollToEnd();
-    // 中断/出错，或模型没有再调用工具 → 本轮指令结束
-    if (!cont || !reply.tool_results.length) return;
+    // 中断/出错，或模型没有再调用工具 → 本轮指令结束。
+    // 有待确认的写操作/发布也必须停下：等真人点「应用」或「发布」，
+    // 不能在这一轮里让模型自己把话说完、更不能替用户确认。
+    if (!cont || (!live.tool_results.length && !live.pending.length)) return;
+    if (live.pending.length) return;
     // 有工具结果 → 历史里已带 role:'tool'，下一轮模型看着结果继续
   }
 }
@@ -495,6 +789,185 @@ async function send(text) {
     pending.value = false;
     controller = null;
     scrollToEnd();
+    saveSession();
+  }
+}
+
+/* ---------- 会话持久化（A4） ---------- */
+
+async function loadSessions() {
+  sessionsLoading.value = true;
+  try {
+    const json = await apiJson(adminUrl('/ai/sessions'));
+    sessions.value = Array.isArray(json.data?.sessions) ? json.data.sessions : [];
+  } catch (e) {
+    sessions.value = [];
+  } finally {
+    sessionsLoading.value = false;
+  }
+}
+
+function toggleSessions() {
+  showSessions.value = !showSessions.value;
+  if (showSessions.value) loadSessions();
+}
+
+/** 服务端消息 → 面板消息。工具调用/结果原样带上，下一轮模型能接上。 */
+function toPanelMessages(rows) {
+  const out = [];
+  const list = Array.isArray(rows) ? rows : [];
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i];
+    if (!m) continue;
+    if (m.role === 'user') {
+      out.push({ role: 'user', content: String(m.content || '') });
+      continue;
+    }
+    if (m.role === 'assistant') {
+      const msg = {
+        role: 'assistant',
+        content: String(m.content || ''),
+        applied: [],
+        pending: [],
+        images: null,
+        articleList: null,
+        articleRead: null,
+        webResults: null,
+        tool_calls: Array.isArray(m.tool_calls) ? m.tool_calls : [],
+        tool_results: [],
+        streaming: false,
+      };
+      // 紧跟其后的 tool 消息按 tool_call_id 归到这一条
+      const ids = new Set(msg.tool_calls.map((c) => c.id));
+      while (i + 1 < list.length && list[i + 1]?.role === 'tool' && ids.has(list[i + 1].tool_call_id)) {
+        i += 1;
+        msg.tool_results.push({
+          role: 'tool',
+          tool_call_id: list[i].tool_call_id,
+          content: String(list[i].content || ''),
+        });
+      }
+      if (msg.content || msg.tool_calls.length) out.push(msg);
+    }
+  }
+  return out;
+}
+
+async function openSession(s) {
+  if (!s || pending.value) return;
+  const json = await apiJson(adminUrl(`/ai/sessions/${s.id}`));
+  if (json.code !== 0) {
+    ElMessage.error(json.message || '读取会话失败');
+    return;
+  }
+  if (controller) controller.abort();
+  messages.value = toPanelMessages(json.data?.messages);
+  sessionId.value = s.id;
+  showSessions.value = false;
+  scrollToEnd();
+}
+
+function newSession() {
+  if (pending.value) return;
+  if (controller) controller.abort();
+  messages.value = [];
+  sessionId.value = 0;
+  showSessions.value = false;
+}
+
+async function renameSession(s) {
+  if (!s || pending.value) return;
+  let title;
+  try {
+    const r = await ElMessageBox.prompt('给这个会话起个名字', '重命名会话', {
+      inputValue: s.title || '',
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputValidator: (v) => (String(v || '').trim() ? true : '标题不能为空'),
+    });
+    title = String(r.value || '').trim().slice(0, 80);
+  } catch (e) {
+    return;
+  }
+  const json = await apiJson(adminUrl(`/ai/sessions/${s.id}`), { method: 'PATCH', body: { title } });
+  if (json.code !== 0) {
+    ElMessage.error(json.message || '重命名失败');
+    return;
+  }
+  s.title = title;
+  ElMessage.success('已重命名');
+}
+
+async function deleteSession(s) {
+  if (!s || pending.value) return;
+  try {
+    await ElMessageBox.confirm(`删除会话「${s.title || '未命名会话'}」？删除后不可恢复。`, '删除会话', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    });
+  } catch (e) {
+    return;
+  }
+  const json = await apiJson(adminUrl(`/ai/sessions/${s.id}`), { method: 'DELETE' });
+  if (json.code !== 0) {
+    ElMessage.error(json.message || '删除失败');
+    return;
+  }
+  sessions.value = sessions.value.filter((x) => x.id !== s.id);
+  if (sessionId.value === s.id) newSession();
+  ElMessage.success('已删除');
+}
+
+let sessionWarned = false;
+
+/**
+ * 落库用的历史：把「只弹了预览、没人点应用」的工具结果改写掉。
+ *
+ * 为什么必须改：会话恢复后待确认卡片不会回来（预览是临时的），
+ * 若库里还留着 `awaiting_apply`，下一轮模型会以为「已经在等用户确认」，
+ * 于是既不再重发工具调用、也不解释 —— 对话就卡住了。
+ * 改成明确失败，模型看到的是「这个修改没落地」，会重新走一遍。
+ */
+function historyForSave() {
+  const rows = buildHistory();
+  return rows.map((m) => {
+    if (m.role !== 'tool' || typeof m.content !== 'string') return m;
+    if (!/awaiting_apply|awaiting_confirmation/.test(m.content)) return m;
+    return {
+      ...m,
+      content: JSON.stringify({
+        ok: false,
+        code: 'NOT_APPLIED',
+        note: '这个修改只显示过预览，站长没有应用；如仍需要请重新调用工具',
+      }),
+    };
+  });
+}
+
+/** 每轮结束保存完整快照（工具调用/结果必须成对，服务端整体替换） */
+async function saveSession() {
+  if (!messages.value.length) return;
+  try {
+    if (!sessionId.value) {
+      const created = await apiJson(adminUrl('/ai/sessions'), { method: 'POST', body: {} });
+      const id = Number(created.data?.id);
+      if (created.code !== 0 || !id) return;
+      sessionId.value = id;
+    }
+    const json = await apiJson(adminUrl(`/ai/sessions/${sessionId.value}/messages`), {
+      method: 'PUT',
+      body: { messages: historyForSave() },
+    });
+    if (json.code !== 0) throw new Error(json.message || 'save failed');
+    sessionWarned = false;
+    if (showSessions.value) loadSessions();
+  } catch (e) {
+    // 保存失败不影响对话本身；只提示一次，避免每轮刷屏
+    if (!sessionWarned) {
+      sessionWarned = true;
+      ElMessage.warning('会话未能保存到服务端，本轮内容仍可继续使用');
+    }
   }
 }
 
@@ -554,7 +1027,11 @@ function undoOne(msg, j) {
   }
 }
 
-onMounted(checkReady);
+onMounted(() => {
+  checkReady();
+  // 会话列表失败不影响写作面板本身
+  loadSessions();
+});
 
 onUnmounted(() => {
   clearReadyTimer();
@@ -564,6 +1041,7 @@ defineExpose({
   reset() {
     if (controller) controller.abort();
     messages.value = [];
+    sessionId.value = 0;
     pending.value = false;
   },
 });
@@ -964,6 +1442,276 @@ defineExpose({
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
+}
+
+/* ---------- 历史会话抽屉（A4） ---------- */
+.session-btn {
+  margin-left: auto;
+}
+
+.session-btn.active {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.ai-sessions {
+  flex-shrink: 0;
+  max-height: 42vh;
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+  border-bottom: 1px solid var(--lg-edge);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+}
+
+.ai-sessions-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ai-sessions-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ai-sessions-new {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-2);
+  font-size: 0.74rem;
+}
+
+.ai-sessions-new:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.ai-sessions-empty {
+  margin: 6px 0;
+  font-size: 0.78rem;
+  color: var(--text-3);
+}
+
+.ai-sessions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-session {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+}
+
+.ai-session:hover,
+.ai-session.current {
+  background: var(--bg-soft);
+}
+
+.ai-session-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  text-align: left;
+  color: var(--text);
+}
+
+.ai-session-title {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-session-meta {
+  font-size: 0.68rem;
+  color: var(--text-3);
+}
+
+.ai-session-act {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.ai-session-act:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.ai-session-act.danger:hover {
+  color: var(--danger);
+}
+
+/* ---------- 待确认的写操作 / 发布（A3） ---------- */
+.ai-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ai-diff {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+}
+
+.ai-diff.publish {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.ai-diff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.76rem;
+}
+
+.ai-diff-label {
+  font-weight: 600;
+}
+
+.ai-diff-badge {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-text);
+  font-size: 0.68rem;
+}
+
+.ai-diff-body {
+  padding: 7px 0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.ai-diff-line {
+  display: flex;
+  gap: 6px;
+  padding: 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-diff-line.add {
+  background: color-mix(in srgb, var(--success-text) 12%, transparent);
+}
+
+.ai-diff-line.del {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.ai-diff-sign {
+  flex-shrink: 0;
+  width: 10px;
+  opacity: 0.7;
+}
+
+.ai-diff-text {
+  min-width: 0;
+}
+
+.ai-diff-more,
+.ai-diff-stat {
+  margin: 4px 10px 0;
+  font-size: 0.7rem;
+  color: var(--text-3);
+}
+
+.ai-diff-note {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.ai-diff-value {
+  margin: 0;
+  padding: 2px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-diff-value.add {
+  color: var(--accent-text);
+}
+
+.ai-diff-value.del {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.ai-diff-opt {
+  margin: 0;
+  padding: 2px 10px;
+}
+
+.ai-diff-opt .del {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.ai-diff-opt .add {
+  color: var(--accent-text);
+}
+
+.ai-diff-acts {
+  display: flex;
+  gap: 6px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-diff-btn {
+  padding: 4px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text-2);
+  font-size: 0.76rem;
+  transition: all var(--dur) var(--ease);
+}
+
+.ai-diff-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.ai-diff-btn.primary {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--white);
+  font-weight: 600;
+}
+
+.ai-diff-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .ai-applied-tag {
