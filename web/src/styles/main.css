@@ -806,6 +806,17 @@ select:focus-visible,
   padding: 0 28px;
 }
 
+/* 个人主页（xalor.cn）的容器。
+   必须放在**全局**样式里：Home / Notes 的模板里用的是这个 class，
+   但它们的样式各自 scoped，写在 Layout.vue 的 scoped 块里根本作用不到子路由，
+   首页于是长期铺满整屏（1440 宽下内容宽 1420），手记框跟着被拉成一条大横条。 */
+.home-container {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
 /* 页面头部（二级页） */
 .page-head {
   padding: 72px 0 40px;

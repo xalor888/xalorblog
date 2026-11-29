@@ -626,6 +626,10 @@
      `Notes.vue` 同步删除 `.state-error` / `.empty` 的 `min-height: 288px`。
   4. **首页纵向节奏收紧**：
      - `.home-container` 1040 → 1120px（宽屏手记两列各约 535px，正文不显窄）。
+     - **同时修掉一个根因**：`.home-container` 原先只写在 `Layout.vue` 的 `<style scoped>` 里，
+       而 `Home.vue` / `Notes.vue` / `NoteDetail.vue` 的模板也用了这个 class ——
+       scoped 样式不会作用到子路由，于是首页内容**一直铺满整屏**（1440 下实测 1420px），
+       这才是「手记框太大」的第一原因。现已移到全局 `styles/main.css`。
      - `.home-main` padding `30px 0 56px` → `24px 0 52px`；900px 以下 `20px 0 42px`。
      - hero：统计圆环 36 → 32px、`hero-actions` / `hero-meta` 上间距 16/18 → 14px。
      - 新增 900px 断点：圆环 240 → 208px、头像 140 → 124px；640px 以下圆环 184px、头像 108px。
@@ -637,7 +641,7 @@
   | 首页手记空态 / 错误态高度 | 326px | **约 100px** | 不撑满一屏 |
   | 单张手记卡（三行摘要） | 约 300px（含 220px 大图） | **约 185px** | 列表可扫读 |
   | 宽屏手记列数（≥960px） | 1 列（1040 容器） | **2 列（1120 容器）** | 1440 下不空旷 |
-  | 内容容器 | 1040px | **1120px** | 宽屏留白收敛 |
+  | 首页实际内容宽度（1440 视口） | 1420px（scoped 规则未生效） | **1120px** | 宽屏留白收敛 |
   | home 首屏 JS+CSS gz | 130.0KB | **130.2KB** | ≤160KB |
   | 构建门禁 | 49 道 | **49 道全过** | 不降 |
 - 证据：
@@ -648,7 +652,10 @@
     1440 下单卡约 185px，1024 下约 180px，768 下约 150px；卡片高度差不超过一行文字。
   - 状态验收：空态约 100px、错误态约 108px、骨架 4 格（单列 2 格）。
 - 部署（直连 `ssh xalor-sv`，未走代理）：
-  - 备份 + `web/dist` rsync；`server/` 与 `deploy/` 同步；`migrate` 复跑（幂等，无 DDL）；`systemctl restart xalor-blog`。
-  - 线上 `https://xalor.cn/` 与 `https://xalor.cn/#/notes` 均 200，`/api/health/ready` → `ok/db=up`。
+  - 备份：DB `20261129_092858` + `releases/pre-20261129_092859.tgz`。
+  - `web/dist` / `server/` / `deploy/` rsync；`migrate` 复跑（幂等，无 DDL）；`systemctl restart xalor-blog`。
+  - 线上 `https://xalor.cn/` 与 `https://xalor.cn/notes` 均 200（0.42s / 0.51s），`/api/health/ready` → `ok/db=up`；
+    生产 `main-CRXRsNap.js` 与本地 MD5 一致（`59733274c00f55d90a1834e6df86a4f1`）。
+  - 浏览器实测 1440 / 1024 / 768：首页内容宽 1120px 并居中，空态/错误态约 100px，无横向溢出。
 - 限制：生产手记为 0，线上只能验证空态与骨架；**带真实手记的两列观感用本地同源样式渲染验证**，
   等生产有第一条手记后应再补一次线上目视确认。

@@ -285,13 +285,6 @@ onUnmounted(() => {
   color: var(--text);
 }
 
-.home-container {
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 20px;
-}
-
 /* ============ 顶栏 ============ */
 .home-nav {
   position: sticky;
