@@ -11,7 +11,7 @@
           placeholder="搜索文件名..."
           size="small"
           clearable
-          style="width: 180px"
+          class="search-input"
         />
         <el-button type="primary" :loading="uploading" @click="$refs.uploadInput?.click()">
           <XIcon name="Upload" :size="14" /> 上传图片
@@ -247,6 +247,20 @@ onMounted(load);
   flex-wrap: wrap;
 }
 
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 固定 180px 在窄屏会把「上传/清理」挤到第二行并参差不齐；
+   让搜索框随容器伸缩，宽度只作为上限。 */
+.head-actions .search-input {
+  width: 180px;
+  max-width: 100%;
+}
+
 .page-head h2 {
   font-size: 1.3rem;
   font-weight: 800;
@@ -274,6 +288,8 @@ onMounted(load);
   border-radius: 12px;
   overflow: hidden;
   position: relative;
+  display: flex;
+  flex-direction: column;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
@@ -285,8 +301,10 @@ onMounted(load);
 /* 缩略图外层是 button（为了键盘可达），img 放在里面铺满 */
 .thumb-btn {
   appearance: none;
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
   padding: 0;
   margin: 0;
   border: 0;
@@ -330,6 +348,8 @@ onMounted(load);
 
 .cell-info {
   padding: 8px 10px 10px;
+  flex: 1;
+  min-width: 0;
 }
 
 .fname {
@@ -347,36 +367,20 @@ onMounted(load);
   font-variant-numeric: tabular-nums;
 }
 
-.del-btn {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease);
-}
-
-.image-cell:hover .del-btn {
-  opacity: 1;
-}
-
-/* 操作按钮组（复制链接 + 删除） */
+/* 操作按钮组（复制链接 + 删除）
+   曾经是 absolute + hover 才显示：手机上既没有 hover，按钮又会直接压在
+   文件名/大小那一行上。改为参与布局的底部操作行，始终可见、可点。 */
 .cell-actions {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease);
+  padding: 0 8px 8px;
 }
 
-.image-cell:hover .cell-actions {
-  opacity: 1;
-}
-
-.cell-actions .del-btn {
-  position: static;
-  opacity: 1;
+.cell-actions :deep(.el-button) {
+  margin-left: 0;
+  min-width: 36px;
+  min-height: 36px;
 }
 
 .preview-img {
@@ -384,9 +388,43 @@ onMounted(load);
   border-radius: 8px;
 }
 
+/* 窄屏：头部改为纵排、搜索框占满一行，操作按钮不再被挤成参差的两行 */
 @media (max-width: 640px) {
-  .del-btn {
-    opacity: 1;
+  .page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .head-actions {
+    gap: 8px;
+  }
+
+  .head-actions .search-input {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .head-actions .el-button {
+    flex: 1;
+    margin-left: 0;
+    min-height: 38px;
+  }
+
+  /* 两列：150px 的最小列宽在 360px 屏上只能放一列，缩略图被拉成巨图 */
+  .image-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .cell-actions {
+    padding: 0 6px 6px;
+  }
+
+  .cell-actions :deep(.el-button) {
+    flex: 1;
+    min-width: 0;
+    min-height: 38px;
   }
 }
 

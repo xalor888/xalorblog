@@ -89,6 +89,19 @@ function hasAction(source, key) {
   return new RegExp(`key: '${key}'`).test(source);
 }
 
+/**
+ * 卡片动作 key 是 UI 语义（approve/reject），接口状态值是 approved/rejected。
+ * 直接把 key 透传给 setStatus 会发出 {status:'approve'}，被服务端 REVIEW_STATUS 校验
+ * 拒成「非法状态」——而「全部通过」走独立接口，所以表现为「单条失败、全部成功」。
+ */
+function mapsActionKeyToStatus(source) {
+  const fn = source.match(/function onMobileAction\([\s\S]*?\n\}/)?.[0] || '';
+  if (!fn) return false;
+  if (/setStatus\(row,\s*key\)/.test(fn)) return false;
+  return /key === 'approve'[\s\S]{0,40}setStatus\(row, 'approved'\)/.test(fn)
+    && /key === 'reject'[\s\S]{0,40}setStatus\(row, 'rejected'\)/.test(fn);
+}
+
 function breakpointMatches(mediaSrc) {
   const m = mediaSrc.match(/BREAKPOINT_ADMIN\s*=\s*(\d+)/);
   return m ? Number(m[1]) === BREAKPOINT : false;
@@ -112,6 +125,10 @@ console.log('\n【自检：判据能抓到真问题】');
   );
   ok('反例：断点写成 768 被判红', !breakpointMatches('export const BREAKPOINT_ADMIN = 768;'));
   ok('正例：断点 820 通过', breakpointMatches('export const BREAKPOINT_ADMIN = 820;'));
+  const badMap = "function onMobileAction({ key, item }) {\n  setStatus(row, key);\n}";
+  const goodMap = "function onMobileAction({ key, item }) {\n  if (key === 'approve') setStatus(row, 'approved');\n  else if (key === 'reject') setStatus(row, 'rejected');\n}";
+  ok('反例：动作 key 直接当状态传被判红', !mapsActionKeyToStatus(badMap));
+  ok('正例：动作 key 显式映射为 approved/rejected 通过', mapsActionKeyToStatus(goodMap));
 }
 
 console.log('\n【A. 断点单一来源】');
@@ -152,6 +169,13 @@ console.log('\n【C. 卡片动作不缩水】');
   ok('评论卡片有「通过」', hasAction(cmt, 'approve'));
   ok('评论卡片有「拒绝」', hasAction(cmt, 'reject'));
   ok('评论卡片有「删除」', hasAction(cmt, 'delete'));
+  ok('评论卡片动作 key 映射为接口状态值', mapsActionKeyToStatus(cmt));
+
+  for (const view of ['views/admin/LinkManage.vue', 'views/admin/MessageManage.vue']) {
+    const src = read(view);
+    ok(`${view} 卡片有「通过」`, hasAction(src, 'approve'));
+    ok(`${view} 动作 key 映射为接口状态值`, mapsActionKeyToStatus(src));
+  }
 }
 
 console.log('\n【D. 卡片组件自身的窄屏约束】');

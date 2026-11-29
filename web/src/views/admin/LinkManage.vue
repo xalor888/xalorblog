@@ -319,7 +319,11 @@ function onMobileAction({ key, item }) {
   const row = list.value.find((r) => r.id === item.id);
   if (!row) return;
   if (key === 'delete') remove(row);
-  else setStatus(row, key);
+  // 卡片动作 key 是 UI 语义（approve/reject），不是接口状态值（approved/rejected）。
+  // 直接把 key 传下去会发出 {status:'approve'}，被服务端 REVIEW_STATUS 校验拒成「非法状态」。
+  else if (key === 'approve') setStatus(row, 'approved');
+  else if (key === 'reject') setStatus(row, 'rejected');
+  else if (key === 'pending') setStatus(row, 'pending');
 }
 
 async function batchSetStatus(s) {

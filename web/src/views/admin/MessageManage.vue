@@ -461,7 +461,10 @@ function onMobileAction({ key, item }) {
   if (key === 'delete') remove(row);
   else if (key === 'reply') openReply(row);
   else if (key === 'reai') reAi(row);
-  else setStatus(row, key);
+  // 卡片动作 key 是 UI 语义（approve/reject），不是接口状态值（approved/rejected）。
+  // 直接把 key 传下去会发出 {status:'approve'}，被服务端 REVIEW_STATUS 校验拒成「非法状态」。
+  else if (key === 'approve') setStatus(row, 'approved');
+  else if (key === 'reject') setStatus(row, 'rejected');
 }
 
 async function batchSetStatus(s) {
