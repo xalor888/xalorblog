@@ -214,10 +214,12 @@ request.interceptors.response.use(
         } catch (e) { /* 忽略 */ }
       }
       const key = getCachedAdminPath();
+      // silent：调用方自己解释错误（登录页的「请输入两步验证码」不是错误提示）
+      const quiet = error.config?.silent === true;
       if (onLoginPage || !key) {
-        toastOnce('error', message || '请先登录');
+        if (!quiet) toastOnce('error', message || '请先登录');
       } else if (!location.hash.includes(`/${key}/login`)) {
-        toastOnce('error', message || '请先登录');
+        if (!quiet) toastOnce('error', message || '请先登录');
         location.hash = `#/${key}/login`;
       }
     } else if (isGateError) {
@@ -302,7 +304,12 @@ export default request;
 /* ============ 业务 API ============ */
 
 export const authApi = {
-  login: (data) => request.post('/auth/login', data),
+  /**
+   * `silent`：登录页自己处理全部错误文案 —— 密码错误要弹提示，
+   * 而「请输入两步验证码」不该被当成错误 toast（那只是流程的下一步）。
+   * 交给拦截器统一 toast 会把这两种情况混在一起。
+   */
+  login: (data, config) => request.post('/auth/login', data, config),
   me: () => request.get('/auth/me'),
   changePassword: (data) => request.put('/auth/password', data),
   sessions: () => request.get('/auth/sessions'),

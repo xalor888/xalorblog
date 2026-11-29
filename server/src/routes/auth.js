@@ -234,11 +234,31 @@ router.post('/login', async (req, res) => {
     // 两步验证：已启用 TOTP 的账号必须附带动态验证码
     if (user.totp_enabled) {
       const code = typeof req.body.totp_code === 'string' ? req.body.totp_code.trim() : '';
+      /**
+       * 「密码对了但没带验证码」是登录流程的正常第一步，不是攻击：
+       *   - 不能记风控分 —— 否则用户正常登录 4 次（每次先提交密码、再填码）
+       *     就会攒满 banScore 被封 IP，而这是他自己的账号；
+       *   - 要返回可识别的 `totp_required`，前端据此展开验证码输入框。
+       *     原来前端靠 `e.message` 匹配中文「两步验证」，但 axios 抛出的是
+       *     `Request failed with status code 401`，永远匹配不上 ——
+       *     结果开了 2FA 之后页面上根本没有输入验证码的地方，账号被锁死。
+       */
+      if (!code) {
+        return res.status(401).json({
+          code: 1,
+          message: '请输入两步验证码',
+          data: { totp_required: true },
+        });
+      }
       const pass = verifyCode(user.totp_secret, code, totpReplay, `u${user.id}`);
       if (!pass) {
         report(ip, 'auth', 'POST /auth/login (2FA)');
         logAuditEvent(cleanUser, 'LOGIN_FAIL', '两步验证码错误', ip, req.headers['x-fp']);
-        return fail(res, '两步验证码错误', 401);
+        return res.status(401).json({
+          code: 1,
+          message: '两步验证码错误',
+          data: { totp_required: true },
+        });
       }
     }
 

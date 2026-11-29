@@ -147,7 +147,9 @@ const remember = ref(!!safeGet('xalor_remember_user'));
 watch(needTotp, (v) => {
   if (!v) return;
   nextTick(() => {
-    document.querySelector('.field input')?.focus();
+    // 必须聚焦验证码框本身。原来取的是页面第一个 input（用户名），
+    // 用户复制了动态码却打在用户名里，看起来就像「没有输入验证码的地方」。
+    totpRef.value?.focus?.();
   });
 });
 
@@ -200,11 +202,15 @@ async function submit() {
   }
   loading.value = true;
   try {
-    const data = await auth.login({
-      username: form.value.username.trim(),
-      password: form.value.password,
-      totp_code: needTotp.value ? form.value.totp_code : undefined,
-    });
+    const data = await auth.login(
+      {
+        username: form.value.username.trim(),
+        password: form.value.password,
+        totp_code: needTotp.value ? form.value.totp_code : undefined,
+      },
+      // 错误文案由本页处理：验证码待输入是流程一步，不是错误 toast
+      { silent: true },
+    );
     // 记住用户名（下次登录自动填充）
     if (remember.value) {
       safeSet('xalor_remember_user', form.value.username.trim());
@@ -220,13 +226,30 @@ async function submit() {
     const key = await getAdminPath();
     router.push(key ? `/${key}/dashboard` : route.path);
   } catch (e) {
-    // 两步验证错误 → 显示验证码输入框
-    if (/两步验证|验证码/.test(e.message || '')) {
+    /**
+     * 两步验证 → 展开验证码输入框。
+     *
+     * 判据必须是**响应体**里的 `totp_required`，不能用 `e.message`：
+     * axios 抛出的 message 是 `Request failed with status code 401`，
+     * 中文「两步验证」永远不在里面 —— 这正是「开了 2FA 却没有输入验证码的地方」的根因。
+     * 同时兼容只改了后端、前端还是旧版的部署顺序。
+     */
+    const body = e?.response?.data || {};
+    const msg = String(body.message || e?.message || '');
+    if (body?.data?.totp_required === true || /两步验证|验证码/.test(msg)) {
+      const firstTime = !needTotp.value;
       needTotp.value = true;
-      form.value.totp_code = '';
-      // 让字段级错误说清楚要做什么，而不是只留一个 toast
-      fieldErrors.value = { username: '', password: '', totp: e.message || '两步验证码不正确' };
+      if (firstTime) form.value.totp_code = '';
+      fieldErrors.value = {
+        username: '',
+        password: '',
+        // 密码刚验证通过、只是还没填码时，不要标红报错，只给一句说明
+        totp: body?.data?.totp_required && !form.value.totp_code ? '' : (msg || '两步验证码不正确'),
+      };
+      nextTick(() => totpRef.value?.focus?.());
+      return;
     }
+    ElMessage.error(msg || '登录失败');
   } finally {
     loading.value = false;
   }

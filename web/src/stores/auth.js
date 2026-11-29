@@ -17,8 +17,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isLoggedIn = computed(() => !!token.value);
 
-  async function login(credentials) {
-    const data = await authApi.login(credentials);
+  async function login(credentials, config) {
+    const data = await authApi.login(credentials, config);
     token.value = data.token;
     user.value = data.user;
     // 仅保留到当前标签页；存储不可用时 authSession 自动降级为内存态。

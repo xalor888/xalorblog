@@ -22,7 +22,7 @@
 - 前端：`web/`（Vue 3 + Vite + Pinia，双入口 `index.html`=博客、`home.html`=主页；`src/views` 前台，`src/views/admin` 后台）。
 - 后端：`server/`（Express + Knex + MySQL；`src/routes`、`src/middleware`、`src/utils`）。
 - 模块地图/门禁清单：`docs/CODE_MAP.md`。
-- 构建（含 49 道门禁）：`cd web && npm run build`
+- 构建（含 50 道门禁）：`cd web && npm run build`
 - 服务端离线测试：`cd server && npm test`（88 个套件，约 70s，零 DB）
 - 集成测试（需一次性库）：`cd server && DB_NAME=xalor_blog_scratch npm run test:all`
 - 端到端冒烟：`cd server && npm run e2e`（自起服务，只读）
@@ -40,7 +40,7 @@
 - 最大 JS：`markdown` 250KB raw / 81KB gz；`vendor` 109KB / 41KB gz；`el-date-picker` 89KB / 25KB gz；`el-table` 84KB / 28KB gz；`markdown2` 85KB / 28KB gz。
 - 最大 CSS：markdown 49KB raw / 11KB gz；ArticleDetail 34KB / 6.4KB gz。
 - 源站 API `/api/anti/puzzle` 本地 2ms；上海→ESA 边缘 TTFB 0.45–1.35s（网络主导，非应用瓶颈）。
-- 测试（基线时）：`npm test` PASS（含 1326 条 WAF 变体）；构建 39 步全过。当前为 88 个离线套件 / 49 道门禁。
+- 测试（基线时）：`npm test` PASS（含 1326 条 WAF 变体）；构建 39 步全过。当前为 88 个离线套件 / 50 道门禁。
 - 现有 AI：公开问答仅 `search_site_articles` / `search_web` 两个工具、最多 2 轮；后台 AI 面板是聊天 + 图片/文章工具，无持久记忆、无使用观测。
 
 ## 5. 验收清单（全部满足才算 COMPLETE）
