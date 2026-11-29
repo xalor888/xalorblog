@@ -761,3 +761,36 @@
     后续同步 `server/` 后必须显式修属主/权限，不能只修 `web/dist`。
 - 限制：PoW 变便宜后，脚本单次取票成本从秒级降到几十毫秒；真正拦住批量抓取的是
   签名票据 + 限流 + 信誉封禁 + 刮取窗，这几项本轮未削弱。
+
+## Round 18 — 后台窄屏修复 + 手记点赞解除单 IP 冷却（2026-11-29）
+- 支柱：U 可用性（后台在手机上可操作）+ 产品决策（点赞可无限点）。
+- 触发：
+  1. 后台友链「通过」单条报「非法状态」，而顶部「全部通过」成功。
+  2. 后台图片管理在手机端错位：复制/删除按钮 absolute + hover 才出现，直接压在文件名行上；
+     搜索框写死 180px 把「上传/清理」挤成参差两行；`minmax(150px,1fr)` 在 360px 屏上只能放一列，
+     缩略图被拉成巨图。
+  3. 用户要求手记点赞不做单 IP 限制、可无限点。
+- 根因（友链）：
+  - 移动端卡片动作 key 是 UI 语义 `approve` / `reject`，`onMobileAction` 直接把 key 当状态传给接口，
+    发出 `{status:'approve'}`；服务端 `REVIEW_STATUS = ['pending','approved','rejected']` 校验失败 → 「非法状态」。
+  - 「全部通过」走独立的 `/links/approve-all`，内部直接写 `approved`，不经过该校验，所以成功。
+  - `MessageManage.vue` 有同一处复制粘贴缺陷（留言单条通过同样会 400）。
+- 改动：
+  1. `LinkManage.vue` / `MessageManage.vue`：`onMobileAction` 显式映射 `approve→approved`、`reject→rejected`、`pending→pending`。
+  2. `web/scripts/test-admin-mobile.mjs`：新增判据「卡片动作 key 不得直接当状态传」，含正反例自检；
+     覆盖 LinkManage / MessageManage / CommentManage 三个页面。
+  3. `ImageManage.vue`：卡片改纵向 flex；操作行由 absolute+hover 改为常驻底部行（触控 ≥36px，窄屏 ≥38px 且等宽）；
+     搜索框改 class 上限 180px、窄屏占满一行；窄屏网格固定两列；缩略图按钮 absolute 铺满，严格 1:1 裁剪。
+  4. `server/src/routes/notes.js`：删除手记点赞的 `canLike` 冷却（不再 429、不再记信誉）；
+     文章点赞的 10 秒窗口保持不变。票据 + X-Sig + 一次性 nonce + 全局限流仍在外层生效。
+  5. `NoteCard.vue` / `NoteDetail.vue`：去掉 `liked` 锁，只保留在途请求门闩；成功后 320ms 高亮反馈。
+     按钮补 `aria-label="点赞这条手记"`。
+  6. 测试同步：`notes.test.js` 断言「连续点赞计数 +1 而非 429」；`retryAfter.test.js` 清单 10 → 9；
+     `test-lifecycle-cleanup.mjs` 覆盖点赞高亮定时器的卸载清理。
+- 证据：
+  - `cd web && npm run build` → exit 0，49 道门禁全过（含 `test-admin-mobile` 65/0）。
+  - `cd server && npm test` → exit 0；`retryAfter` 10/0、`likeGuard` 14/0、`notesCrypto` 9/0。
+  - 集成链 `notes.test.js` 需 DB + 3000 端口，本轮未跑；生产验证见下。
+- 部署（直连 `ssh xalor-sv`，未走代理）：
+  - 含上一轮 `e679af3` 的未发布改动（移动端友链/留言状态映射 + 图片管理窄屏）。
+  - 同步 `web/dist` + `server/src` 后必须 `chown -R root:www-data` + `chmod -R u=rwX,g=rX,o=`。

@@ -31,7 +31,13 @@
 
     <footer class="nc-foot">
       <router-link :to="`/notes/${note.id}`" class="nc-action">查看全文 <XIcon name="ArrowRight" :size="13" /></router-link>
-      <button class="nc-action like" :class="{ liked: liked }" :disabled="liking" @click="onLike">
+      <button
+        class="nc-action like"
+        :class="{ liked: flash }"
+        :disabled="liking"
+        aria-label="点赞这条手记"
+        @click="onLike"
+      >
         <XIcon name="Heart" :size="14" />{{ note.likes || 0 }}
       </button>
     </footer>
@@ -39,7 +45,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import XIcon from '@/components/ui/XIcon.vue';
 import { timeAgo } from '@/utils/format';
 
@@ -50,29 +56,37 @@ const props = defineProps({
   /**
    * 点赞动作（异步函数，由父组件注入）。
    * 用函数 prop 而不是 emit：emit 没有返回值，`await emit(...)` 会立刻 resolve，
-   * 接口失败（如 429 频繁点赞）也会把按钮标记成「已赞」且计数不更新。
-   * 这里 await 真正的请求，失败就不置位，用户可以直接重试。
+   * 接口失败也会被当成成功（计数不更新却显示高亮）。
+   * 这里 await 真正的请求，失败就不给成功反馈，用户可以直接重试。
    */
   likeAction: { type: Function, default: null },
 });
 
-const liked = ref(false);
 const liking = ref(false);
+/** 点成功后的短暂高亮：只是反馈，不是「已赞」锁。手记点赞可以无限点。 */
+const flash = ref(false);
+let flashTimer = null;
 
 const truncated = computed(() => String(props.note.excerpt || '').length >= 200);
 
 async function onLike() {
-  if (liking.value || liked.value || !props.likeAction) return;
+  // 只防同一次请求的在途连点（否则一次双击会发两个请求）。
+  // 不再有 liked 锁：同一个人可以反复点赞，计数照常累加。
+  if (liking.value || !props.likeAction) return;
   liking.value = true;
   try {
     await props.likeAction(props.note);
-    liked.value = true;
+    flash.value = true;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { flash.value = false; }, 320);
   } catch (e) {
-    /* 失败原因由 api 拦截器统一提示（429 会给出「太频繁」） */
+    /* 失败原因由 api 拦截器统一提示 */
   } finally {
     liking.value = false;
   }
 }
+
+onBeforeUnmount(() => clearTimeout(flashTimer));
 </script>
 
 <style scoped>

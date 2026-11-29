@@ -58,7 +58,13 @@
         <NoteImages v-if="images.length" :images="images" class="na-images" />
 
         <footer class="na-foot">
-          <button class="like-btn" :class="{ liked }" :disabled="liking" @click="onLike">
+          <button
+            class="like-btn"
+            :class="{ liked: flash }"
+            :disabled="liking"
+            aria-label="点赞这条手记"
+            @click="onLike"
+          >
             <XIcon name="Heart" :size="16" /> {{ note.likes || 0 }}
           </button>
           <button class="share-btn" @click="copyLink">
@@ -97,8 +103,10 @@ const notFound = ref(false);
 const failed = ref(false);
 /** 读失败的原因文案（429 与其它错误要区分，前者是「稍后再来」而非「坏了」） */
 const failedHint = ref('手记加载失败，请稍后重试。');
-const liked = ref(false);
 const liking = ref(false);
+/** 点成功后的短暂高亮：只是反馈，不是「已赞」锁。手记点赞可以无限点。 */
+const flash = ref(false);
+let flashTimer = null;
 const copied = ref(false);
 const lightboxRef = ref(null);
 
@@ -135,12 +143,15 @@ function reload() {
 }
 
 async function onLike() {
-  if (liking.value || liked.value || !note.value) return;
+  // 只挡在途连点，不再挡「已经赞过」：手记支持反复点赞，计数照常累加
+  if (liking.value || !note.value) return;
   liking.value = true;
   try {
     const data = await noteApi.like(note.value.id);
     note.value.likes = data?.likes ?? note.value.likes;
-    liked.value = true;
+    flash.value = true;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { flash.value = false; }, 320);
   } catch (e) {
     /* 拦截器已提示 */
   } finally {
@@ -175,7 +186,10 @@ async function copyLink() {
   }
 }
 
-onUnmounted(() => clearTimeout(copyTimer));
+onUnmounted(() => {
+  clearTimeout(copyTimer);
+  clearTimeout(flashTimer);
+});
 
 watch(() => route.params.id, (id) => { if (id) load(id); });
 

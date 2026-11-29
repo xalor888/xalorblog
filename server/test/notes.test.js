@@ -4,7 +4,7 @@
  *  1. /api/notes 未持票被闸门拒（与文章同级）
  *  2. 列表只出摘要字段（不含 content），草稿对前台不可见
  *  3. 详情正文 AES-GCM 密文 + 密钥 = HMAC(盐, 票据|note:<id>)，可解密且不等于明文
- *  4. 点赞窗口内第二次 429（复用文章 IP 防刷）
+ *  4. 点赞不设单 IP 冷却：同一来源连续点赞继续累加
  *  5. /api/home/summary 免票可读、字段白名单、不含密钥与手记正文
  *  6. SEO 路由按 Host 派发（xalor.cn 主页版 / blog.xalor.cn 博客版）
  */
@@ -114,11 +114,17 @@ async function suite() {
   r = await c.req('GET', `/api/notes/${draftId}`, { ticket, silent: true });
   assert('草稿详情前台 404', r.status === 404, `status=${r.status}`);
 
-  console.log('\n=== 7. 点赞：防刷 + 跨站来源白名单 ===');
+  console.log('\n=== 7. 点赞：可连续点赞 + 跨站来源白名单 ===');
   r = await c.req('POST', `/api/notes/${pubId}/like`, { ticket, headers: HM });
   assert('首次点赞成功', r.status === 200 && r.body.data.likes >= 1, `status=${r.status}`);
+  const firstLikes = r.body.data.likes;
+  // 手记点赞不做单 IP 冷却：同一来源连续点赞必须继续累加，而不是 429
   r = await c.req('POST', `/api/notes/${pubId}/like`, { ticket, headers: HM, silent: true });
-  assert('窗口内再次点赞 429', r.status === 429, `status=${r.status}`);
+  assert(
+    '连续再次点赞成功且计数 +1（不设单 IP 冷却）',
+    r.status === 200 && r.body.data.likes === firstLikes + 1,
+    `status=${r.status} likes=${r.body && r.body.data && r.body.data.likes}`
+  );
 
   // 生产形态：个人主页域的写请求。
   // 两道白名单都要配，且**两道都容易漏**：

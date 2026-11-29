@@ -66,7 +66,9 @@ console.log('\n【一次性延时也要能取消（连点 / 卸载）】');
   ok('新点击覆盖旧定时器（否则连点两次时提示会提前消失）',
     /clearTimeout\(copyTimer\);\s*\n\s*copyTimer = setTimeout\(/.test(nd));
   ok('卸载时清掉定时器（避免往已卸载组件的 ref 写值）',
-    /onUnmounted\(\(\) => clearTimeout\(copyTimer\)\)/.test(nd));
+    /onUnmounted\(\(\) => \{\s*\n\s*clearTimeout\(copyTimer\);[\s\S]{0,80}clearTimeout\(flashTimer\);/.test(nd));
+  ok('点赞高亮定时器同样可取消（卸载后不再写 flash）',
+    /let flashTimer = null;/.test(nd) && /clearTimeout\(flashTimer\)/.test(nd));
   ok('onUnmounted 已从 vue 引入', /onUnmounted/.test(nd.slice(0, nd.indexOf('export default') > 0 ? nd.indexOf('export default') : 4000)));
 
   const layout = read('views/site/Layout.vue');

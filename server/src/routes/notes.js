@@ -6,7 +6,9 @@
  * - 列表**只出摘要字段**，正文仅通过详情接口以 AES-GCM 密文下发，
  *   密钥 = HMAC(ENC_SALT, 票据|note:<id>) —— 直接复用 utils/crypto.js
  * - 详情走正文刮取窗（与文章共用 noteArticleRead 分桶，键为 note:<id>）
- * - 点赞沿用文章的 IP 维度防刷（canLike），窗口内重复点赞 429 并计信誉
+ * - 点赞不设单 IP 冷却：同一个人可以连续给同一条手记点赞（产品决定）。
+ *   防滥用靠外层的票据 + X-Sig 签名 + 一次性 nonce + 全局限流（apiLimiter），
+ *   这些在 app.js 上对 /notes 依然生效，脚本无法靠重放请求把计数刷爆。
  */
 
 const express = require('express');
@@ -16,8 +18,6 @@ const { encryptPayload } = require('../utils/crypto');
 const { report } = require('../middleware/ipGuard');
 const { noteArticleRead } = require('../middleware/scrapeGuard');
 const { noteSummary, parseImages } = require('../utils/notes');
-// 与文章共用同一个 IP 维度点赞防刷表（键为 `${ip}:${key}`，note: 前缀不冲突）
-const { canLike } = require('./articles');
 
 const router = express.Router();
 
@@ -137,13 +137,6 @@ router.post('/:id/like', async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return fail(res, '参数不合法');
-    const ip = req.ip || 'unknown';
-    // 防刷键含 note: 前缀：与文章 id 空间隔离，同一 IP 对同一条手记 10 秒内只能赞一次
-    if (!canLike(ip, noteContentKey(id))) {
-      report(ip, 'rate', `LIKE-FLOOD /notes/${id}`);
-      retryAfter(res, 10);
-      return fail(res, '点赞太频繁啦，歇一会儿再点吧', 429);
-    }
     const row = await db('notes').where('id', id).select('id', 'status').first();
     if (!row || row.status !== 'published') return notFound(res, '手记不存在');
     await db('notes').where('id', id).increment('likes', 1);

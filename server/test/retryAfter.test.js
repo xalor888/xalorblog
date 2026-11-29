@@ -50,7 +50,7 @@ console.log('\n【A. 每一处 429 都给了等待时长】');
       if (!/retryAfter\s*\(|Retry-After/.test(window)) offenders.push(`${f}:${i + 1} ${line.trim().slice(0, 60)}`);
     });
   }
-  ok(`扫到 ${sites.length} 处 429（含 fail(res,...,429) 写法）`, () => assert.ok(sites.length >= 10, `只扫到 ${sites.length} 处`));
+  ok(`扫到 ${sites.length} 处 429（含 fail(res,...,429) 写法）`, () => assert.ok(sites.length >= 9, `只扫到 ${sites.length} 处`));
   ok('每一处都带 retryAfter(...)', () => {
     assert.deepStrictEqual(offenders, [], offenders.join(' | '));
   });
@@ -85,13 +85,14 @@ console.log('\n【B. 助手本身：秒数取整、至少 1、字符串头】');
   });
 }
 
-console.log('\n【C. 已知的 8 个 429 点清单与扫描一致】');
+console.log('\n【C. 已知的 9 个 429 点清单与扫描一致】');
 {
-  // 10 处：articles×2（阅读限流 + 点赞）、notes×2、comments×2（重复内容 + 点赞）、
+  // 9 处：articles×2（阅读限流 + 点赞）、notes×1（正文刮取窗）、comments×2（重复内容 + 点赞）、
   // messages×1（重复内容）、home×1（摘要限流）、ai×1（并发）、auth×1（登录锁定）
+  // 手记点赞已按产品要求去掉单 IP 冷却，因此 notes.js 少一处 429
   const KNOWN = [
     'ai.js', 'articles.js', 'articles.js', 'auth.js', 'comments.js', 'comments.js',
-    'home.js', 'messages.js', 'notes.js', 'notes.js',
+    'home.js', 'messages.js', 'notes.js',
   ].sort();
   const actual = [];
   for (const f of fs.readdirSync(ROUTES)) {
@@ -102,7 +103,7 @@ console.log('\n【C. 已知的 8 个 429 点清单与扫描一致】');
   }
   actual.sort();
   const known = [...KNOWN].sort();
-  ok(`总数仍是 10（新增限流点请同步本文件）`, () => {
+  ok(`总数仍是 9（新增限流点请同步本文件）`, () => {
     assert.strictEqual(actual.length, known.length, `实际 ${actual.length} 处：${actual.join(', ')}`);
   });
   ok('每一处都在清单里', () => {
