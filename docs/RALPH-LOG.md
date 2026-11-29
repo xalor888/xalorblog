@@ -702,5 +702,18 @@
   - 卡片高度：1440 六张全部 134px（等高）；390 下 113–134px（短摘要按内容自适应）。
   - 状态：错误态 560×112px、空态 560×74px、骨架 128px；手机只渲染 3 格骨架。
   - `cd web && npm run build` → exit 0（49 道门禁全过）。
-- 部署（直连 `ssh xalor-sv`，未走代理）：见本轮提交后的线上验收记录。
+  - 首屏（gzip）：blog 165.3KB / home 130.3KB / admin 134.4KB；最大初始 chunk 51.7KB。
+- 部署（直连 `ssh xalor-sv`，未走代理，未经过任何代理环境变量）：
+  - 备份：DB + uploads + env `20261129_095730`，release `pre-20261129_095730.tgz`（1.5MB）。
+  - `rsync -az --delete --rsync-path="sudo rsync" web/dist/`；属主 `root:www-data`；`systemctl restart xalor-blog` → active。
+  - 本地与生产 `main-DEQP6kDp.js` MD5 一致（`b118a73e011cdd322248cd1e8b7268ac`）。
+- 线上验收（`https://xalor.cn`，hash 路由）：
+  | 视口 | 首页容器 | 首页错误态 | `/ #/notes` 错误态 | 横向溢出 |
+  |---|---:|---:|---:|---:|
+  | 1440 | 1120px 居中 | 560×112px | 560×114px | 0 |
+  | 1024 | 1024px | 560×112px | 560×114px | 0 |
+  | 390 | 390px | 320×112px | 350×114px | 0 |
+  - `/` 200（0.57s）、`/#/notes` 200（0.47s）；`/api/health/ready` → `{"status":"ok","db":"up"}`。
+  - headless 浏览器会触发反爬「访问被拒绝」toast 与 API 失败，属预期的票据闸门，不是 UI 故障；
+    布局测量用 Playwright `bounding_box`（绕过页面反调试对 `evaluate` 的拦截）。
 - 限制：生产手记为 0，线上只能验证空态、骨架与容器宽度；三列真实卡片观感由本地同源样式渲染验证。
