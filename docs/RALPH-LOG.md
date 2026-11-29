@@ -716,4 +716,7 @@
   - `/` 200（0.57s）、`/#/notes` 200（0.47s）；`/api/health/ready` → `{"status":"ok","db":"up"}`。
   - headless 浏览器会触发反爬「访问被拒绝」toast 与 API 失败，属预期的票据闸门，不是 UI 故障；
     布局测量用 Playwright `bounding_box`（绕过页面反调试对 `evaluate` 的拦截）。
+  - 验收期间 headless 多次裸调 `/api/home/summary`，被 `ipGuard` 记 `SCANNER` 并临时封禁本机出口 IP
+    （15 分钟，`banned_until 10:13:22`）；到期后自动恢复 200，无需人工解封。
+    生产防护按设计工作：裸 GET 公开接口本来就需要 PoW 票据，验收脚本不应直接打接口。
 - 限制：生产手记为 0，线上只能验证空态、骨架与容器宽度；三列真实卡片观感由本地同源样式渲染验证。
