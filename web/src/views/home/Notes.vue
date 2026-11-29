@@ -8,7 +8,7 @@
       </header>
 
       <div v-if="loading && !list.length" class="skeleton-list">
-        <div v-for="i in 4" :key="i" class="skeleton"></div>
+        <div v-for="i in 6" :key="i" class="skeleton"></div>
       </div>
 
       <div v-else-if="failed" class="state-error" role="alert">
@@ -148,10 +148,29 @@ onMounted(() => {
   font-size: 13.5px;
   color: var(--text-3);
 }
-.note-list { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.skeleton-list { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.note-list,
+.skeleton-list {
+  display: grid;
+  gap: 10px;
+  /* 与主页一致：手机 1 列、≥740 两列、≥1100 三列；单列限制 560px */
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
+  margin-inline: auto;
+}
+@media (min-width: 740px) {
+  .note-list,
+  .skeleton-list {
+    max-width: none;
+    margin-inline: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .note-list,
+  .skeleton-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .skeleton {
-  height: 116px;
+  height: 128px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
@@ -167,8 +186,12 @@ onMounted(() => {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 22px 16px;
-  border: 1px solid var(--danger);
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 20px 16px;
+  /* 整圈高饱和红边在浅底上过于抢眼；用 35% 的警示色描边，
+     仍能与「还没有手记」的虚线空态区分，但不再像一条报错横幅。 */
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
   border-radius: var(--radius);
   background: var(--card);
   text-align: center;
@@ -177,7 +200,9 @@ onMounted(() => {
 .state-error p { margin: 0; font-size: 13px; color: var(--text-2); }
 
 .empty {
-  padding: 28px 20px;
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 24px 20px;
   text-align: center;
   display: flex;
   align-items: center;
@@ -212,12 +237,8 @@ onMounted(() => {
   color: var(--text-3);
   font-family: var(--font-mono);
 }
-@media (min-width: 960px) {
-  .note-list,
-  .skeleton-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 959px) {
-  .skeleton-list > :nth-child(n + 3) { display: none; }
+@media (max-width: 739px) {
+  .skeleton-list > :nth-child(n + 4) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .spin { animation: none; }

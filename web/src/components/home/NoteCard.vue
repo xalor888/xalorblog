@@ -1,7 +1,7 @@
 <template>
   <article class="note-card sg-liquid" :class="{ pinned: note.is_pinned }">
     <header class="nc-head">
-      <img class="nc-avatar" :src="avatar" alt="" width="28" height="28" loading="lazy" decoding="async" />
+      <img class="nc-avatar" :src="avatar" alt="" width="26" height="26" loading="lazy" decoding="async" />
       <div class="nc-who">
         <span class="nc-name">{{ authorName }}</span>
         <span class="nc-meta">
@@ -81,7 +81,7 @@ async function onLike() {
   flex-direction: column;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
-  padding: 11px 13px 7px;
+  padding: 9px 11px 5px;
   background: var(--card-trans);
   box-shadow: var(--shadow-1);
   transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
@@ -97,11 +97,11 @@ async function onLike() {
 .nc-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 .nc-avatar {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-sm);
   object-fit: cover;
   border: 1px solid var(--border);
@@ -113,7 +113,7 @@ async function onLike() {
   min-width: 0;
 }
 .nc-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 620;
   color: var(--text);
   /* 卡片头部显示的是「站名」——后台可填的自由文本。
@@ -128,7 +128,7 @@ async function onLike() {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-3);
 }
 .nc-loc {
@@ -158,25 +158,27 @@ async function onLike() {
 
 .nc-body {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  /* 缩略图与摘要首行对齐：短摘要不该被垂直居中到缩略图中线，
+     同一行里的卡片正文起始线才会一致。 */
+  align-items: flex-start;
+  gap: 9px;
   text-decoration: none;
   color: inherit;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 .nc-excerpt {
   margin: 0;
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 13.1px;
+  line-height: 1.55;
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
-  /* 摘要最多 3 行：列表要能「扫一眼」，全文留给详情页。
-     不截断的话，一条长手记会把同行的另一张卡衬出半屏空白。 */
+  /* 摘要最多 2 行：列表只负责「扫一眼」，全文留给详情页。
+     三行会把每张卡撑到约 150px，三列时整块版面显得又高又空。 */
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -186,8 +188,8 @@ async function onLike() {
 }
 .nc-cover {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -215,14 +217,14 @@ async function onLike() {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 4px;
-  padding-top: 2px;
+  margin-top: 2px;
+  padding-top: 1px;
 }
 .nc-action {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  min-height: 26px;
   padding: 3px 7px;
   border: none;
   border-radius: 999px;
@@ -241,16 +243,16 @@ async function onLike() {
 .nc-action.like.liked { color: var(--accent-text); }
 .nc-action:disabled { cursor: default; opacity: 0.8; }
 
-/* 两列网格按行等高：这时才让摘要区吃掉剩余高度、操作条贴底。
-   单列时卡片按内容自适应，否则一行摘要的卡会被拉出几十像素空白。 */
-@media (min-width: 960px) {
+/* 多列网格按行等高：摘要区吃掉剩余高度、操作条贴底。
+   单列（手机）时仍按内容自适应，否则一行摘要会被拉出几十像素空白。 */
+@media (min-width: 720px) {
   .nc-body { flex: 1; }
   .nc-foot { margin-top: auto; }
 }
 
 @media (max-width: 640px) {
-  .note-card { padding: 10px 12px 6px; }
-  .nc-excerpt { font-size: 13.5px; line-height: 1.6; }
-  .nc-cover { width: 46px; height: 46px; }
+  .note-card { padding: 9px 10px 5px; }
+  .nc-excerpt { font-size: 13.1px; line-height: 1.55; }
+  .nc-cover { width: 42px; height: 42px; }
 }
 </style>

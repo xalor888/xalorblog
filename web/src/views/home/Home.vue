@@ -61,7 +61,7 @@
         </header>
 
         <div v-if="notesLoading" class="skeleton-list">
-          <div v-for="i in 4" :key="i" class="skeleton"></div>
+          <div v-for="i in 6" :key="i" class="skeleton"></div>
         </div>
         <div v-else-if="notesFailed" class="notes-error" role="alert">
           <p>手记加载失败，可能是网络波动或服务暂时不可用</p>
@@ -506,7 +506,7 @@ onMounted(() => {
 /* ============ 版块：内容层用实色卡片，不用玻璃 ============ */
 .block {
   margin-top: 16px;
-  padding: 16px;
+  padding: 14px;
   border-radius: 18px;
   border: 1px solid var(--border);
   background: var(--card);
@@ -516,7 +516,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .block-head h2 {
   display: inline-flex;
@@ -548,10 +548,32 @@ onMounted(() => {
 }
 .block-more:hover { color: var(--accent-text); }
 
-.note-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-.skeleton-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.note-list,
+.skeleton-list {
+  display: grid;
+  gap: 9px;
+  /* 明确三档而不是 auto-fill：1024 下 auto-fill 会排成三列、每列只有 309px，
+     正文挤成窄条；这里 1024 仍两列（约 480px），≥1100 的三列只给宽屏。 */
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
+  margin-inline: auto;
+}
+/* 740 而不是 720：720 下两列每列只有 319px，比手机单列还窄一截；
+   740 起每列约 331px，宽度不再往回缩。 */
+@media (min-width: 740px) {
+  .note-list,
+  .skeleton-list {
+    max-width: none;
+    margin-inline: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .note-list,
+  .skeleton-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .skeleton {
-  height: 92px;
+  height: 128px;
   border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
   background-size: 200% 100%;
@@ -566,6 +588,10 @@ onMounted(() => {
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  /* 一条两行的提示不需要铺满 1120px 的版面：收窄到正文阅读宽度并居中，
+     否则空态本身又变成一块「大框」。 */
+  max-width: 560px;
+  margin-inline: auto;
   padding: 22px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -577,7 +603,9 @@ onMounted(() => {
 
 .empty {
   margin: 0;
-  padding: 26px 16px;
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 24px 16px;
   text-align: center;
   font-size: 13px;
   color: var(--text-3);
@@ -705,18 +733,15 @@ onMounted(() => {
 
 /* ============ 窄屏：环收小一档，其余照旧 ============ */
 @media (min-width: 960px) {
-  .note-list,
-  .skeleton-list,
   .post-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .post-list { gap: 6px; }
 }
 
-/* 单列时只留两张骨架：四张会撑出 400px 的空白等新区，
-   而单列下内容区本来就只有两屏可见高度。 */
-@media (max-width: 959px) {
-  .skeleton-list > :nth-child(n + 3) { display: none; }
+/* 手机单列只留三格骨架，六格会先撑出一屏空白再被内容替换 */
+@media (max-width: 739px) {
+  .skeleton-list > :nth-child(n + 4) { display: none; }
 }
 
 @media (max-width: 900px) {
