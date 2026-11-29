@@ -780,7 +780,7 @@ router.post('/articles/admin/import', async (req, res) => {
 router.get('/drafts/:articleId', asyncGuard(async (req, res) => {
   const key = Number(req.params.articleId);
   if (!Number.isInteger(key) || key < 0) return fail(res, '文章 ID 不合法');
-  const row = await db('article_drafts').where({ article_id: key, user_id: req.user.id }).first();
+  const row = await db('article_drafts').where({ article_id: key, user_id: req.user.sub }).first();
   if (!row) return ok(res, { draft: null });
   return ok(res, {
     draft: {
@@ -817,7 +817,7 @@ router.put('/drafts/:articleId', asyncGuard(async (req, res) => {
     const exists = await db('articles').where('id', key).first('id');
     if (!exists) return notFound(res, '文章不存在');
   }
-  const current = await db('article_drafts').where({ article_id: key, user_id: req.user.id }).first('rev');
+  const current = await db('article_drafts').where({ article_id: key, user_id: req.user.sub }).first('rev');
   if (current && !shouldApplyDraft(Number(current.rev), normalized.rev)) {
     return ok(res, { applied: false, rev: Number(current.rev) }, '草稿版本较旧，已忽略');
   }
@@ -834,9 +834,9 @@ router.put('/drafts/:articleId', asyncGuard(async (req, res) => {
     updated_at: db.fn.now(),
   };
   if (current) {
-    await db('article_drafts').where({ article_id: key, user_id: req.user.id }).update(payload);
+    await db('article_drafts').where({ article_id: key, user_id: req.user.sub }).update(payload);
   } else {
-    await db('article_drafts').insert({ ...payload, article_id: key, user_id: req.user.id });
+    await db('article_drafts').insert({ ...payload, article_id: key, user_id: req.user.sub });
   }
   return ok(res, { applied: true, rev: normalized.rev }, '草稿已保存');
 }));
@@ -845,7 +845,7 @@ router.put('/drafts/:articleId', asyncGuard(async (req, res) => {
 router.delete('/drafts/:articleId', asyncGuard(async (req, res) => {
   const key = Number(req.params.articleId);
   if (!Number.isInteger(key) || key < 0) return fail(res, '文章 ID 不合法');
-  await db('article_drafts').where({ article_id: key, user_id: req.user.id }).del();
+  await db('article_drafts').where({ article_id: key, user_id: req.user.sub }).del();
   return ok(res, { article_id: key }, '草稿已清理');
 }));
 
@@ -2772,7 +2772,7 @@ router.post('/ai/test', async (req, res) => {
 /** 后台会话列表（最近 30 条，只给标题与统计，不带正文） */
 router.get('/ai/sessions', asyncGuard(async (req, res) => {
   const rows = await db('ai_sessions')
-    .where({ kind: 'admin', user_id: req.user.id })
+    .where({ kind: 'admin', user_id: req.user.sub })
     .orderBy('last_active_at', 'desc')
     .limit(30)
     .select('id', 'title', 'message_count', 'last_active_at', 'created_at');
@@ -2784,7 +2784,7 @@ router.post('/ai/sessions', asyncGuard(async (req, res) => {
   const title = String(req.body?.title || '').trim().slice(0, MAX_TITLE_CHARS) || '新会话';
   const [id] = await db('ai_sessions').insert({
     kind: 'admin',
-    user_id: req.user.id,
+    user_id: req.user.sub,
     title,
     message_count: 0,
     last_active_at: db.fn.now(),
@@ -2796,7 +2796,7 @@ router.post('/ai/sessions', asyncGuard(async (req, res) => {
 router.get('/ai/sessions/:id', asyncGuard(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
-  const row = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id }).first();
+  const row = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.sub }).first();
   if (!row) return notFound(res, '会话不存在');
   const rows = await db('ai_messages').where({ session_id: id }).orderBy('seq', 'asc')
     .select('seq', 'role', 'content', 'tool_calls', 'tool_call_id', 'meta', 'created_at');
@@ -2817,7 +2817,7 @@ router.patch('/ai/sessions/:id', asyncGuard(async (req, res) => {
   if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
   const title = String(req.body?.title || '').trim().slice(0, MAX_TITLE_CHARS);
   if (!title) return fail(res, '标题不能为空');
-  const n = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id })
+  const n = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.sub })
     .update({ title, updated_at: db.fn.now() });
   if (!n) return notFound(res, '会话不存在');
   return ok(res, { id, title }, '已重命名');
@@ -2827,7 +2827,7 @@ router.patch('/ai/sessions/:id', asyncGuard(async (req, res) => {
 router.delete('/ai/sessions/:id', asyncGuard(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
-  const n = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id }).del();
+  const n = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.sub }).del();
   if (!n) return notFound(res, '会话不存在');
   return ok(res, { id }, '已删除会话');
 }));
@@ -2842,7 +2842,7 @@ router.delete('/ai/sessions/:id', asyncGuard(async (req, res) => {
 router.put('/ai/sessions/:id/messages', asyncGuard(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return fail(res, '会话 id 不合法');
-  const row = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.id }).first();
+  const row = await db('ai_sessions').where({ id, kind: 'admin', user_id: req.user.sub }).first();
   if (!row) return notFound(res, '会话不存在');
 
   const normalized = normalizeSessionMessages(req.body?.messages);

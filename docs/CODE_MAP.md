@@ -716,7 +716,7 @@ test-gate-integrity      **元门禁**：每道门禁能让 build 变红、在�
 
 | 门禁 | 防什么 |
 |---|---|
-| `adminAuthz.test.js`（9 条） | 后台路由必须全部排在 `authRequired` + 角色闸之后；新增路由若写到守卫上面，立刻红 |
+| `adminAuthz.test.js`（12 条） | 后台路由必须全部排在 `authRequired` + 角色闸之后；新增路由若写到守卫上面，立刻红；后台路由不得使用不存在的 `req.user.id`（主键在 `req.user.sub`，否则草稿/AI 会话接口 500） |
 | `wafBodyGuard.test.js`（13 条） | 「技术文章能发布」与「单发载荷被拦」两件事同时成立 |
 | `writePath.test.js`（20 条，集成链） | 写入 → 缓存失效 → 前台可见这条链路 |
 
@@ -728,7 +728,7 @@ test-gate-integrity      **元门禁**：每道门禁能让 build 变红、在�
 
 | 项 | 结论 / 改动 | 防线 |
 |---|---|---|
-| Q7 冗余索引 | `sessions.idx_sessions_jti`（被 PRIMARY 完全覆盖）、`visits.idx_visits_day`（被 `visits_day_unique` 覆盖）、`visit_uv.idx_visit_uv_day`（被 `(day,h)` **左前缀**覆盖）—— 三条都可删。更糟的是 `migrate.js` 一直在**新建**它们 | `redundantIndex.test.js`（含左前缀三例）、`migrateRun.test.js`（新库不得有这三条 + 覆盖索引列序） |
+| Q7 冗余索引 | `sessions.idx_sessions_jti`（被 PRIMARY 完全覆盖）、`visits.idx_visits_day`（被 `visits_day_unique` 覆盖）、`visit_uv.idx_visit_uv_day`（被 `(day,h)` **左前缀**覆盖）—— 三条都可删。更糟的是 `migrate.js` 一直在**新建**它们 | `redundantIndex.test.js`（含左前缀三例 + 草稿唯一键迁移计划 12 条，共 33 条）、`migrateRun.test.js`（新库不得有这三条 + 覆盖索引列序 + 草稿键必须是 `(user_id, article_id)`，共 45 条） |
 | 基线成了门禁 | `bench-read-paths.js` 增加 BUDGET（冷/热 SQL 与体积）与 `--assert`；未登记用例即失败 | `npm run bench:assert`、`benchExplains.test.js` |
 | 基线的 SQL 是假的 | 手记那条 EXPLAIN 用的是 `order by id desc`（站点从不执行的语句），连续十几轮误报 filesort | `benchExplains.test.js` 校验 EXPLAIN 与路由排序键同形 |
 | SSRF 闸门可绕 | `2130706433` / `127.1` / `0x7f.0.0.1` / `0177.0.0.1` 全部被判成公网（URL 会归一化成 127.0.0.1） | `netGuard.test.js`【G】六种写法 + 公网对照 |

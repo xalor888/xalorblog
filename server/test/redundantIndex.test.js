@@ -11,7 +11,7 @@
  */
 
 // 直接 require 纯函数模块：不再经过 migrate.js，因此不需要 DB_PASSWORD 占位符
-const { classifyRedundantIndex } = require('../src/utils/indexAnalysis');
+const { classifyRedundantIndex, planDraftKeyMigration } = require('../src/utils/indexAnalysis');
 
 let pass = 0, fail = 0;
 function ok(name, cond, detail = '') {
@@ -137,6 +137,93 @@ console.log('\n=== E. 源码契约：migrate 不再建重复索引 ===');
   ok('sessions.idx_sessions_jti 改为删除（jti 本身就是主键）',
     /dropRedundantIndex\('sessions',\s*'idx_sessions_jti',\s*'PRIMARY'\)/.test(code)
     && !/ensureIndex\('sessions',\s*'idx_sessions_jti'/.test(code));
+}
+
+console.log('\n=== F. 草稿唯一键迁移计划（article_id 全局唯一 → (user_id, article_id)） ===');
+{
+  const draftRow = (key, col, seq, unique) => row(key, col, seq, unique);
+  const idx = (rows) => planDraftKeyMigration(rows);
+
+  const oldOnly = [
+    draftRow('PRIMARY', 'id', 1, true),
+    draftRow('article_drafts_article_id_unique', 'article_id', 1, true),
+    draftRow('idx_article_drafts_user', 'user_id', 1, false),
+  ];
+  {
+    const p = idx(oldOnly);
+    ok('仅旧键 → 建目标键并删旧键',
+      p.create === true && p.drop.length === 1 && p.drop[0] === 'article_drafts_article_id_unique',
+      JSON.stringify(p));
+    ok('仅旧键 → 理由点名两个形态', /article_id/.test(p.reason) && /user_id/.test(p.reason), p.reason);
+  }
+
+  const targetOnly = [
+    draftRow('PRIMARY', 'id', 1, true),
+    draftRow('article_drafts_user_article_unique', 'user_id', 1, true),
+    draftRow('article_drafts_user_article_unique', 'article_id', 2, true),
+    draftRow('idx_article_drafts_user', 'user_id', 1, false),
+  ];
+  {
+    const p = idx(targetOnly);
+    ok('目标键已存在且无旧键 → 完全不动（幂等 no-op）',
+      p.create === false && p.drop.length === 0, JSON.stringify(p));
+  }
+
+  {
+    const p = idx([draftRow('PRIMARY', 'id', 1, true)]);
+    ok('两者都无 → 保守不动（不敢凭空加约束）',
+      p.create === false && p.drop.length === 0, JSON.stringify(p));
+    ok('两者都无 → 理由说明「不敢动」', /不敢动/.test(p.reason), p.reason);
+  }
+
+  {
+    const both = [...targetOnly, draftRow('article_drafts_article_id_unique', 'article_id', 1, true)];
+    const p = idx(both);
+    ok('两者都有 → 只删旧键，不再建新键',
+      p.create === false && p.drop.length === 1 && p.drop[0] === 'article_drafts_article_id_unique',
+      JSON.stringify(p));
+  }
+
+  {
+    const p = idx([]);
+    ok('空 rows → no-op', p.create === false && p.drop.length === 0, JSON.stringify(p));
+    ok('null/非数组 → no-op 而不是抛错', (() => {
+      const q = planDraftKeyMigration(null);
+      return q.create === false && q.drop.length === 0;
+    })());
+  }
+
+  {
+    // 复合键列序反了（article_id,user_id）不算目标键：右前缀支撑不了「某用户某篇」的等值查找
+    const reversed = [
+      draftRow('k_rev', 'article_id', 1, true),
+      draftRow('k_rev', 'user_id', 2, true),
+      draftRow('article_drafts_article_id_unique', 'article_id', 1, true),
+    ];
+    const p = idx(reversed);
+    ok('(article_id,user_id) 列序不算目标键 → 仍会建目标键、只删单列旧键',
+      p.create === true && p.drop.length === 1
+      && p.drop[0] === 'article_drafts_article_id_unique', JSON.stringify(p));
+  }
+
+  {
+    // 单列普通索引 article_id 不能当成"旧唯一键"删：删了会丢查询索引
+    const nonUnique = [
+      draftRow('idx_article_id', 'article_id', 1, false),
+      draftRow('idx_article_drafts_user', 'user_id', 1, false),
+    ];
+    const p = idx(nonUnique);
+    ok('单列**普通**索引 article_id 不会被误删',
+      p.create === false && p.drop.length === 0, JSON.stringify(p));
+  }
+
+  {
+    const p = idx(oldOnly);
+    ok('自检：同一份输入两次结果一致（纯函数）',
+      JSON.stringify(p) === JSON.stringify(idx(oldOnly)));
+    ok('自检：不会原地修改传入 rows',
+      oldOnly.length === 3 && oldOnly[1].Key_name === 'article_drafts_article_id_unique');
+  }
 }
 
 console.log(`\nredundantIndex 套件结果: ${pass} 通过, ${fail} 失败`);

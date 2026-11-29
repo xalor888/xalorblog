@@ -2,7 +2,7 @@
  * 数据库建表脚本：确保所有表存在（幂等，可重复执行）
  */
 const db = require('./db');
-const { classifyRedundantIndex } = require('./utils/indexAnalysis');
+const { classifyRedundantIndex, planDraftKeyMigration } = require('./utils/indexAnalysis');
 // 枚举的**唯一来源**是 utils/enums.js（运行时校验与展示都读它）。
 // schema 里的 `t.enum(...)` 曾经把同一份取值各写一遍（5 处 / 2 组），于是「改常量忘迁移」
 // 与「改迁移忘常量」都能让状态集合悄悄分叉 —— 而现在两边同源，分不出岔。
@@ -23,6 +23,32 @@ async function dropRedundantIndex(table, indexName, keeperName) {
   }
   await db.raw(`ALTER TABLE \`${table}\` DROP INDEX \`${indexName}\``);
   console.log(`[migrate] ${table}.${indexName} 已删除（${verdict.reason}，省一次写放大）`);
+}
+
+/**
+ * 草稿唯一键自愈：`article_id` 全局唯一 → `(user_id, article_id)` 复合唯一。
+ *
+ * 老库建表时 `article_id` 是 `.unique()`，而接口按 `(article_id, user_id)` 隔离，
+ * 于是第二个管理员编辑同一篇文章（或同一个人开第二个新稿标签页之外的冲突场景）
+ * 会撞唯一键、保存直接 500。这里按 `planDraftKeyMigration` 的判定做替换，
+ * 目标形态下不产生任何 DDL —— 部署每次都会跑 migrate，必须保证可重复执行。
+ */
+async function ensureDraftUserScopedKey() {
+  const exists = await db.schema.hasTable('article_drafts');
+  if (!exists) return;
+  const rows = await db.raw('SHOW INDEX FROM `article_drafts`').then(([r]) => r);
+  const plan = planDraftKeyMigration(rows);
+  if (!plan.drop.length && !plan.create) return;
+  // 先建新键再删旧键：中途失败时旧约束仍在，不会出现「没有任何唯一键」的窗口。
+  // 新键与旧键可以短暂共存（旧键在 article_id 上，新键在 user_id+article_id 上），
+  // 共存期间写入更严格而非更宽松，是安全方向。
+  if (plan.create) {
+    await db.raw('ALTER TABLE `article_drafts` ADD UNIQUE KEY `article_drafts_user_article_unique` (`user_id`, `article_id`)');
+  }
+  for (const name of plan.drop) {
+    await db.raw(`ALTER TABLE \`article_drafts\` DROP INDEX \`${name}\``);
+  }
+  console.log(`[migrate] article_drafts 唯一键已迁移（${plan.reason}）`);
 }
 
 async function migrate() {
@@ -494,7 +520,9 @@ async function migrate() {
   });
 
   // ---------- 编辑器服务端草稿（D4） ----------
-  // 每篇文章最多一份草稿（article_id 唯一，新稿挂 0），rev 做乐观并发。
+  // 每个人每篇文章最多一份草稿（(user_id, article_id) 唯一，新稿挂 0），rev 做乐观并发。
+  // 早期版本把 article_id 建成全局唯一，多管理员场景会撞键；老库由
+  // ensureDraftUserScopedKey() 在索引段自愈。
   // 不建历史版本表：草稿的价值是「找回最后一次」，历史版本会让表随编辑次数线性增长，
   // 而真正需要历史时该用的是文章本身的更新记录，不是自动保存的中间态。
   await db.schema.hasTable('article_drafts').then(async (exists) => {
@@ -503,7 +531,8 @@ async function migrate() {
         t.increments('id').primary();
         // 0 = 还没保存过的新文章。不用 NULL 是因为 MySQL 的 UNIQUE 允许多个 NULL，
         // 那样每个新标签页都会各建一份草稿，永远互相看不见。
-        t.integer('article_id').unsigned().notNullable().defaultTo(0).unique();
+        // 唯一性必须是 (user_id, article_id)：草稿按用户隔离，不能跨用户互斥。
+        t.integer('article_id').unsigned().notNullable().defaultTo(0);
         t.integer('user_id').unsigned().notNullable().references('id').inTable('users').onDelete('CASCADE');
         t.string('title', 200).defaultTo('');
         t.mediumtext('content');
@@ -516,10 +545,12 @@ async function migrate() {
         t.integer('rev').notNullable().defaultTo(0);
         t.timestamp('created_at').defaultTo(db.fn.now());
         t.timestamp('updated_at').defaultTo(db.fn.now());
+        t.unique(['user_id', 'article_id'], { indexName: 'article_drafts_user_article_unique' });
       });
       console.log('[migrate] article_drafts 表已创建');
     }
   });
+  await ensureDraftUserScopedKey();
 
   // ---------- 索引优化（幂等：仅在缺失时创建） ----------
   async function ensureIndex(table, indexName, columns) {
@@ -575,7 +606,7 @@ async function migrate() {
   await ensureIndex('ai_sessions', 'idx_ai_sessions_token', ['token_hash', 'expires_at']);
   await ensureIndex('ai_messages', 'idx_ai_messages_session', ['session_id', 'seq']);
   await ensureIndex('ai_usage', 'idx_ai_usage_created', ['created_at', 'kind']);
-  // 草稿按用户隔离查询（article_id 已由 UNIQUE 覆盖单篇查找）
+  // 草稿按用户隔离查询（(user_id, article_id) 唯一键已覆盖「某用户某篇」的等值查找）
   await ensureIndex('article_drafts', 'idx_article_drafts_user', ['user_id', 'updated_at']);
 
   console.log('[migrate] 所有表已就绪 ✓');

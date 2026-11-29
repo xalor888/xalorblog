@@ -57,4 +57,54 @@ function classifyRedundantIndex(rows, indexName, keeperName) {
   };
 }
 
-module.exports = { classifyRedundantIndex };
+/**
+ * 草稿表唯一键的迁移计划。
+ *
+ * 背景：`article_drafts` 最初把 `article_id` 建成**全局唯一**（`0` 表示新稿槽位），
+ * 但接口读写一律按 `(article_id, user_id)` 隔离 —— 于是两个管理员编辑同一篇文章时，
+ * 第二个人插入会撞 `article_drafts_article_id_unique`，保存直接 500。
+ * 约束应该是 `(user_id, article_id)`：同一个人的同一篇文章只有一份草稿，
+ * 不同人之间互不可见。
+ *
+ * 判定同样偏向"不删"：只在**确认存在**「仅 article_id 的唯一索引」且
+ * **不存在**「(user_id, article_id) 唯一索引」时才给出替换计划；
+ * 结构已经是目标形态时返回空计划，重复执行不产生任何 DDL。
+ *
+ * @param {Array} rows SHOW INDEX FROM article_drafts 的原始行
+ * @returns {{ drop: string[], create: boolean, reason: string }}
+ */
+function planDraftKeyMigration(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const byKey = new Map();
+  for (const r of list) {
+    if (!r || !r.Key_name) continue;
+    if (!byKey.has(r.Key_name)) byKey.set(r.Key_name, []);
+    byKey.get(r.Key_name).push(r);
+  }
+  const colsOf = (rowsOfKey) => rowsOfKey
+    .slice()
+    .sort((a, b) => Number(a.Seq_in_index) - Number(b.Seq_in_index))
+    .map((r) => r.Column_name);
+  const uniques = [...byKey.entries()]
+    .filter(([, rowsOfKey]) => rowsOfKey.every((r) => Number(r.Non_unique) === 0))
+    .map(([name, rowsOfKey]) => ({ name, cols: colsOf(rowsOfKey) }));
+  const hasTarget = uniques.some((u) => u.cols.join(',') === 'user_id,article_id');
+  const articleOnly = uniques
+    .filter((u) => u.cols.length === 1 && u.cols[0] === 'article_id')
+    .map((u) => u.name);
+  // 目标键已存在：只剩「多余的 article_id 单列唯一」要清掉，DDL 仍然幂等。
+  // 新库从建表起就是目标形态，这里 drop 为空、create=false，不产生任何 DDL。
+  if (hasTarget) {
+    return { drop: articleOnly, create: false, reason: '目标唯一键已存在' };
+  }
+  if (!articleOnly.length) {
+    return { drop: [], create: false, reason: '找不到仅 article_id 的唯一索引（不敢动）' };
+  }
+  return {
+    drop: articleOnly,
+    create: true,
+    reason: 'article_id 全局唯一 → (user_id, article_id) 复合唯一',
+  };
+}
+
+module.exports = { classifyRedundantIndex, planDraftKeyMigration };

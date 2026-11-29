@@ -109,6 +109,32 @@ console.log('\n【D. 自检：判据能抓到「路由写到守卫上面」】')
   });
 }
 
+console.log('\n【E. 用户主键必须取 authRequired 实际提供的字段】');
+{
+  /**
+   * authRequired 挂的是 JWT payload（主键在 `sub`），只补了 role/username/nickname，
+   * **没有 `id`**。后台路由若写 `req.user.id`，knex 会收到 undefined 绑定并抛
+   * 「Undefined binding(s)」，接口 500 —— 而单测只测纯函数时完全看不出来。
+   */
+  const AUTH = readFileSync('/Users/xalor/Documents/Xalorblog/server/src/middleware/auth.js', 'utf8');
+  ok('authRequired 填充的是 req.user.sub（不是 req.user.id）', () => {
+    assert.ok(/req\.user\s*=\s*\{[\s\S]{0,160}\.\.\.payload/.test(AUTH),
+      'authRequired 的 req.user 赋值结构变了，需要重新核对主键字段');
+    assert.ok(!/req\.user\.id\b/.test(AUTH), 'authRequired 自身不应依赖 req.user.id');
+  });
+
+  const codeOnly = src.split('\n').map((line) => line.replace(/\/\/.*$/, '')).join('\n');
+  ok('后台路由不出现 req.user.id（会得到 undefined 绑定）', () => {
+    assert.ok(!/req\.user\.id\b/.test(codeOnly),
+      '发现 req.user.id —— 应改为 req.user.sub；否则草稿/AI 会话接口会 500');
+  });
+  ok('自检：坏样本能被抓出', () => {
+    const bad = "db('article_drafts').where({ user_id: req.user.id })";
+    assert.ok(/req\.user\.id\b/.test(bad), '判据失效');
+    assert.ok(!/req\.user\.id\b/.test("db('article_drafts').where({ user_id: req.user.sub })"));
+  });
+}
+
 console.log(`\nadminAuthz 套件结果: ${pass} 通过, ${fail} 失败`);
 if (fail) {
   console.log('\n失败项：');

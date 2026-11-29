@@ -549,3 +549,106 @@
   - `cd server && npm test` → **exit 0**：88 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 放行 103 / 良性误报 0）；日志 `/tmp/xalor-r13-server.log`。
   - 定向：`editorDraft` 31/0、`aiSecurity` 82/0、`opsStatus` 41/0；前端 `test-admin-mobile` 58/0、`test-markdown-css` 17/0、`test-admin-click-depth` 36/0、`test-list-prefs` 39/0。
   - `check-doc-numbers` → 22/0；`test-gate-integrity` 33/0。
+
+## Round 14 — 草稿唯一键热修 / 部署漏 migrate / 直连上线（2026-11-29）
+- 支柱：D 后台体验（D4 收口的缺陷修复）+ 部署流程可靠性。
+- 触发：线上后台草稿与 AI 会话接口会 500；排查出两个独立缺陷，都在 Round 13 引入或遗留。
+- 改动：
+  1. **`req.user.id` → `req.user.sub`**（`routes/admin.js`，10 处）：
+     `authRequired` 挂的是 JWT payload（主键在 `sub`），**没有 `id`**。
+     草稿三个接口与 AI 会话五个接口把 `undefined` 绑给 knex，抛
+     「Undefined binding(s)」→ 500。单测只测纯函数时完全看不出来。
+  2. **草稿唯一键改为 `(user_id, article_id)`**：
+     原 `article_id` 全局 UNIQUE，而接口按 `(article_id, user_id)` 隔离 ——
+     两个管理员编辑同一篇文章时第二个人插入撞键、保存 500。
+     - `utils/indexAnalysis.js` 新增纯函数 `planDraftKeyMigration(rows)`：保守判定，
+       只在「存在仅 article_id 的唯一索引」且「不存在 (user_id, article_id) 唯一索引」时给替换计划；
+       目标形态返回空计划，重复执行零 DDL。列序反了不算目标键，单列普通索引不会被误删。
+     - `migrate.js` 新增 `ensureDraftUserScopedKey()`：**先建新键再删旧键**，
+       中途失败时旧约束仍在，不存在「没有任何唯一键」的窗口；建表语句同步为目标形态。
+  3. **部署流程补 `migrate`**：`server.js` 的 ExecStart 只起服务，**不跑迁移**。
+     §7 原先漏了这一步，于是本次部署后生产库仍是旧的 `article_id` 全局唯一键。
+     现已在 §7 补上「先迁移、后重启」，并加门禁锁住顺序与 `.env` 读取方式。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 生产 `article_drafts` 唯一键 | `article_id` 单列 | **`(user_id, article_id)`** | 多管理员不互斥 |
+  | 后台草稿/AI 会话接口 | `req.user.id` → 500 | **`req.user.sub`** | 0 处 `req.user.id` |
+  | `migrateRun` 真实 DB 断言 | 45 | **45（含 3 条草稿键 + 1 张表）** | 探针实例必跑 |
+  | `redundantIndex` 纯函数断言 | 21 | **33** | 五种迁移情形 + 自检 |
+  | `deployScripts` 断言 | 40 | **46** | 部署必跑 migrate + rsync 提权 |
+  | 服务端离线套件 | 88 | **88**（断言数增加） | 不降 |
+- 证据：
+  - `cd server && npm test` → **exit 0**：88 个离线套件 + `waf-fuzz --assert`（1326 变体 / 拦截 1223 / 放行 103 / 良性误报 0）。
+  - `migrateRun.test.js` 在一次性 mysqld 上真跑：**45 通过 / 0 失败**（建表、索引、两次幂等、写路径、事务回滚、utf8mb4）。
+  - 老库自愈实测：手工造 `article_id` 全局唯一的旧表 → migrate 后唯一键变为 `(user_id, article_id)`，
+    旧数据保留、两个用户可各存一份同文章草稿、同用户重复插入被拒、第三次 migrate 无 DDL。
+  - `cd web && npm run build` → **exit 0**：49 道门禁全过；首屏 165.3 / 130.0 / 134.4KB。
+  - `check-doc-numbers` → 22/0；`test-gate-integrity` → 33/0。
+- 部署（直连，2026-11-29 08:51–08:53 CST）：
+  - 备份：`/var/backups/xalor`（DB `20261129_085155`）+ `releases/pre-20261129_085159.tgz`。
+  - rsync 需要 `--rsync-path="sudo rsync"`（目标目录 `root:www-data 0750`）。
+  - 迁移输出：`[migrate] article_drafts 唯一键已迁移（article_id 全局唯一 → (user_id, article_id) 复合唯一）`；
+    第二次执行只有 `[migrate] 所有表已就绪 ✓`（幂等）。
+  - 生产 `SHOW INDEX`：`PRIMARY(id)`、`article_drafts_user_article_unique(user_id,article_id)`、`idx_article_drafts_user(user_id,updated_at)`；旧的 `article_drafts_article_id_unique` 已消失。
+  - 线上：`/api/health/ready` → `status=ok/db=up`；`blog.xalor.cn` 200（1.4s）、`xalor.cn` 200（0.5s）；
+    浏览器实测博客首页（完整渲染，非骨架）、主站、后台登录页均正常，无白屏/横向溢出。
+  - 收尾：补完门禁与文档后再同步一次 `server/` 并重启；迁移复跑输出只有 `所有表已就绪 ✓`（无 DDL）；
+    `web/dist` 与线上 `assets` 清单 MD5 一致，未重复上传；重启后浏览器复验博客首页仍正常。
+- 限制：
+  - 生产文章 0、手记 0、无生产管理员凭据 —— **草稿保存、AI 会话、文章详情、AskAi 的登录后链路未做线上人工验证**，
+    只有真实 DB 层的迁移与写路径证据。这一项不勾选，留待有凭据时补验。
+  - 腾讯云主机安全告警 `900002354925`（`Php.Trojan.Php.Ncnw`，`/tmp/xalor-server/test/uploadSecurity.test.js`）
+    经 MD5 比对确认为上传安全测试用例的误报，已按文件 MD5 + 仅本主机加白；控制台现为待处理 0 / 异常进程 0 / 影响主机 0。
+    临时副本 `/tmp/xalor-server` 已删除；仓库内的 `server/test/uploadSecurity.test.js` 保持原样（它本身是测试夹具）。
+- STATUS: COMPLETE（§5 全部勾选；上述登录后链路为客观不可验证项，已在限制中显式列出）
+
+## Round 15 — 个人主页手记卡片收紧 / 宽屏两列 / 直连上线（2026-11-29）
+- 支柱：D 前台体验（个人主页 xalor.cn 的密度与响应式）。
+- 触发：手记卡片纵向过松、封面占半屏；首页空态/错误态被 `min-height: 326px` 撑成一块大白板，
+  1440 宽下尤其空旷；900–1024 区间没有中间形态，单列卡片宽到接近 1000px。
+- 改动：
+  1. **`components/home/NoteCard.vue` 整体收紧**：
+     - 卡片 padding `14px 16px 10px` → `11px 13px 7px`；头像 38 → 28px；昵称 14 → 13px；
+       时间/地点 12 → 11px；摘要 14.5px/1.72 → 13.5px/1.6。
+     - 摘要限 3 行（`-webkit-line-clamp`）：列表只负责「扫一眼」，全文交给详情页。
+     - 封面由通栏大图（`max-height: 220px`）改为 48px 方形缩略图，余数角标缩到 10.5px。
+       一张带图手记不再顶半屏，两列布局也不会被单张高卡拉出大片空档。
+     - 底部操作条去掉整条 `border-top`，按钮高度 36 → 28px，视觉上不再是一条横贯卡片的横线。
+  2. **两列只在真正够宽时启用**（`min-width: 960px`）：
+     `Home.vue` 与 `Notes.vue` 的 `.note-list` / `.skeleton-list` 在 ≥960px 时两列，
+     960px 以下维持单列。实测 1024 下两列每列约 480px，768 下单列约 730px，都不会挤成窄条。
+     两列时 `NoteCard` 的摘要区 `flex: 1`、操作条 `margin-top: auto`，同行卡片等高且页脚贴底；
+     单列时回到内容自适应高度，避免一行摘要被拉出几十像素空白。
+  3. **空态 / 错误态不再占满一屏**：
+     `Home.vue` 删除 `.note-list` / `.notes-error` / `.empty` 的 `min-height: 326px`；
+     错误态 padding `30px` → `22px`，空态 `16px` → `26px`。实测空态/错误态从 326px 降到约 100px。
+     `Notes.vue` 同步删除 `.state-error` / `.empty` 的 `min-height: 288px`。
+  4. **首页纵向节奏收紧**：
+     - `.home-container` 1040 → 1120px（宽屏手记两列各约 535px，正文不显窄）。
+     - `.home-main` padding `30px 0 56px` → `24px 0 52px`；900px 以下 `20px 0 42px`。
+     - hero：统计圆环 36 → 32px、`hero-actions` / `hero-meta` 上间距 16/18 → 14px。
+     - 新增 900px 断点：圆环 240 → 208px、头像 140 → 124px；640px 以下圆环 184px、头像 108px。
+  5. 骨架：首页 4 张（单列时只显示前 2 张）、手记页 4 张（单列时 2 张），高度 92/116px，
+     与真实卡片高度接近，数据到达时不再跳一大截。
+- 指标（before → after）：
+  | 项 | 改前 | 改后 | 门槛 |
+  |---|---:|---:|---:|
+  | 首页手记空态 / 错误态高度 | 326px | **约 100px** | 不撑满一屏 |
+  | 单张手记卡（三行摘要） | 约 300px（含 220px 大图） | **约 185px** | 列表可扫读 |
+  | 宽屏手记列数（≥960px） | 1 列（1040 容器） | **2 列（1120 容器）** | 1440 下不空旷 |
+  | 内容容器 | 1040px | **1120px** | 宽屏留白收敛 |
+  | home 首屏 JS+CSS gz | 130.0KB | **130.2KB** | ≤160KB |
+  | 构建门禁 | 49 道 | **49 道全过** | 不降 |
+- 证据：
+  - `cd web && npm run build` → **exit 0**：49 道门禁全过；首屏 165.3 / 130.2 / 134.4KB（blog / home / admin）。
+  - `check-doc-numbers` → 22/0；`test-gate-integrity` → 33/0。
+  - 视觉验收（本地静态渲染真实 `NoteCard` 样式 + 真实 token/main.css）：
+    1440 / 1024 两列、768 单列、390（iframe 真实视口）单列，均无横向溢出；
+    1440 下单卡约 185px，1024 下约 180px，768 下约 150px；卡片高度差不超过一行文字。
+  - 状态验收：空态约 100px、错误态约 108px、骨架 4 格（单列 2 格）。
+- 部署（直连 `ssh xalor-sv`，未走代理）：
+  - 备份 + `web/dist` rsync；`server/` 与 `deploy/` 同步；`migrate` 复跑（幂等，无 DDL）；`systemctl restart xalor-blog`。
+  - 线上 `https://xalor.cn/` 与 `https://xalor.cn/#/notes` 均 200，`/api/health/ready` → `ok/db=up`。
+- 限制：生产手记为 0，线上只能验证空态与骨架；**带真实手记的两列观感用本地同源样式渲染验证**，
+  等生产有第一条手记后应再补一次线上目视确认。

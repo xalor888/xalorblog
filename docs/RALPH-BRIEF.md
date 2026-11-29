@@ -91,15 +91,18 @@
 # 1) 备份当前版本与数据库
 ssh xalor-sv 'sudo /opt/xalorblog/deploy/backup.sh /var/backups/xalor && sudo mkdir -p /var/backups/xalor/releases && sudo tar -C /opt/xalorblog -czf /var/backups/xalor/releases/pre-$(date +%Y%m%d_%H%M%S).tgz web/dist server/src deploy'
 # 2) 上传（保留服务器 .env / node_modules / uploads）
-rsync -az --delete web/dist/ xalor-sv:/opt/xalorblog/web/dist/
-rsync -az --delete --exclude node_modules --exclude .env --exclude uploads server/ xalor-sv:/opt/xalorblog/server/
-rsync -az deploy/ xalor-sv:/opt/xalorblog/deploy/
-# 3) 权限 + 重启 + 验收
+rsync -az --delete --rsync-path="sudo rsync" web/dist/ xalor-sv:/opt/xalorblog/web/dist/
+rsync -az --delete --rsync-path="sudo rsync" --exclude node_modules --exclude .env --exclude uploads server/ xalor-sv:/opt/xalorblog/server/
+rsync -az --rsync-path="sudo rsync" deploy/ xalor-sv:/opt/xalorblog/deploy/
+# 3) 迁移（server.js 不跑 migrate；跳过这步，老库的 schema 改动不会生效）
+ssh xalor-sv 'sudo -u www-data env NODE_ENV=production TZ=Asia/Shanghai bash -c "cd /opt/xalorblog/server && set -a && . ./.env && set +a && node src/migrate.js"'
+# 4) 权限 + 重启 + 验收
 ssh xalor-sv 'sudo chown -R root:www-data /opt/xalorblog && sudo chmod -R u=rwX,g=rX,o= /opt/xalorblog && sudo chown -R www-data:www-data /opt/xalorblog/server/uploads && sudo systemctl restart xalor-blog && sleep 3 && systemctl is-active xalor-blog'
 curl -sS https://blog.xalor.cn/api/health/ready
 ```
 - 回滚：解包 `releases/pre-*.tgz` 覆盖 `/opt/xalorblog`，`systemctl restart xalor-blog`；数据库用 `backup.sh` 产物恢复。
 - 部署后必须用浏览器（ego-browser）实际打开两站与后台，确认无白屏/报错；不能只看 curl。
+- `migrate` 必须在**重启前**跑：它是幂等的（重复执行不产生 DDL），但服务进程启动时不会调用它。
 
 ## 8. 已知坑
 - 直连 `43.172.116.113:443` 会被 444（源站校验），验证线上必须走域名/ESA。

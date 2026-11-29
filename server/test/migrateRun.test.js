@@ -61,6 +61,7 @@ const EXPECTED_TABLES = [
   'ip_bans', 'links', 'messages', 'notes', 'security_config', 'sessions', 'settings',
   'tags', 'users', 'visit_uv', 'visits',
   'ai_sessions', 'ai_messages', 'ai_usage',
+  'article_drafts',
 ];
 
 async function main() {
@@ -186,6 +187,57 @@ async function main() {
       let total = 0;
       for (const t of tables) total += await indexCount(t);
       assert.ok(total > tables.length, `索引名总数 ${total}，表数 ${tables.length}`);
+    });
+
+    console.log('\n【D2. 草稿唯一键必须是 (user_id, article_id)，不是 article_id 单列】');
+    const draftUniques = async () => {
+      const rows = (await db.raw('SHOW INDEX FROM `article_drafts`'))[0];
+      const byKey = new Map();
+      for (const r of rows) {
+        if (!byKey.has(r.Key_name)) byKey.set(r.Key_name, []);
+        byKey.get(r.Key_name).push(r);
+      }
+      return [...byKey.entries()]
+        .filter(([, rs]) => rs.every((r) => Number(r.Non_unique) === 0))
+        .map(([name, rs]) => ({
+          name,
+          cols: rs.slice()
+            .sort((a, b) => Number(a.Seq_in_index) - Number(b.Seq_in_index))
+            .map((r) => r.Column_name),
+        }));
+    };
+    await okAsync('新库建出 article_drafts_user_article_unique (user_id, article_id)', async () => {
+      const uniques = await draftUniques();
+      const target = uniques.find((u) => u.name === 'article_drafts_user_article_unique');
+      assert.ok(target, `唯一键只有：${uniques.map((u) => u.name).join(',')}`);
+      assert.deepStrictEqual(target.cols, ['user_id', 'article_id'], target.cols.join(','));
+    });
+    await okAsync('新库**不该**有 article_id 单列唯一键', async () => {
+      const offenders = (await draftUniques())
+        .filter((u) => u.cols.length === 1 && u.cols[0] === 'article_id')
+        .map((u) => u.name);
+      assert.deepStrictEqual(offenders, [], offenders.join(','));
+    });
+    await okAsync('两个管理员可各存一份同文章草稿（旧全局唯一键会在这里撞 500）', async () => {
+      await db('users').insert([
+        { username: 'draft_u1', password: 'x', role: 'admin' },
+        { username: 'draft_u2', password: 'x', role: 'admin' },
+      ]);
+      const [u1, u2] = await db('users').whereIn('username', ['draft_u1', 'draft_u2'])
+        .orderBy('username', 'asc').pluck('id');
+      await db('article_drafts').insert([
+        { article_id: 0, user_id: u1, content: 'u1 new' },
+        { article_id: 0, user_id: u2, content: 'u2 new' },
+      ]);
+      const n = await db('article_drafts').where({ article_id: 0 }).count({ n: '*' }).first();
+      assert.strictEqual(Number(n.n), 2, `实际只有 ${n.n} 行 —— 唯一键仍然跨用户互斥`);
+      // 同一个人同一篇仍然只能有一份
+      let dup = false;
+      try {
+        await db('article_drafts').insert({ article_id: 0, user_id: u1, content: 'dup' });
+      } catch (e) { dup = true; }
+      assert.ok(dup, '同一用户的同一 article_id 竟然能插两行 —— 唯一键没起作用');
+      await db('users').whereIn('username', ['draft_u1', 'draft_u2']).del();
     });
 
     console.log('\n【E. 幂等：再跑一次必须同样成功且不改变结构】');

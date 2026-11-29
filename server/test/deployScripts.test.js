@@ -123,6 +123,33 @@ console.log('\n=== F. 缓存契约（P5）：nginx 示例必须真的长缓存 /
     !/add_header X-Content-Type-Options/i.test(badBlock));
 }
 
+console.log('\n=== G. 部署流程必须跑 migrate（server.js 不会自动跑） ===');
+{
+  const brief = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'RALPH-BRIEF.md'), 'utf8');
+  const deployBlock = (brief.match(/## 7\. 部署与回滚[\s\S]*?(?=\n## )/) || [''])[0];
+  ok('§7 部署步骤里有 node src/migrate.js',
+    /node src\/migrate\.js/.test(deployBlock),
+    'server.js 的 ExecStart 只起服务；漏掉 migrate，老库的 schema 改动永远不会生效');
+  ok('migrate 排在 systemctl restart 之前',
+    deployBlock.indexOf('src/migrate.js') > -1
+    && deployBlock.indexOf('src/migrate.js') < deployBlock.indexOf('systemctl restart xalor-blog'),
+    '先迁移再重启，避免新代码跑在旧表结构上');
+  ok('migrate 用 systemd 的 EnvironmentFile 同一份 .env（不是把密码写进命令行）',
+    /\. \.\/\.env/.test(deployBlock) && !/DB_PASSWORD=\S/.test(deployBlock));
+  ok('§7 的 rsync 都带 --rsync-path="sudo rsync"',
+    (deployBlock.match(/^rsync /gm) || []).length > 0
+    && (deployBlock.match(/^rsync /gm) || []).length
+      === (deployBlock.match(/^rsync .*--rsync-path="sudo rsync"/gm) || []).length,
+    '目标目录是 root:www-data 0750，普通用户 rsync 会 Permission denied');
+
+  const service = unit.replace(/#.*$/gm, '');
+  ok('systemd 单元确实只启动 server.js（没有 ExecStartPre=migrate 之类的隐形步骤）',
+    /ExecStart=.*node src\/server\.js/.test(service) && !/ExecStartPre=.*migrate/.test(service),
+    '若以后改成自动迁移，这条断言要跟着改，并确认迁移失败会阻止启动');
+  ok('自检：把 migrate 行删掉，判据会红',
+    !/node src\/migrate\.js/.test(deployBlock.replace(/node src\/migrate\.js/g, '')));
+}
+
 console.log(`\ndeployScripts 套件结果: ${pass} 通过, ${fail} 失败`);
 if (fail) {
   console.log('\n失败项：');
