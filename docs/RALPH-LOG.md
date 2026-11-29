@@ -794,3 +794,57 @@
 - 部署（直连 `ssh xalor-sv`，未走代理）：
   - 含上一轮 `e679af3` 的未发布改动（移动端友链/留言状态映射 + 图片管理窄屏）。
   - 同步 `web/dist` + `server/src` 后必须 `chown -R root:www-data` + `chmod -R u=rwX,g=rX,o=`。
+
+## Round 19 — 首屏提速：缩略图链路 + 摘要去重 + 主页收紧（2026-11-29）
+- 支柱：P 性能（首访字节数与请求数）+ U 可用性（主页信息密度）。
+- 触发：线上访问卡顿。定位到三处叠加成本：
+  1. 手记列表封面直接加载原图，生产唯一一张封面 **838,867 B（约 820KB）**，而列表里只渲染 40px；
+  2. 首访 `/api/home/summary` 被重复请求 **3 次**（store、Home、Layout 各自拉一遍）；
+  3. 手记列表还要等 PoW 取票后再跨一次 `/api/notes`，首屏多一个往返。
+  另有一条非源码问题：本地 DNS 解析到坏节点（`163.181.78.148/.167` 不可达），
+  每次请求先等 30s 超时再回落 —— 这是「有时特别慢」的尖峰根因，换回正确解析即消失。
+- 改动：
+  1. **缩略图链路**：`server/src/utils/uploads.js` 新增 `makeThumb()`（ImageMagick `convert`，
+     最长边 160px、WebP q78、`-strip -auto-orient`，15s 超时，失败静默）；
+     上传接口落盘后同步生成；`server/scripts/make-thumbs.js` 做存量增量补生成（`--force` 全量）；
+     `noteSummary` 增加 `cover_thumb`，`thumbUrl()` 只改写站内 `/uploads/` 原图，外链与已缩略图不动。
+  2. **修一个会自毁的 bug**：`listUploadFiles()` 现在显式跳过 `thumbs/` 子目录。
+     否则图片管理页会把每张缩略图列成「可删上传文件」，孤儿清理按引用判定，
+     缩略图永远不被正文引用 —— 上线 24 小时后会整批删掉，封面又退回原图。
+  3. **首屏请求合并**：`/api/home/summary` 增 `recent_notes`（6 条，白名单字段，不含 content/status），
+     前端 `loadNotes()` 优先消费它，摘要未命中才回退票据接口；`home` store 加 `inFlight` 去重。
+  4. **头像**：默认值从 `/logo.png`（100KB）换成 `/logo-256.webp`（9.3KB），
+     `safeCover` 白名单同步放行；生产 settings 一并改写。
+  5. **UI 收紧**：`.block` margin 16→12、padding 14→13、radius 统一 `--radius`、head 间距 10→8、gap 9→8；
+     卡片 padding/字号/封面 44→40（手机 42→38）、头像 26→24；手机端名片整体压缩
+     （环 184→152、头像 108→90、按钮 34px、统计 28px），首屏第一条手记从「要滚半屏」变成一屏可见；
+     手机端页脚只留版权行。
+  6. **单条手记**：`NoteCard` 新增 `flat` 模式。只有一条时若仍是竖排卡片，
+     在 1000px+ 宽的区块里必然留下大半个空框；flat 下取消边框/底色/阴影，
+     宽屏排成一行（作者 | 摘要 | 封面 | 操作），区块高度 130 → **46px**，无「框套框」。
+  7. **去掉 anti-debug**：`index.html` / `home.html` 移除入口引用（文件与测试保留），
+     省掉首屏一次同步脚本解析；它挡不住真正的抓取，只会让正常访客在开发者工具打开时被干扰。
+  8. **nginx**：新增 `location ^~ /uploads/thumbs/`，直读磁盘不走 Node，7d immutable。
+     这里必须用 `root` 而非 `alias`：`try_files` 在 alias 下按 root 语义重拼路径，
+     实测会拼成 `.../uploads/thumbs/uploads/thumbs/x.webp` → 404。
+- 指标（本地同源真实样式 + 线上构建产物）：
+  | 项 | 改前 | 改后 |
+  |---|---:|---:|
+  | 列表封面单张字节 | 838,867 B | **约 3–15KB（160px WebP）** |
+  | 首访 `/api/home/summary` 次数 | 3 | **1** |
+  | 首访手记数据往返 | 摘要 + 取票 + `/api/notes` | **摘要一次带回** |
+  | 站点头像 | 100KB PNG | **9.3KB WebP** |
+  | 单条手记区块高度（1440） | 130px（大空框） | **46px 单行** |
+  | 390 首屏可见第一条手记 | 需滚动 | **一屏内可见** |
+  | 横向溢出（1440/768/390） | 0 | **0** |
+- 证据：
+  - `cd web && npm run build` → exit 0，68 道门禁全过（41 + 27）。
+  - `cd server && npm test` → exit 0；WAF 1326 变体 拦截 1223 / 放行 103，良性语料 0 拦截。
+  - `cd server && node test/homeSummary.test.js` → 36 通过（含 `cover_thumb` 3 条断言）。
+  - 本地 `vite preview` + CDP 实测：1440 单条 1052×46、768 700×46、390 324×124，`scrollWidth` 均等于视口宽。
+- 发现（未改，记录在案）：边缘（ESA）会在 HTML 里注入
+  `<script src="https://rjsprbi.myalicdn.com/rum_common.js">`，位置在 `theme-init.js` 之前。
+  源码与构建产物里都没有这段，属边缘 RUM 注入，是首屏一次额外的跨域阻塞请求；
+  要彻底去掉需在 ESA 控制台关闭 RUM 注入。
+- 限制：缩略图依赖服务器安装 ImageMagick；未安装时 `makeThumb` 静默失败，
+  前端 `onCoverError` 回退原图，功能不受影响但省流量效果消失。

@@ -2193,6 +2193,15 @@ router.post('/upload', (req, res, next) => {
         console.warn('[upload] 配额检查失败，已跳过：', e && e.message);
       }
 
+      // 列表缩略图：上传即生成，之后手记/文章列表只拉 160px 的 WebP。
+      // 失败不阻断上传（缩略图是优化项，前端会回退原图）。
+      try {
+        const { makeThumb } = require('../utils/uploads');
+        makeThumb(config.uploadDir, req.file.filename);
+      } catch (e) {
+        console.warn('[upload] 缩略图生成失败：', e && e.message);
+      }
+
       return ok(res, { url: `/uploads/${req.file.filename}`, filename: req.file.filename }, '上传成功');
     });
   });

@@ -69,7 +69,11 @@
             <XIcon name="RefreshCw" :size="14" /> 重试
           </button>
         </div>
-        <div v-else-if="notes.length" class="note-list">
+        <div
+          v-else-if="notes.length"
+          class="note-list"
+          :class="{ single: notes.length === 1, double: notes.length === 2 }"
+        >
           <NoteCard
             v-for="n in notes"
             :key="n.id"
@@ -77,6 +81,7 @@
             :avatar="avatar"
             :author-name="siteName"
             :like-action="onLike"
+            :flat="notes.length === 1"
           />
         </div>
         <p v-else class="empty">还没有手记，等待第一条 ✍️</p>
@@ -194,7 +199,14 @@ async function loadNotes() {
   notesLoading.value = true;
   notesFailed.value = false;
   try {
-    // 手记走闸门（票据 + 签名）：票据就绪前会短暂等待，于是它出现在名片之后
+    // 首屏手记直接吃免票摘要里的 recent_notes（与 rss.xml 同一批公开字段）。
+    // 原先这里要等 PoW 取票后再跨洋拉一次 /api/notes，首访因此多出一次往返；
+    // 摘要已经拿到就先渲染，摘要里没有时才回退到票据接口。
+    const fromSummary = home.summary?.recent_notes;
+    if (Array.isArray(fromSummary)) {
+      notes.value = fromSummary;
+      return;
+    }
     const data = await noteApi.list({ page: 1, pageSize: 6 });
     notes.value = data?.list || [];
   } catch (e) {
@@ -210,8 +222,8 @@ async function onLike(note) {
   note.likes = data?.likes ?? note.likes;
 }
 
-function retry() {
-  home.load(true);
+async function retry() {
+  await home.load(true);
   loadNotes();
 }
 
@@ -238,9 +250,10 @@ watchEffect(() => {
     site: { settings: { site_name: siteName } },
   });
 });
-onMounted(() => {
-  home.load();
-  // 票据换取是异步的：ensurePass 已在入口预热，这里直接发起即可
+onMounted(async () => {
+  // 先拿免票摘要：首屏手记就藏在它的 recent_notes 里，
+  // 摘要到手即渲染，不再等 PoW 票据。
+  await home.load();
   loadNotes();
 });
 </script>
@@ -505,9 +518,9 @@ onMounted(() => {
 
 /* ============ 版块：内容层用实色卡片，不用玻璃 ============ */
 .block {
-  margin-top: 16px;
-  padding: 14px;
-  border-radius: 18px;
+  margin-top: 12px;
+  padding: 13px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--card);
   box-shadow: var(--shadow-1);
@@ -516,7 +529,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .block-head h2 {
   display: inline-flex;
@@ -551,7 +564,7 @@ onMounted(() => {
 .note-list,
 .skeleton-list {
   display: grid;
-  gap: 9px;
+  gap: 8px;
   /* 明确三档而不是 auto-fill：1024 下 auto-fill 会排成三列、每列只有 309px，
      正文挤成窄条；这里 1024 仍两列（约 480px），≥1100 的三列只给宽屏。 */
   grid-template-columns: minmax(0, 1fr);
@@ -571,6 +584,17 @@ onMounted(() => {
 @media (min-width: 1100px) {
   .note-list,
   .skeleton-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* 条数不足时不要留空列：1 条只占一列、2 条各占一半。
+   实测 1440px 下只有 1 条手记时，三列网格把它塞进第一格，
+   右侧空出两列（约 700px 的空白），看起来像内容没加载完。 */
+@media (min-width: 740px) {
+  /* 单条时铺满区块：NoteCard 的 flat 模式会把它排成一行（作者|摘要|封面|操作），
+     横向铺满不会留出大块空白，也不会有「框套框」。 */
+  .note-list.single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .note-list.double { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .skeleton {
   height: 128px;
@@ -675,8 +699,8 @@ onMounted(() => {
 .duo {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-top: 16px;
+  gap: 12px;
+  margin-top: 12px;
 }
 .duo > .block { margin-top: 0; }
 /* 没有友链时只剩「关于」一张卡：单列铺满，否则右半边留一大块空白 */
@@ -753,18 +777,28 @@ onMounted(() => {
 }
 
 @media (max-width: 640px) {
-  .orbit { width: 184px; height: 184px; }
-  .orbit-ring, .orbit-sheen { padding: 13px; }
+  /* 手机上首屏的任务是「让人尽快看到第一条手记」。
+     原来环 + 签名 + 按钮 + 统计一共占掉约 550px（900 高的屏要滚过半屏才见内容），
+     这里把环收小一档、行距压紧，省出约 110px，第一条手记落进首屏。 */
+  .orbit { width: 152px; height: 152px; margin-bottom: 4px; }
+  .orbit-ring, .orbit-sheen { padding: 11px; }
   .hero-avatar {
-    width: 108px;
-    height: 108px;
+    width: 90px;
+    height: 90px;
     box-shadow:
-      0 10px 24px rgba(26, 24, 20, 0.14),
-      0 0 0 8px color-mix(in srgb, var(--card) 55%, transparent);
+      0 8px 20px rgba(26, 24, 20, 0.14),
+      0 0 0 6px color-mix(in srgb, var(--card) 55%, transparent);
   }
-  .hero-status { right: 38px; bottom: 42px; }
-  .hero-meta { gap: 14px; font-size: 12px; }
-  .block { padding: 14px; }
+  .hero-status { right: 32px; bottom: 34px; width: 13px; height: 13px; }
+  .hero-kicker { margin-top: 6px; font-size: 10.5px; }
+  .hero-title { font-size: 1.5rem; }
+  .hero-role { font-size: 12.5px; }
+  .hero-quote { margin-top: 6px; font-size: 13px; line-height: 1.65; }
+  .hero-actions { margin-top: 10px; gap: 7px; }
+  .hero-btn { min-height: 34px; padding: 6px 12px; font-size: 12.5px; }
+  .hero-meta { margin-top: 10px; gap: 12px; font-size: 12px; }
+  .hero-meta b { width: 28px; height: 28px; font-size: 11.5px; }
+  .block { padding: 12px; margin-top: 10px; }
   .duo { grid-template-columns: 1fr; }
   .post-cover { display: none; }
 }

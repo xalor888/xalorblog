@@ -37,7 +37,8 @@
     <title>Xalor 的个人主页</title>
     <!-- 主题初始化（外部文件，同步阻塞加载防闪烁）；?v= 语义与 index.html 一致 -->
     <script src="/theme-init.js?v=1ceee050"></script>
-    <script src="/anti-debug.js?v=545a10f7"></script>
+    <!-- 反调试脚本已从入口移除（2026-11-29）：与 index.html 同一取舍，
+         首屏不再为它多付一次阻塞请求。 -->
   </head>
   <body>
     <!-- 启动骨架（同 index.html）：慢速网络下 #app 原本是纯空白，

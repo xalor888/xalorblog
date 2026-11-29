@@ -13,6 +13,29 @@ const MAX_NOTE_IMAGES = 9;
 /** 列表摘要长度 */
 const EXCERPT_LEN = 200;
 
+/**
+ * 列表缩略图的派生地址。
+ *
+ * 列表里封面只占 38–40px，却直接引用原图 —— 实测一张手机照片 840KB，
+ * 首屏六条手记就是 5MB，而且每条都要在边缘节点各走一次 450ms。
+ * 服务端在 `/uploads/thumbs/<name>.webp` 预生成 160px 版本（见
+ * `server/scripts/make-thumbs.js` 与 nginx 的 `/uploads/thumbs/` 直出），
+ * 这里只负责把 `/uploads/x.jpg` 映射过去；没有缩略图时前端 onerror 回退原图。
+ *
+ * 外链封面（https://…）不动：我们无法替第三方生成缩略图。
+ */
+const THUMB_DIR = 'thumbs';
+
+function thumbUrl(url) {
+  if (typeof url !== 'string' || !url.startsWith('/uploads/')) return url;
+  const rel = url.slice('/uploads/'.length);
+  if (!rel || rel.startsWith(`${THUMB_DIR}/`)) return url;
+  const dot = rel.lastIndexOf('.');
+  const base = dot > 0 ? rel.slice(0, dot) : rel;
+  // 只处理一层子目录（ai/xxx.jpg）：thumbs 目录结构保持一致
+  return `/uploads/${THUMB_DIR}/${base}.webp`;
+}
+
 /** 图片列（JSON 字符串或已是数组）→ 数组；脏值一律降级为空数组。
  *  两条入口必须走同一套过滤：原来数组分支直接 `return raw`，于是调用方传进来的
  *  非字符串项（对象/数字）会原样进 noteSummary 的 cover 与 image_count，
@@ -62,6 +85,8 @@ function noteSummary(row) {
     id: row.id,
     excerpt: row.excerpt || buildExcerpt(row.content),
     cover: images[0] || '',
+    // 列表用缩略图，详情页仍用原图（灯箱要清晰度）
+    cover_thumb: thumbUrl(images[0] || ''),
     image_count: images.length,
     mood: row.mood || '',
     location: row.location || '',
@@ -78,6 +103,7 @@ module.exports = {
   MAX_NOTE_IMAGES,
   EXCERPT_LEN,
   parseImages,
+  thumbUrl,
   serializeImages,
   buildExcerpt,
   noteSummary,

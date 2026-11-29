@@ -51,6 +51,25 @@
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # 列表缩略图：由 nginx 直接读盘，不经过 Node。
+    #
+    # 手记列表的封面只渲染 38–40px，原图动辄 840KB；`server/scripts/make-thumbs.js`
+    # 会预生成 `uploads/thumbs/**`（160px WebP，通常 3–15KB）。
+    # 前缀更长者优先，写在 `^~ /uploads/` 之前只是为了读起来顺。
+    #
+    # ⚠ 这里必须用 `root` 而不是 `alias`：nginx 的 `try_files` 在 alias 下会按
+    # root 语义重新拼接路径（已知行为），实测会把 `/uploads/thumbs/x.webp`
+    # 拼成 `/opt/xalorblog/server/uploads/thumbs/uploads/thumbs/x.webp` → 404。
+    # `root /opt/xalorblog/server` + `$uri` 正好落在 uploads/thumbs/ 下。
+    # 目录不存在时 404 → 前端 onerror 回退原图。
+    location ^~ /uploads/thumbs/ {
+        root /opt/xalorblog/server;
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=604800, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Cross-Origin-Resource-Policy "cross-origin" always;
+    }
+
     # 上传文件由后端执行访问控制与安全响应头。
     location ^~ /uploads/ {
         proxy_pass http://127.0.0.1:3000;

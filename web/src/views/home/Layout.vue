@@ -596,6 +596,19 @@ onUnmounted(() => {
   .nav-actions { margin-left: auto; }
   .home-main { padding: 20px 0 42px; }
 }
+
+/* 手机上页脚不再重复名片：
+   头像/站名/简介、五个跳转按钮、文章/手记/运行天数，这三块在首屏 hero 里
+   刚刚出现过一遍。实测 390px 下它们把页脚撑到 430px 高（约 0.7 屏），
+   读者滚到底看到的还是同一份信息 —— 只保留版权行，页脚回归「收尾」的职责。
+   桌面端版式较宽、一屏能看到更多内容，重复感不明显，保持原样。 */
+@media (max-width: 640px) {
+  .footer-brand,
+  .footer-links,
+  .footer-stats { display: none; }
+  .footer-inner { padding: 18px 20px 20px; gap: 0; }
+  .footer-bottom { padding-top: 0; border-top: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .page-enter-active, .page-leave-active,
   .drawer-enter-active, .drawer-leave-active,

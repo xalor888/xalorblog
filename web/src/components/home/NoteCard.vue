@@ -1,5 +1,5 @@
 <template>
-  <article class="note-card sg-liquid" :class="{ pinned: note.is_pinned }">
+  <article class="note-card sg-liquid" :class="{ pinned: note.is_pinned, flat }">
     <header class="nc-head">
       <img class="nc-avatar" :src="avatar" alt="" width="26" height="26" loading="lazy" decoding="async" />
       <div class="nc-who">
@@ -24,7 +24,17 @@
            两列布局下还会和短卡片拉出大片空档。缩略图让每张卡高度接近，
            时间线可以横向排两列而不出现「洞」。 -->
       <div v-if="note.cover" class="nc-cover">
-        <img :src="note.cover" alt="" width="800" height="450" loading="lazy" decoding="async" />
+        <!-- 列表只要 40px：优先 160px WebP 缩略图（几 KB），没有则回退原图。
+             原图可能 840KB，六条手记首屏就是 5MB —— 这是主页卡顿的主因。 -->
+        <img
+          :src="note.cover_thumb || note.cover"
+          alt=""
+          width="160"
+          height="160"
+          loading="lazy"
+          decoding="async"
+          @error="onCoverError"
+        />
         <span v-if="note.image_count > 1" class="nc-count">+{{ note.image_count - 1 }}</span>
       </div>
     </router-link>
@@ -60,6 +70,12 @@ const props = defineProps({
    * 这里 await 真正的请求，失败就不给成功反馈，用户可以直接重试。
    */
   likeAction: { type: Function, default: null },
+  /**
+   * 无框模式：只有一条手记时，外面已经是一整块 `.block`，
+   * 卡片再套一层边框与底色就成了「框套框」，中间还空出一大片。
+   * 此时卡片只留内容排版，视觉上直接属于区块本身。
+   */
+  flat: { type: Boolean, default: false },
 });
 
 const liking = ref(false);
@@ -68,6 +84,14 @@ const flash = ref(false);
 let flashTimer = null;
 
 const truncated = computed(() => String(props.note.excerpt || '').length >= 200);
+
+/** 缩略图缺失时回退原图（只回退一次，避免原图也坏时无限触发） */
+function onCoverError(e) {
+  const img = e && e.target;
+  if (!img || img.dataset.fallback === '1') return;
+  img.dataset.fallback = '1';
+  img.src = props.note.cover;
+}
 
 async function onLike() {
   // 只防同一次请求的在途连点（否则一次双击会发两个请求）。
@@ -94,8 +118,8 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   display: flex;
   flex-direction: column;
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  padding: 9px 11px 5px;
+  border-radius: var(--radius-sm);
+  padding: 9px 11px 6px;
   background: var(--card-trans);
   box-shadow: var(--shadow-1);
   transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
@@ -107,6 +131,46 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
 .note-card.pinned {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
 }
+/* 单条：区块已经提供了容器，卡片不再自己画框 */
+.note-card.flat {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.note-card.flat:hover {
+  transform: none;
+  box-shadow: none;
+}
+/* 单条手记在宽屏改成**一行式**：作者 | 摘要 | 封面 | 操作。
+   只有一条时竖排卡片会在 1000px 宽的区块里留下一大片空白，
+   横向铺开既填满宽度，又把整块高度压到一行。 */
+@media (min-width: 740px) {
+  .note-card.flat {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 14px;
+    row-gap: 0;
+    padding-block: 2px;
+  }
+  .note-card.flat .nc-head { flex-wrap: nowrap; }
+  .note-card.flat .nc-body { margin-top: 0; min-width: 0; }
+  /* 单行：超出用省略号收尾，而不是硬切在半句话上 */
+  .note-card.flat .nc-excerpt {
+    flex: 1 1 auto;
+    -webkit-line-clamp: 1;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .note-card.flat .nc-cover { width: 36px; height: 36px; }
+  .note-card.flat .nc-foot { margin-top: 0; flex-shrink: 0; }
+  /* 心情/置顶跟在时间后面，不再被 margin-left:auto 甩到区块最右 */
+  .note-card.flat .nc-pin,
+  .note-card.flat .nc-mood { margin-left: 4px; }
+  .note-card.flat .nc-action.like { margin-left: 0; }
+  .note-card.flat .nc-foot { gap: 8px; }
+}
 
 .nc-head {
   display: flex;
@@ -114,8 +178,8 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   gap: 7px;
 }
 .nc-avatar {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-sm);
   object-fit: cover;
   border: 1px solid var(--border);
@@ -184,7 +248,7 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   margin: 0;
   flex: 1;
   min-width: 0;
-  font-size: 13.1px;
+  font-size: 12.8px;
   line-height: 1.55;
   color: var(--text);
   white-space: pre-wrap;
@@ -202,8 +266,8 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
 }
 .nc-cover {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -238,13 +302,13 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 26px;
-  padding: 3px 7px;
+  min-height: 24px;
+  padding: 2px 6px;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 11.5px;
   text-decoration: none;
   cursor: pointer;
   transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
@@ -265,8 +329,12 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
 }
 
 @media (max-width: 640px) {
-  .note-card { padding: 9px 10px 5px; }
-  .nc-excerpt { font-size: 13.1px; line-height: 1.55; }
-  .nc-cover { width: 42px; height: 42px; }
+  .note-card { padding: 8px 10px 5px; }
+  .nc-excerpt { font-size: 13px; line-height: 1.55; }
+  .nc-cover { width: 38px; height: 38px; }
+  /* 手机上单列卡片横向铺满，纵向再收紧一点：去掉多余的上下留白，
+     让一屏能多看到一条手记，而不是被大框推着一直往下滑。 */
+  .nc-head { gap: 6px; }
+  .nc-foot { margin-top: 0; }
 }
 </style>

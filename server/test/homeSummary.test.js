@@ -46,6 +46,19 @@ const summary = buildSummary({
   articleCount: 42,
   noteCount: 7,
   posts: [{ id: 9, title: '标题', slug: 'hello', summary: '摘要', cover: '', published_at: '2026-10-01 10:00:00' }],
+  notes: [{
+    id: 3,
+    excerpt: '今天放假喵',
+    images: '["/uploads/notes/a.webp"]',
+    mood: '开心',
+    location: '杭州',
+    likes: 5,
+    is_pinned: false,
+    published_at: '2026-11-29 12:00:00',
+    created_at: '2026-11-29 12:00:00',
+    updated_at: '2026-11-29 12:00:00',
+    content: '绝不应该出现的正文',
+  }],
 });
 
 assert('顶层字段与白名单完全一致', JSON.stringify(Object.keys(summary).sort()) === JSON.stringify([...SUMMARY_FIELDS].sort()),
@@ -58,9 +71,43 @@ const serialized = JSON.stringify(summary);
 for (const forbidden of ['ai_api_key', 'websearch_api_key', 'ai_system_prompt', 'sk-should-never-leak', 'tvly-should-never-leak', 'secret prompt']) {
   assert(`深扫不含 ${forbidden}`, !serialized.includes(forbidden));
 }
-// 手记正文不在这个接口里（手记走闸门 + AES-GCM）
-assert('不含手记正文字段', !('notes' in summary) && !('content' in summary));
-assert('手记只以计数形式出现', summary.stats.note_count === 7);
+// 手记正文不在这个接口里（详情仍走闸门 + AES-GCM）；
+// 首屏只带与 RSS 相同的摘要字段，否则主页首访要多一次「取票 + 跨洋请求」。
+assert('不含手记正文字段', !('content' in summary) && !serialized.includes('绝不应该出现的正文'));
+assert('手记计数正确', summary.stats.note_count === 7);
+assert('最近手记只带展示字段',
+  JSON.stringify(Object.keys(summary.recent_notes[0]).sort())
+    === JSON.stringify(['cover', 'cover_thumb', 'created_at', 'excerpt', 'id', 'image_count', 'is_pinned', 'likes', 'location', 'mood', 'published_at', 'updated_at']));
+assert('最近手记封面取首图', summary.recent_notes[0].cover === '/uploads/notes/a.webp');
+// 列表只渲染 40px，却拉 840KB 原图是主页卡顿的主因；cover_thumb 必须指向预生成的 WebP。
+assert('列表封面指向 160px WebP 缩略图',
+  summary.recent_notes[0].cover_thumb === '/uploads/thumbs/notes/a.webp',
+  summary.recent_notes[0].cover_thumb);
+assert('外链封面不伪造缩略图路径',
+  require('../src/utils/notes').thumbUrl('https://cdn.example.com/a.jpg') === 'https://cdn.example.com/a.jpg');
+assert('已是缩略图时不重复加目录',
+  require('../src/utils/notes').thumbUrl('/uploads/thumbs/a.webp') === '/uploads/thumbs/a.webp');
+
+// excerpt 为空时必须从正文回落；home.js 的查询只取 LEFT(content, 2000)，
+// 若忘了选 content，noteSummary 会拿到 undefined 并输出字符串 "undefined"。
+const fallback = buildSummary({
+  settings,
+  links: [],
+  posts: [],
+  notes: [{
+    id: 4,
+    excerpt: '',
+    images: '[]',
+    content: '## 标题\n\n这是**正文**里的第一段，应该被剥成纯文本摘要。',
+    published_at: '2026-11-29 12:00:00',
+    created_at: '2026-11-29 12:00:00',
+    updated_at: '2026-11-29 12:00:00',
+  }],
+});
+assert('excerpt 为空时回落正文纯文本',
+  fallback.recent_notes[0].excerpt === '标题 这是 正文 里的第一段，应该被剥成纯文本摘要。',
+  `实际: ${fallback.recent_notes[0].excerpt}`);
+assert('正文缺失时不产生 "undefined"', !JSON.stringify(fallback).includes('undefined'));
 
 assert('统计数值已归一化', summary.stats.article_count === 42 && typeof summary.stats.article_count === 'number');
 assert('最近文章只带展示字段',

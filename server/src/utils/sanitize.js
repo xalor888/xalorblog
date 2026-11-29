@@ -125,6 +125,9 @@ function safeCover(input) {
   const v = input.trim().replace(/[\r\n]+/g, '').slice(0, 500);
   if (!v) return '';
   if (v === '/logo.png') return v;
+  // 构建产物里的轻量头像：256px WebP 只有 9.5KB，而 /logo.png 是 100KB。
+  // 后台「头像」字段默认指向它（见 DEFAULT_SETTINGS），必须与 /logo.png 一样放行。
+  if (v === '/logo-256.webp') return v;
   if (v.startsWith('/uploads/')) {
     const rel = safeUploadRel(v.slice('/uploads/'.length));
     return rel ? `/uploads/${rel}` : '';

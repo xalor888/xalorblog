@@ -20,6 +20,7 @@ const { getAllSettings } = require('../utils/settings');
 const { plainText } = require('../utils/markdownText');
 const { antiBot } = require('../middleware/antiBot');
 const { report } = require('../middleware/ipGuard');
+const { noteSummary } = require('../utils/notes');
 
 const router = express.Router();
 
@@ -38,6 +39,7 @@ const summaryLimiter = rateLimit({
 
 const LINKS_PREVIEW = 6;
 const POSTS_PREVIEW = 5;
+const NOTES_PREVIEW = 6;
 const ABOUT_EXCERPT_LEN = 200;
 
 /** 运行天数：起始日期来自设置，非法/留空回落到 2024-01-01 */
@@ -79,7 +81,7 @@ function parseSocialExtra(raw) {
  *   1. 免票接口的暴露面可以脱离 DB 做单测（见 test/homeSummary.test.js）
  *   2. 任何新增字段都必须显式写进这里，杜绝「spread settings 顺手带出密钥」
  */
-function buildSummary({ settings, links, articleCount, noteCount, posts }) {
+function buildSummary({ settings, links, articleCount, noteCount, posts, notes }) {
   const aboutExcerpt = String(settings.home_about_excerpt || '').trim()
     || plainText(settings.about_content).slice(0, ABOUT_EXCERPT_LEN);
 
@@ -125,6 +127,15 @@ function buildSummary({ settings, links, articleCount, noteCount, posts }) {
       cover: p.cover,
       published_at: p.published_at,
     })),
+    // 首屏「最近手记」：与 rss.xml 暴露的字段一致（摘要 + 首图），
+    // 不含正文 —— 正文仍在 /api/notes/:id 走票据 + AES-GCM。
+    // 放在免票摘要里是为了首访不必先取票再跨洋拉一次列表。
+    recent_notes: (notes || []).map((n) => {
+      const s = noteSummary(n);
+      // status 在免票接口里没有意义（查询已限定 published），不进入白名单
+      delete s.status;
+      return s;
+    }),
   };
 }
 
@@ -156,7 +167,7 @@ router.get('/summary', summaryLimiter, antiBot, async (req, res) => {
     }
     const settings = await getAllSettings();
 
-    const [linkRows, articleCount, noteCount, posts] = await Promise.all([
+    const [linkRows, articleCount, noteCount, posts, noteRows] = await Promise.all([
       db('links')
         .where('status', 'approved')
         .orderBy([{ column: 'sort', order: 'desc' }, { column: 'id', order: 'asc' }])
@@ -169,6 +180,22 @@ router.get('/summary', summaryLimiter, antiBot, async (req, res) => {
         .orderBy('published_at', 'desc')
         .limit(POSTS_PREVIEW)
         .select('id', 'title', 'slug', 'summary', 'cover', 'published_at'),
+      db('notes')
+        .where('status', 'published')
+        .orderBy([
+          { column: 'is_pinned', order: 'desc' },
+          { column: 'published_at', order: 'desc' },
+          { column: 'id', order: 'desc' },
+        ])
+        .limit(NOTES_PREVIEW)
+        .select(
+          'id', 'images', 'excerpt', 'mood', 'location',
+          'likes', 'is_pinned', 'published_at', 'created_at', 'updated_at',
+          // 与 /api/notes 同一取舍：excerpt 为空时要能从正文截摘要，
+          // 但绝不整列拉 content（mediumtext）。只取前 2000 字，
+          // 剥掉 Markdown 标记后仍够凑满 200 字；返回对象由 noteSummary 白名单过滤。
+          db.raw('LEFT(content, 2000) AS content')
+        ),
     ]);
 
     const payload = buildSummary({
@@ -177,6 +204,7 @@ router.get('/summary', summaryLimiter, antiBot, async (req, res) => {
       articleCount: articleCount?.cnt,
       noteCount: noteCount?.cnt,
       posts,
+      notes: noteRows,
     });
     summaryCache = payload;
     summaryCacheAt = Date.now();
@@ -195,5 +223,5 @@ module.exports.runningDays = runningDays;
 module.exports.SUMMARY_FIELDS = [
   'site_name', 'site_desc', 'avatar', 'announcement', 'icp', 'home_site_url',
   'hero', 'since_date', 'running_days', 'about_excerpt', 'social', 'links',
-  'stats', 'recent_posts',
+  'stats', 'recent_posts', 'recent_notes',
 ];

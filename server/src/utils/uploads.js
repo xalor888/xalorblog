@@ -12,6 +12,49 @@
 
 const fs = require('fs');
 const path = require('path');
+
+/**
+ * 派生缩略图目录（相对 uploadDir）。
+ *
+ * 这是**服务端自己生成**的派生文件，不是用户上传的原图：
+ *   - 图片管理页不该把每张缩略图列成一个「可删的上传文件」；
+ *   - 孤儿清理按「有没有被正文/设置引用」判定，缩略图永远不被引用，
+ *     不排除的话上线 24 小时后会被整批删掉，主页封面又退回原图。
+ * 所以列表/清理/配额统计都要显式跳过它。
+ */
+const THUMB_DIR = 'thumbs';
+
+/**
+ * 生成单张缩略图（`<uploadDir>/thumbs/<rel>.webp`，最长边 160px）。
+ *
+ * 用 ImageMagick 的 `convert`：服务器上没有 sharp，也不想为一次上传引入
+ * 原生编译依赖。同步执行在这个已经写完盘的请求里，几百毫秒可接受；
+ * 任何失败都静默返回 null —— 缩略图是优化项，不能让它把上传变成失败。
+ *
+ * @param {string} uploadDir 上传根目录
+ * @param {string} rel 相对 uploadDir 的路径（可含一层子目录，如 `ai/x.png`）
+ * @returns {string|null} 生成的相对路径（`thumbs/ai/x.webp`），失败为 null
+ */
+function makeThumb(uploadDir, rel) {
+  if (!rel || !/\.(jpe?g|png|webp)$/i.test(rel)) return null;
+  const src = path.join(uploadDir, rel);
+  const destRel = `${THUMB_DIR}/${rel.replace(/\.[^.]+$/, '')}.webp`;
+  const dest = path.join(uploadDir, destRel);
+  try {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    require('child_process').execFileSync('convert', [
+      src,
+      '-auto-orient',
+      '-strip',
+      '-resize', '160x160>',
+      '-quality', '78',
+      dest,
+    ], { stdio: 'pipe', timeout: 15000 });
+    return fs.existsSync(dest) ? destRel : null;
+  } catch (e) {
+    return null;
+  }
+}
 const { safeUploadRel } = require('./sanitize');
 
 /** 相对路径（`x.png` / `ai/x.png`）→ 绝对路径；非法或越界返回 '' */
@@ -67,6 +110,8 @@ function listUploadFiles(uploadDir) {
       continue;
     }
     if (!st.isDirectory()) continue;
+    // 派生缩略图不算「上传文件」：见 THUMB_DIR 的说明。
+    if (entry === THUMB_DIR) continue;
     // 子目录名同样要过白名单：否则 `list` 会列出 `.git` 之类的内容
     if (safeUploadRel(entry) !== entry) continue;
     for (const sub of fs.readdirSync(full)) {
@@ -164,5 +209,5 @@ function dirSizeBytes(dir, maxEntries = 20000) {
 
 module.exports = {
   resolveUploadPath, listUploadFiles, extractUploadRefs, UPLOAD_REF_SQL_LIKE,
-  checkUploadQuota, dirSizeBytes,
+  checkUploadQuota, dirSizeBytes, makeThumb,
 };

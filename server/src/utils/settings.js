@@ -9,7 +9,8 @@ const DEFAULT_SETTINGS = {
   footer: '© 2026 Xalor的小站 · 用 ❤ 与 Vue 构建',
   about_content: '# 关于我\n\n这里是关于页内容，可以在后台修改。',
   // 默认头像/LOGO：站点图标（未在后台手动上传头像时，About 页、OG 分享图回退均使用此图）
-  avatar: '/logo.png',
+  // 用 256px WebP（9.5KB）而不是 100KB 的 /logo.png：首屏每个页面都会拉它。
+  avatar: '/logo-256.webp',
   // 站点专用分享图（1200×630 宽幅）：社交卡片优先用它，其次才回退 avatar。
   //
   // ⚠ 这个键必须是 DEFAULT_SETTINGS 的成员，否则整条链路是死的：

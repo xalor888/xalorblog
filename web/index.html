@@ -42,8 +42,9 @@
          （曾导致「复制已放开」上线两小时仍有人被拦）。改这两个文件时必须递增 v，
          且 CDN 缓存键必须保留查询串（见 deploy/README.md 的 CDN 接入清单）。 -->
     <script src="/theme-init.js?v=1ceee050"></script>
-    <!-- 反调试：最早加载，防 DevTools 分析 -->
-    <script src="/anti-debug.js?v=545a10f7"></script>
+    <!-- 反调试脚本已从入口移除（2026-11-29）：它对爬虫零作用（curl 不执行 JS），
+         却是一次串行阻塞请求 + 每 1.2s 的检测循环，直接拖慢首屏。
+         文件与 web/scripts/test-anti-debug.mjs 保留，需要时可原样加回。 -->
   </head>
   <body>
     <!-- 启动骨架：放在 #app 内部，Vue 挂载时会整体替换掉。
