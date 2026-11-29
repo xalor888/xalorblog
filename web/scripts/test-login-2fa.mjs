@@ -45,6 +45,11 @@ ok('store 把 config 透传给 authApi.login',
   /authApi\.login\(credentials,\s*config\)/.test(auth));
 ok('401 拦截器尊重 silent',
   /const quiet = error\.config\?\.silent === true/.test(api));
+ok('验证码错误时清空输入框（maxlength=6 留着旧码会让重输被截断）',
+  /wrongCode[\s\S]{0,120}form\.value\.totp_code\s*=\s*''/.test(login),
+  '不清空的话用户第二次输入只有部分生效，看起来像「输入没反应」');
+ok('页面副标题随状态切换（用户一眼知道现在要填什么）',
+  /needTotp\s*\?\s*'密码已通过/.test(login));
 
 console.log('\n【服务端：缺码不是攻击，且给出可识别标记】');
 ok('缺验证码返回 totp_required 标记',

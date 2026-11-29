@@ -5,7 +5,7 @@
         <img src="/logo-256.webp" alt="logo" class="login-logo-img" width="56" height="56" loading="eager" fetchpriority="high" decoding="async" />
       </div>
       <h1 class="login-title">后台登录</h1>
-      <p class="login-sub">请输入账号和密码</p>
+      <p class="login-sub">{{ needTotp ? '密码已通过，请输入验证器中的 6 位动态码' : '请输入账号和密码' }}</p>
 
       <form @submit.prevent="submit">
         <!-- label 必须用 for 指向 input 的 id。
@@ -239,12 +239,15 @@ async function submit() {
     if (body?.data?.totp_required === true || /两步验证|验证码/.test(msg)) {
       const firstTime = !needTotp.value;
       needTotp.value = true;
-      if (firstTime) form.value.totp_code = '';
+      // 码错时清空：maxlength=6 的框里留着旧码，用户直接输入会被截断，
+      // 看起来像「输入没反应」。清空后重新输满 6 位即自动提交。
+      const wrongCode = body?.data?.totp_required === true && !!form.value.totp_code;
+      if (firstTime || wrongCode) form.value.totp_code = '';
       fieldErrors.value = {
         username: '',
         password: '',
         // 密码刚验证通过、只是还没填码时，不要标红报错，只给一句说明
-        totp: body?.data?.totp_required && !form.value.totp_code ? '' : (msg || '两步验证码不正确'),
+        totp: wrongCode || !body?.data?.totp_required ? (msg || '两步验证码不正确') : '',
       };
       nextTick(() => totpRef.value?.focus?.());
       return;
