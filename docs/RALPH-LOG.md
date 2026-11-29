@@ -848,3 +848,22 @@
   要彻底去掉需在 ESA 控制台关闭 RUM 注入。
 - 限制：缩略图依赖服务器安装 ImageMagick；未安装时 `makeThumb` 静默失败，
   前端 `onCoverError` 回退原图，功能不受影响但省流量效果消失。
+
+### Round 19 部署记录（直连 `ssh xalor-sv`，未走代理，未在服务器构建）
+- 备份 `20261129_143244`（5.0MB）：`dist`、`server-src`、`server-scripts`、`db.sql`。
+- `apt-get install imagemagick` → ImageMagick 7.1.2-18，`convert` 可用。
+- 同步 `web/dist`、`server/src`、`server/scripts`、`deploy/nginx-locations.inc`；
+  属主 `root:www-data` + `u=rwX,g=rX,o=`（`uploads/thumbs` 例外，见下）。
+- `node server/scripts/make-thumbs.js`：`1795925260889-950053442143.jpg 819KB → 3.0KB`，新增 1 失败 0；
+  随后 `chown -R www-data:www-data uploads/thumbs`（upload 目录 750，nginx worker 是 www-data）。
+- `settings.avatar` 改为 `"/logo-256.webp"`，重启 `xalor-blog` 清 settings 缓存；`nginx -t` 通过后 reload。
+- 线上验收：
+  | 项 | 结果 |
+  |---|---|
+  | `/uploads/thumbs/…webp` | 200 `image/webp` 3,036B `max-age=604800, immutable` |
+  | `/api/health/ready` | 200 |
+  | `/api/home/summary` | `recent_notes` 1 条，含 `cover_thumb`；`avatar=/logo-256.webp` |
+  | 首屏瀑布（真实 Chrome） | 29 请求 / **201KB**；summary **1 次**；`/api/notes` **0 次**；缩略图 1 次 3.2KB；原图 **0 次** |
+  | 布局（1440/390） | 单条 1052×46 / 324×124，`scrollWidth` 等于视口，无横向溢出 |
+  | 后台 `blog.xalor.cn` | 200；`main-QDtBPmSq.js` 本地/生产 MD5 一致 |
+- 遗留：`https://assets.b84f2246.top/img/avatar.avif` 是友链头像（外部站点），16KB，不属本站资源。
