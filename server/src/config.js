@@ -114,13 +114,17 @@ module.exports = {
   })(),
   // 安全中心参数
   security: {
-    // 通行证票据有效期（毫秒）
-    ticketTtl: 10 * 60 * 1000,
-    // 票据滑动续期窗口
-    renewWindow: 8 * 60 * 1000,
-    // PoW 难度（前导零 bit 数）。开发 16 ≈ 6.5 万次；生产 20 ≈ 100 万次。
-    powDifficulty: Math.min(24, Math.max(12, Number(process.env.POW_DIFFICULTY || (isProd ? 20 : 16)) || 16)),
-    powDifficultyMax: Math.min(28, Math.max(16, Number(process.env.POW_DIFFICULTY_MAX || 24) || 24)),
+    // 通行证票据有效期（毫秒）。
+    // 60 分钟而不是 10 分钟：票据到期必须重算 PoW，而续期上限只有 10 次 ——
+    // 10 分钟 TTL 意味着每 10 分钟就重新付出一次算力，正常读者一天要算上百次。
+    ticketTtl: 60 * 60 * 1000,
+    // 票据滑动续期窗口（到期前 5 分钟续期，避免临界点请求失败）
+    renewWindow: 55 * 60 * 1000,
+    // PoW 难度（前导零 bit 数）。14 ≈ 1.6 万次，实测中位 25ms；
+    // 20 ≈ 100 万次（中位 0.4–3s），首访与每次换票都要等这么久。
+    // 反爬的主力是票据 + 每请求签名 + WAF + 限流 + 信誉分，PoW 只负责抬高脚本成本。
+    powDifficulty: Math.min(24, Math.max(12, Number(process.env.POW_DIFFICULTY || (isProd ? 14 : 12)) || 12)),
+    powDifficultyMax: Math.min(28, Math.max(16, Number(process.env.POW_DIFFICULTY_MAX || 18) || 18)),
     // 挑战有效期（毫秒）
     puzzleTtl: 60 * 1000,
     // 签名时间戳窗口（毫秒）

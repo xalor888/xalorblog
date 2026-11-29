@@ -1,7 +1,7 @@
 /**
  * 通行证票据会话管理
  * 1. 首次进入页面：获取 PoW 挑战 → 求解 → 换取票据
- * 2. 票据 10 分钟有效，第 8 分钟自动滑动续期（免重算 PoW）
+ * 2. 票据有效期与续期点由服务端下发（ttl / renew_at），到期前自动滑动续期（免重算 PoW）
  * 3. 服务端校验票据过期/失效时，自动重新走完整流程
  * 4. 票据与派生内容密钥所需的会话盐一起写入浏览器存储：
  *    刷新页面 / 同标签页内二次进入直接复用，不再重算 PoW
@@ -20,8 +20,10 @@ import { solvePow } from './pow';
 import { applyEncSalt, getEncSalt } from './encSalt';
 
 const BASE = import.meta.env.VITE_API_PREFIX || '/api';
-const RENEW_AT = 8 * 60 * 1000;
-const TICKET_TTL = 10 * 60 * 1000;
+/* 服务端未下发 ttl 时的兜底值；正常路径始终以响应里的 ttl / renew_at 为准，
+   避免前后端各写一份时长、改一边就静默不一致。 */
+const DEFAULT_TTL = 60 * 60 * 1000;
+const DEFAULT_RENEW_AT = 55 * 60 * 1000;
 /** 恢复的票据已过续期点时的补续期延迟，避开首屏接口爆发的同一时刻 */
 const RENEW_GRACE = 3000;
 
@@ -32,6 +34,8 @@ const PERSIST_KEY = 'xalor_pass_keep_v1';
 
 let ticket = null;
 let ticketTime = 0;
+let ticketTtl = DEFAULT_TTL;
+let renewAt = DEFAULT_RENEW_AT;
 let inFlight = null;
 let renewTimer = null;
 
@@ -67,7 +71,7 @@ function dropRaw(storage, key) {
  */
 function persist() {
   if (!ticket) return;
-  const rec = JSON.stringify({ t: ticket, ts: ticketTime, s: getEncSalt() });
+  const rec = JSON.stringify({ t: ticket, ts: ticketTime, s: getEncSalt(), ttl: ticketTtl, ra: renewAt });
   writeRaw(globalThis.sessionStorage, STORE_KEY, rec);
   writeRaw(globalThis.localStorage, PERSIST_KEY, rec);
 }
@@ -83,11 +87,23 @@ function parseRecord(raw) {
   try {
     const rec = JSON.parse(raw);
     if (!rec || typeof rec.t !== 'string' || !rec.t.includes('.')) return null;
-    if (!Number.isFinite(rec.ts) || Date.now() - rec.ts >= TICKET_TTL) return null;
+    const ttl = Number.isFinite(rec.ttl) && rec.ttl > 0 ? rec.ttl : DEFAULT_TTL;
+    if (!Number.isFinite(rec.ts) || Date.now() - rec.ts >= ttl) return null;
+    rec.ttl = ttl;
+    rec.ra = Number.isFinite(rec.ra) && rec.ra > 0 ? rec.ra : Math.max(ttl - 5 * 60 * 1000, ttl / 2);
     return rec;
   } catch (e) {
     return null;
   }
+}
+
+/** 采用服务端下发的有效期/续期点（缺省时保留当前值） */
+function applyTiming(issued) {
+  const ttl = Number(issued?.ttl);
+  if (Number.isFinite(ttl) && ttl > 0) ticketTtl = ttl;
+  const ra = Number(issued?.renew_at);
+  if (Number.isFinite(ra) && ra > 0) renewAt = Math.min(ra, ticketTtl);
+  else renewAt = Math.max(ticketTtl - 5 * 60 * 1000, ticketTtl / 2);
 }
 
 /** 取可用副本：优先本标签页，其次跨标签页（命中后提升一份到本标签页） */
@@ -161,6 +177,7 @@ async function acquire() {
     json: { id: puzzle.id, solution },
   });
   if (issued.enc_salt) applyEncSalt(issued.enc_salt);
+  applyTiming(issued);
   ticket = issued.token;
   ticketTime = Date.now();
   persist();
@@ -179,6 +196,7 @@ async function renew() {
       json: {},
     });
     if (issued.enc_salt) applyEncSalt(issued.enc_salt);
+    applyTiming(issued);
     ticket = issued.token;
     ticketTime = Date.now();
     persist();
@@ -193,7 +211,7 @@ async function renew() {
 function scheduleRenew() {
   clearRenewTimer();
   // 恢复自持久副本的票据可能已越过续期点：按剩余时间排程（过点则延后一点，避开首屏接口爆发）
-  const remain = RENEW_AT - (Date.now() - ticketTime);
+  const remain = renewAt - (Date.now() - ticketTime);
   const delay = remain > 0 ? remain : RENEW_GRACE;
   renewTimer = setTimeout(() => {
     renew().catch(() => {});
@@ -205,7 +223,7 @@ function scheduleRenew() {
  * @returns {Promise<string>}
  */
 export function ensurePass() {
-  if (ticket && Date.now() - ticketTime < TICKET_TTL) {
+  if (ticket && Date.now() - ticketTime < ticketTtl) {
     return Promise.resolve(ticket);
   }
   if (inFlight) return inFlight;
@@ -237,6 +255,8 @@ const restored = readPersisted();
 if (restored) {
   ticket = restored.t;
   ticketTime = restored.ts;
+  ticketTtl = restored.ttl;
+  renewAt = restored.ra;
   if (typeof restored.s === 'string') applyEncSalt(restored.s);
   scheduleRenew();
 }

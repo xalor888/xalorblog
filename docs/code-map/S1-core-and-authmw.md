@@ -50,7 +50,7 @@
 - `apiPrefix`：剥尾部全部 `/`；`jwt.expiresIn` 默认 `2h`。
 - `allowedHosts`：默认 `localhost,127.0.0.1,::1`；`homeSiteHost` 去空白/剥方括号/小写，空=不派发主页版 SEO；`corsOrigins` 默认 6 个 5173/4173。
 - `adminPath`：`HMAC(JWT_SECRET,'admin-secret-path')` hex 前 12 位；`ADMIN_PATH` 存在则清洗为 `[a-zA-Z0-9_-]` 并截 16。
-- `security`：`ticketTtl 10min`、`renewWindow 8min`、`powDifficulty`（生产 20/开发 16，夹 12..24）、`powDifficultyMax`（24，夹 16..28）、`puzzleTtl 60s`、`sigWindow 5min`、`encSalt`（生产 ≥16 且不得为 `xalor-content-v1`）。
+- `security`：`ticketTtl 60min`、`renewWindow 55min`、`powDifficulty`（生产 14/开发 12，夹 12..24）、`powDifficultyMax`（18，夹 16..28）、`puzzleTtl 60s`、`sigWindow 5min`、`encSalt`（生产 ≥16 且不得为 `xalor-content-v1`）。
 - `ai`：`enabled`（`AI_MODERATION!=='false'`）、`apiKey/baseUrl/model`、`rejectScore 60`、`pendingScore 30`；`websearch.apiKey`。
 
 **环境变量**：`NODE_ENV/PORT/LISTEN_HOST/TRUST_PROXY/API_PREFIX/DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME/JWT_SECRET/JWT_EXPIRES_IN/ALLOWED_HOSTS/HOME_SITE_HOST/CORS_ORIGINS/ADMIN_PATH/POW_DIFFICULTY/POW_DIFFICULTY_MAX/ENC_SALT/AI_MODERATION/AI_API_KEY/AI_BASE_URL/AI_MODEL/AI_REJECT_SCORE/AI_PENDING_SCORE/WEBSEARCH_API_KEY`。
@@ -168,7 +168,7 @@
 
 **职责**：反爬主闸门：PoW 挑战、票据签发/验签/续期、写请求签名与 nonce 防重放、搜索引擎 FCrDNS 核验；内存 Map 为运行时权威，`gate_tickets` 只负责重启恢复。
 
-- 常量：`SECRET=jwt.secret+':gate-v2'`、`VERSION='v2'`、`POW_DIFF/POW_DIFF_MAX`、`TICKET_TTL 10min`、`RENEW_WINDOW 8min`、`PUZZLE_TTL 60s`、`SIG_WINDOW 5min`、`MAX_RENEWS 10`、`FP_RE=/^[a-f0-9]{32,128}$/`。
+- 常量：`SECRET=jwt.secret+':gate-v2'`、`VERSION='v2'`、`POW_DIFF/POW_DIFF_MAX`、`TICKET_TTL 60min`、`RENEW_WINDOW 55min`、`PUZZLE_TTL 60s`、`SIG_WINDOW 5min`、`MAX_RENEWS 16`、`FP_RE=/^[a-f0-9]{32,128}$/`。
 - `digestHasLeadingZeros(hex,bits)`：整字节判零 + 剩余 bit 右移判定，与前端求解器同语义。
 - `puzzles: Map<id,{ts,prefix,ip,fp,ua,diff}>`（上限 5000，超限先删过期、无过期才删最旧）；`issuedJti: Map<jti,{ts,renews}>`（20000，回落 18000，超 `TICKET_TTL*2` 可清）。
 - `normalizeClientIp`：小写、剥 `::ffff:`；`clientIp(req)` 基于 `req.ip`。

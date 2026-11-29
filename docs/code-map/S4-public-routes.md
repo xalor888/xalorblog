@@ -133,7 +133,7 @@
 ### server/src/routes/anti.js（113 行）
 
 - 职责：闸门引导面——签发 PoW 挑战、以解答换票据、票据续期、表单令牌、后台秘钥路径。
-- 机制：`/puzzle` 15s/10 次调 `issuePuzzle`；`/ticket` 20/min，强制 `isValidFp(x-fp)` 后 `verifyPow`，成功则 `issueTicket(ip,fp,ua,0,true)` 并回 `{token,ttl:600000,renew_at:480000,enc_salt}`；`/renew` 仅在 `RENEW_WINDOW` 内免 PoW 续签；`/seed` 单独限流 60/min（注释解释了为何从 ticket 限流拆出：前端一次加载要给评论/留言/友链各取一个 seed），回 `{token,min_interval:2000,ttl:600000,hp_field}`，`hp_field` 是随机蜜罐字段名；`/admin-path` 要求 `verifyTicket` 通过才回 `config.adminPath`。
+- 机制：`/puzzle` 15s/10 次调 `issuePuzzle`；`/ticket` 20/min，强制 `isValidFp(x-fp)` 后 `verifyPow`，成功则 `issueTicket(fp,ua,0,true)` 并回 `{token,ttl,renew_at,enc_salt}`（`ttl` 默认 60min、`renew_at` 55min，均来自 `config.security`）；`/renew` 仅在 `RENEW_WINDOW` 内免 PoW 续签；`/seed` 单独限流 60/min（注释解释了为何从 ticket 限流拆出：前端一次加载要给评论/留言/友链各取一个 seed），回 `{token,min_interval:2000,ttl:600000,hp_field}`，`hp_field` 是随机蜜罐字段名；`/admin-path` 要求 `verifyTicket` 通过才回 `config.adminPath`。
 - 依赖：`middleware/gate`(issuePuzzle/verifyPow/issueTicket/renewTicket/verifyTicket/isValidFp)、`middleware/formToken`、`config`(`apiPrefix`/`security.encSalt`/`adminPath`)。
 - 数据：无表；三个限流器（10/15s、20/min、60/min）。
 - 失败：各分支 try/catch 转 500 或 403；挑战一次性（`puzzles.delete(id)`），失败重试须重取。

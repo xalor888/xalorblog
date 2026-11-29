@@ -59,10 +59,13 @@ router.post('/ticket', issueLimiter, (req, res) => {
     const result = verifyPow(req, req.body);
     if (!result.ok) return fail(res, result.reason, 403);
     const issued = issueTicket(fp, String(req.headers['user-agent'] || '').slice(0, 120), 0, true);
+    const ttl = config.security.ticketTtl;
+    // 续期点 = 续期窗口（必须早于 ttl，服务端也只在这个窗口内接受续期）
+    const renewAt = Math.min(config.security.renewWindow, Math.floor(ttl * 0.9));
     return ok(res, {
       token: issued.token,
-      ttl: 600000,
-      renew_at: 480000,
+      ttl,
+      renew_at: renewAt,
       enc_salt: config.security.encSalt,
     }, 'ok');
   } catch (e) {
@@ -79,7 +82,13 @@ router.post('/renew', issueLimiter, (req, res) => {
     }
     const result = renewTicket(req);
     if (!result.ok) return fail(res, result.reason, 403);
-    return ok(res, { token: result.token, ttl: 600000, enc_salt: config.security.encSalt }, 'ok');
+    const ttl = config.security.ticketTtl;
+    return ok(res, {
+      token: result.token,
+      ttl,
+      renew_at: Math.min(config.security.renewWindow, Math.floor(ttl * 0.9)),
+      enc_salt: config.security.encSalt,
+    }, 'ok');
   } catch (e) {
     return fail(res, '续期失败', 500);
   }

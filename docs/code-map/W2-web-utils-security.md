@@ -9,15 +9,15 @@
 - **实际逻辑**：
   - `readRaw/writeRaw/dropRaw` 对任何 storage 操作 try/catch，隐私模式退化为纯内存。
   - `persist()` 把 `{t: ticket, ts: ticketTime, s: getEncSalt()}` 同时写 `sessionStorage['xalor_pass_v1']` 与 `localStorage['xalor_pass_keep_v1']`；键名故意与 `secureStorage` 的键区分，避免被「迁移后清除 localStorage」逻辑删掉。
-  - `parseRecord()` 校验 `rec.t` 是含 `.` 的字符串（票据形如 `ts.jti.sig`）且 `Date.now()-rec.ts < TICKET_TTL`(10min)；不合法即丢弃。
+  - `parseRecord()` 校验 `rec.t` 是含 `.` 的字符串（票据形如 `ts.jti.sig`）且 `Date.now()-rec.ts < ttl`（以服务端下发的 `ttl` 为准，兜底 60min）；不合法即丢弃。
   - `readPersisted()` 先本标签页、再跨标签页副本，命中后回填一份到 sessionStorage；两份都坏才双删。
   - `raw(path, options)`：自建 `fetch`（不走 axios，避免 `api/index.js → pass.js` 循环依赖），头为 `X-Fp`（await 指纹）、有票时 `X-Pass`、非 GET 时 `X-Timestamp`、有 body 时 `Content-Type: application/json`；`AbortController` 10 秒超时；`credentials: 'same-origin'`；`res.status>=400 || data.code!==0` 抛 `Error(data.message || '安全通道建立失败')` 并挂 `err.status`。
   - `acquire()`：`GET /anti/puzzle` → `solvePow(prefix, difficulty)` → `POST /anti/ticket {id, solution}`；收到 `enc_salt` 先 `applyEncSalt`，再落 `ticket`、`persist()`、`scheduleRenew()`。
   - `renew()`：`POST /anti/renew {}` 免 PoW 续签；任何异常回落 `forceRefresh()`（重走 PoW）。
-  - `scheduleRenew()`：`remain = RENEW_AT(8min) - (now - ticketTime)`，过点则延后 `RENEW_GRACE`(3s)，避免与首屏请求爆发同刻。
+  - `scheduleRenew()`：`remain = renewAt(服务端下发 renew_at，兜底 55min) - (now - ticketTime)`，过点则延后 `RENEW_GRACE`(3s)，避免与首屏请求爆发同刻。
   - `ensurePass()`：内存票据未满 10 分钟直接 resolve；否则复用 `inFlight`，`finally` 清空。**模块加载时**立即执行一次 `readPersisted()` 并在命中时 `applyEncSalt(rec.s)` + `scheduleRenew()`。
 - **项目内依赖**：`./fingerprint`(`getFingerprint`)、`./pow`(`solvePow`)、`./encSalt`(`applyEncSalt`/`getEncSalt`/`DEFAULT_ENC_SALT`)。
-- **后端契约**：`GET /api/anti/puzzle` → `{code:0, data:{id, prefix, difficulty}}`（`anti.js:42-50`）；`POST /api/anti/ticket` → `data:{token, ttl:600000, renew_at:480000, enc_salt}`（`anti.js:63-67`）；`POST /api/anti/renew` → `data:{token, ttl, enc_salt}`（`anti.js:81-82`）。`/anti/ticket|renew` 都要求 `X-Fp` 通过 `isValidFp`（hex 哈希），否则 403「设备指纹无效」；`/anti/puzzle` 限流 10 次/15s，`ticket|renew` 20 次/分。
+- **后端契约**：`GET /api/anti/puzzle` → `{code:0, data:{id, prefix, difficulty}}`；`POST /api/anti/ticket` → `data:{token, ttl:3600000, renew_at:3300000, enc_salt}`；`POST /api/anti/renew` → `data:{token, ttl, renew_at, enc_salt}`。`ttl`/`renew_at` 由 `config.security` 下发，前端不写死。`/anti/ticket|renew` 都要求 `X-Fp` 通过 `isValidFp`（hex 哈希），否则 403「设备指纹无效」；`/anti/puzzle` 限流 10 次/15s，`ticket|renew` 20 次/分。
 - **UI/交互**：无 UI。全流程静默，PoW 期间页面只会「请求迟迟不返回」，没有骨架/进度提示（`solvePow` 的 `onProgress` 在此未被使用）。
 - **副作用与失败模式**：导入即读写 storage 并注册定时器（模块副作用不纯，SSR/测试环境导入就会动 `globalThis`）；换票/续期各写两处存储；PoW、网络、429 任一失败都以 `Error` 抛出并让所有 await `ensurePass()` 的请求一起失败，没有降级路径；票据从 localStorage 恢复时不校验指纹是否仍然匹配。
 

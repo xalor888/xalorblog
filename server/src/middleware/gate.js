@@ -53,7 +53,7 @@ const issuedJti = new Map(); // jti -> { ts, renews }
 /** 单票据最大续期次数：超过后强制重新 PoW。
  * 防「一次 PoW 无限滑动续期」长期免计算抓取全站内容；
  * 正常用户 10 分钟 × (10+1) ≈ 110 分钟连续浏览无感 */
-const MAX_RENEWS = 10;
+const MAX_RENEWS = 16;
 
 /** 校验指纹格式 */
 function isValidFp(fp) {
