@@ -720,3 +720,44 @@
     （15 分钟，`banned_until 10:13:22`）；到期后自动恢复 200，无需人工解封。
     生产防护按设计工作：裸 GET 公开接口本来就需要 PoW 票据，验收脚本不应直接打接口。
 - 限制：生产手记为 0，线上只能验证空态、骨架与容器宽度；三列真实卡片观感由本地同源样式渲染验证。
+
+## Round 17 — 反爬闸门降本：PoW 20→14 / 票据 10→60 分钟（2026-11-29）
+- 支柱：P 性能（真实读者首访与持续浏览的等待时间）。
+- 触发：主页壳（`/api/home/summary`）本来就是免票直连，但手记/文章等受保护读接口要先算完 PoW 才能发请求；
+  生产 `POW_DIFFICULTY=20`（约 100 万次哈希），且票据 TTL 只有 10 分钟、续期上限 10 次，
+  等于每 10 分钟重新付一次算力。被记信誉分的 IP 还会被 `adaptiveDifficulty` 抬到 `POW_DIFFICULTY_MAX=24`。
+- 改动：
+  1. `server/src/config.js`：`powDifficulty` 生产默认 20 → **14**（开发 16 → 12）；
+     `powDifficultyMax` 24 → **18**（被标记的指纹/代理池只多算 16 倍，不再多算 256 倍）。
+  2. 票据 TTL `10min` → **60min**，续期窗口 `8min` → **55min**（到期前 5 分钟续期）；
+     `MAX_RENEWS` 10 → 16。续期本身不需要重算 PoW，延长 TTL 只是减少重算频率。
+  3. `server/src/routes/anti.js`：`/ticket` 与 `/renew` 不再返回写死的 `ttl:600000, renew_at:480000`，
+     改为由 `config.security` 计算下发；前端 `web/src/utils/pass.js` 按响应里的 `ttl` / `renew_at`
+     持久化与排程续期，兜底值 60min / 55min，避免前后端各写一份时长。
+  4. 生产 `server/.env` 显式写死的 `POW_DIFFICULTY=20` / `POW_DIFFICULTY_MAX=24` 同步改为 14 / 18
+     （改代码默认值不会覆盖 .env，这一行才是实际生效值）；原文件备份在 `/var/backups/xalorblog/env_20261129_pow.bak`。
+  5. 保留不变：票据 + 每请求 HMAC 签名 + 一次性 nonce、WAF 1326 变体、限流（API 120/min、
+     读接口 40/30s、取票 20/min）、IP 信誉与自动封禁、扫描器 UA 硬拦、蜜罐与 404 扫描检测。
+     PoW 仍要求真实 JS 执行，只是把成本从「每次访问秒级」降到「每 60 分钟几十毫秒」。
+- 指标（本机实测，同一套求解器）：
+  | 项 | 改前 | 改后 |
+  |---|---:|---:|
+  | PoW 难度 | 20 bit（约 104 万次） | **14 bit（约 1.6 万次）** |
+  | PoW 求解中位耗时 | 0.4–3s（抖动大） | **25ms** |
+  | 票据有效期 | 10 分钟 | **60 分钟** |
+  | 首次取票 → 可读手记（实测） | — | **873ms**（含 TLS 握手 + 挑战 + 求解 + 签发） |
+  | 已持票读 `/notes` | — | **187ms，HTTP 200** |
+  | 需重算 PoW 的频率 | 每 10 分钟 | **每 60 分钟（正常浏览可续期 16 次）** |
+- 证据：
+  - `cd server && npm test` → exit 0（含 WAF 1326 变体、良性语料 0 拦截）。
+  - `cd web && npm run build` → exit 0，49 道门禁全过；首屏 165.5 / 130.4 / 134.5KB。
+  - 生产日志：`🛡️ 反爬闸门: ON (生产) · PoW 难度: 14`。
+  - 线上 `/api/anti/puzzle` 返回 `difficulty:14`；`/api/anti/ticket` 返回 `ttl:3600000, renew_at:3240000`。
+- 部署（直连 `ssh xalor-sv`，未走代理）：
+  - 备份：DB + uploads + env `20261129_101931`，release `pre-20261129_101931.tgz`。
+  - 同步 `web/dist` + `server/src`，重启后 `active`；`main-5epK1Znb.js` 本地/生产 MD5 一致。
+  - 事故与修复：首次 rsync `server/src` 后文件属主变成部署账号，且 `src` 目录落到 `root:root 750`，
+    `www-data` 读不到模块，服务反复重启。已改回 `root:www-data` + `u=rwX,g=rX,o=` 并重启恢复。
+    后续同步 `server/` 后必须显式修属主/权限，不能只修 `web/dist`。
+- 限制：PoW 变便宜后，脚本单次取票成本从秒级降到几十毫秒；真正拦住批量抓取的是
+  签名票据 + 限流 + 信誉封禁 + 刮取窗，这几项本轮未削弱。
