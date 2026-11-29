@@ -292,6 +292,27 @@ for (const a of ADMIN_PANELS) {
   ok(`${label}: 失败分支有重试`, hasRetryInClass(code, a.errorClass, a.retry), `期望 @click="${a.retry}"`);
 }
 
+/* ---------- 轮询页面：刷新不得把整页打回骨架 ---------- */
+console.log('\n【轮询刷新：静默更新，不闪骨架】');
+{
+  const code = stripCommentLines(read('views/admin/SecurityManage.vue'));
+  ok('安全中心轮询调用 silent 刷新', /setInterval\(\(\)\s*=>\s*\{[\s\S]{0,120}refresh\(\{\s*silent:\s*true\s*\}\)/.test(code),
+    '轮询必须传 { silent: true }');
+  ok('安全中心只在首屏置 loading',
+    /if\s*\(!silent\s*&&\s*firstLoad\)\s*loading\.value\s*=\s*true/.test(code),
+    'refresh() 里不能无条件 loading.value = true，否则每次轮询都换成骨架屏');
+  ok('安全中心有在途请求去重', /if\s*\(inFlight\)\s*return\s+inFlight/.test(code));
+  ok('安全中心轮询间隔 ≥ 20s',
+    (() => {
+      const m = code.match(/const\s+POLL_MS\s*=\s*(\d+)/);
+      return !!m && Number(m[1]) >= 20000;
+    })(),
+    '5 秒轮询过于频繁');
+  ok('安全中心静默刷新失败不清空已有数据',
+    /if\s*\(!hasLoaded\.value\)\s*loadError\.value\s*=\s*true/.test(code),
+    '已有数据时轮询失败不应切到整页错误态');
+}
+
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 if (fail) {
   console.log('\n失败明细：');

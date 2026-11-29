@@ -318,6 +318,8 @@ const auditLogs = ref([]);
 const passValid = ref(false);
 const loadError = ref(false);
 const loading = ref(true);
+/** 首屏是否已经成功取过数：之后的重试/轮询一律走静默刷新，不再闪骨架 */
+const hasLoaded = ref(false);
 
 const TYPE_LABELS = {
   waf: 'WAF 拦截',
@@ -416,28 +418,46 @@ function exportAuditCsv() {
   downloadBlob(blob, `security-audit-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
-async function refresh() {
-  loading.value = true;
+let inFlight = null;
+
+/**
+ * 拉取安全概览。
+ *
+ * `silent` 用于轮询/回到前台：**不能**把 loading 置回 true —— 模板里所有面板
+ * 都挂在 `v-if="!loading"` 上，一旦置 true 整页会被换成骨架屏，
+ * 每 5 秒闪一次，看起来就是「疯狂刷新」。静默刷新只更新数据，DOM 不动。
+ */
+async function refresh({ silent = false } = {}) {
+  // 轮询与手动重试可能重叠：复用同一个在途请求，避免堆叠。
+  if (inFlight) return inFlight;
+  const firstLoad = !hasLoaded.value;
+  if (!silent && firstLoad) loading.value = true;
   loadError.value = false;
   try {
-    const [sec, sess, audit] = await Promise.all([
-      securityApi.overview(),
-      authApi.sessions(),
-      securityApi.audit(),
-    ]);
-    stats.value = {
-      banned: sec?.banned || [],
-      events: sec?.events || [],
-      event_total: Number(sec?.event_total) || 0,
-      type_counts: sec?.type_counts || {},
-    };
-    sessions.value = Array.isArray(sess) ? sess : [];
-    auditLogs.value = Array.isArray(audit) ? audit : [];
-    passValid.value = sec?.pass_valid === true;
-    loadError.value = false;
+    inFlight = (async () => {
+      const [sec, sess, audit] = await Promise.all([
+        securityApi.overview(),
+        authApi.sessions(),
+        securityApi.audit(),
+      ]);
+      stats.value = {
+        banned: sec?.banned || [],
+        events: sec?.events || [],
+        event_total: Number(sec?.event_total) || 0,
+        type_counts: sec?.type_counts || {},
+      };
+      sessions.value = Array.isArray(sess) ? sess : [];
+      auditLogs.value = Array.isArray(audit) ? audit : [];
+      passValid.value = sec?.pass_valid === true;
+      loadError.value = false;
+      hasLoaded.value = true;
+    })();
+    await inFlight;
   } catch (e) {
-    loadError.value = true;
+    // 静默刷新失败时保留已有数据，不把整页替换成错误态（下一次轮询会自愈）。
+    if (!hasLoaded.value) loadError.value = true;
   } finally {
+    inFlight = null;
     loading.value = false;
   }
 }
@@ -604,10 +624,13 @@ onBeforeRouteLeave(async () => {
 });
 
 let timer = null;
+/** 轮询间隔：安全概览是低频数据，5 秒一次既费请求又让页面持续抖动 */
+const POLL_MS = 30000;
 
 function onVisibilityChange() {
   if (!document.hidden) {
-    refresh();
+    // 回到前台只做静默刷新，不闪骨架
+    refresh({ silent: true });
   }
 }
 
@@ -615,8 +638,8 @@ onMounted(() => {
   refresh();
   loadConfig();
   timer = setInterval(() => {
-    if (!document.hidden) refresh();
-  }, 5000);
+    if (!document.hidden) refresh({ silent: true });
+  }, POLL_MS);
   document.addEventListener('visibilitychange', onVisibilityChange);
 });
 
