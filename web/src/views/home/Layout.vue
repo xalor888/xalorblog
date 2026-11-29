@@ -287,7 +287,7 @@ onUnmounted(() => {
 
 .home-container {
   width: 100%;
-  max-width: 1040px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 0 20px;
 }
@@ -476,7 +476,7 @@ onUnmounted(() => {
 /* ============ 主体 ============ */
 .home-main {
   flex: 1;
-  padding: 30px 0 56px;
+  padding: 24px 0 52px;
   /* flex item 的默认 min-width:auto 会取内容 min-content 宽度：
      卡片/画带把 min-content 撑到 570+，main 于是比视口宽，整页横向滚动。
      显式 0 才是「允许被压缩」的意思。 */
@@ -601,7 +601,7 @@ onUnmounted(() => {
   .mobile-menu { display: flex; }
   .nav-inner { justify-content: space-between; }
   .nav-actions { margin-left: auto; }
-  .home-main { padding: 22px 0 44px; }
+  .home-main { padding: 20px 0 42px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .page-enter-active, .page-leave-active,

@@ -61,7 +61,7 @@
         </header>
 
         <div v-if="notesLoading" class="skeleton-list">
-          <div v-for="i in 3" :key="i" class="skeleton"></div>
+          <div v-for="i in 4" :key="i" class="skeleton"></div>
         </div>
         <div v-else-if="notesFailed" class="notes-error" role="alert">
           <p>手记加载失败，可能是网络波动或服务暂时不可用</p>
@@ -425,7 +425,7 @@ onMounted(() => {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 .hero-btn {
   display: inline-flex;
@@ -477,8 +477,8 @@ onMounted(() => {
 .hero-meta {
   display: flex;
   justify-content: center;
-  gap: 18px;
-  margin-top: 18px;
+  gap: 16px;
+  margin-top: 14px;
   font-size: 12.5px;
   color: var(--text-3);
 }
@@ -491,8 +491,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: var(--sg-sheen), var(--sg-surface);
   border: 1px solid var(--sg-hairline);
@@ -548,11 +548,11 @@ onMounted(() => {
 }
 .block-more:hover { color: var(--accent-text); }
 
-.note-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); min-height: 326px; }
+.note-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .skeleton-list { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .skeleton {
-  height: 100px;
-  border-radius: 14px;
+  height: 92px;
+  border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
@@ -565,24 +565,24 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 30px 16px;
+  gap: 8px;
+  padding: 22px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--card);
-  min-height: 326px;
   justify-content: center;
 }
+.notes-error p { margin: 0; font-size: 13px; color: var(--text-2); }
+.notes-error .hero-retry { margin-top: 2px; }
 
 .empty {
   margin: 0;
-  padding: 16px;
+  padding: 26px 16px;
   text-align: center;
   font-size: 13px;
   color: var(--text-3);
   border: 1px dashed var(--line);
   border-radius: 14px;
-  min-height: 326px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -704,17 +704,40 @@ onMounted(() => {
 }
 
 /* ============ 窄屏：环收小一档，其余照旧 ============ */
+@media (min-width: 960px) {
+  .note-list,
+  .skeleton-list,
+  .post-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .post-list { gap: 6px; }
+}
+
+/* 单列时只留两张骨架：四张会撑出 400px 的空白等新区，
+   而单列下内容区本来就只有两屏可见高度。 */
+@media (max-width: 959px) {
+  .skeleton-list > :nth-child(n + 3) { display: none; }
+}
+
+@media (max-width: 900px) {
+  .orbit { width: 208px; height: 208px; }
+  .orbit-ring, .orbit-sheen { padding: 14px; }
+  .hero-avatar { width: 124px; height: 124px; }
+  .hero-status { right: 42px; bottom: 46px; }
+  .hero-zone { padding-top: 2px; }
+}
+
 @media (max-width: 640px) {
-  .orbit { width: 200px; height: 200px; }
+  .orbit { width: 184px; height: 184px; }
   .orbit-ring, .orbit-sheen { padding: 13px; }
   .hero-avatar {
-    width: 116px;
-    height: 116px;
+    width: 108px;
+    height: 108px;
     box-shadow:
       0 10px 24px rgba(26, 24, 20, 0.14),
       0 0 0 8px color-mix(in srgb, var(--card) 55%, transparent);
   }
-  .hero-status { right: 40px; bottom: 44px; }
+  .hero-status { right: 38px; bottom: 42px; }
   .hero-meta { gap: 14px; font-size: 12px; }
   .block { padding: 14px; }
   .duo { grid-template-columns: 1fr; }

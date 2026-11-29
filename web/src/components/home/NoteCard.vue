@@ -1,7 +1,7 @@
 <template>
   <article class="note-card sg-liquid" :class="{ pinned: note.is_pinned }">
     <header class="nc-head">
-      <img class="nc-avatar" :src="avatar" alt="" width="38" height="38" loading="lazy" decoding="async" />
+      <img class="nc-avatar" :src="avatar" alt="" width="28" height="28" loading="lazy" decoding="async" />
       <div class="nc-who">
         <span class="nc-name">{{ authorName }}</span>
         <span class="nc-meta">
@@ -19,8 +19,10 @@
 
     <router-link :to="`/notes/${note.id}`" class="nc-body">
       <p class="nc-excerpt">{{ note.excerpt }}<span v-if="truncated" class="nc-more">…… 展开</span></p>
-      <!-- 卡片只出首图 + 余数角标：九宫格与灯箱留给详情页，
-           列表里铺满九宫格会把时间线拉得很长，也失去「扫一眼」的节奏 -->
+      <!-- 列表里只出首图缩略图 + 余数角标：九宫格与灯箱留给详情页。
+           之前这里是大图（max-height 220），一张带图手记就顶半屏，
+           两列布局下还会和短卡片拉出大片空档。缩略图让每张卡高度接近，
+           时间线可以横向排两列而不出现「洞」。 -->
       <div v-if="note.cover" class="nc-cover">
         <img :src="note.cover" alt="" width="800" height="450" loading="lazy" decoding="async" />
         <span v-if="note.image_count > 1" class="nc-count">+{{ note.image_count - 1 }}</span>
@@ -75,9 +77,11 @@ async function onLike() {
 
 <style scoped>
 .note-card {
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
-  padding: 14px 16px 10px;
+  padding: 11px 13px 7px;
   background: var(--card-trans);
   box-shadow: var(--shadow-1);
   transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
@@ -93,11 +97,11 @@ async function onLike() {
 .nc-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .nc-avatar {
-  width: 38px;
-  height: 38px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-sm);
   object-fit: cover;
   border: 1px solid var(--border);
@@ -109,7 +113,7 @@ async function onLike() {
   min-width: 0;
 }
 .nc-name {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 620;
   color: var(--text);
   /* 卡片头部显示的是「站名」——后台可填的自由文本。
@@ -124,7 +128,7 @@ async function onLike() {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-3);
 }
 .nc-loc {
@@ -138,8 +142,8 @@ async function onLike() {
   margin-left: auto;
   max-width: 45%;
   overflow-wrap: anywhere;
-  font-size: 12px;
-  padding: 2px 8px;
+  font-size: 11px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-deep);
@@ -153,18 +157,28 @@ async function onLike() {
 .nc-pin + .nc-mood { margin-left: 0; }
 
 .nc-body {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   text-decoration: none;
   color: inherit;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 .nc-excerpt {
   margin: 0;
-  font-size: 14.5px;
-  line-height: 1.72;
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
+  /* 摘要最多 3 行：列表要能「扫一眼」，全文留给详情页。
+     不截断的话，一条长手记会把同行的另一张卡衬出半屏空白。 */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .nc-more {
   color: var(--accent-deep);
@@ -172,48 +186,49 @@ async function onLike() {
 }
 .nc-cover {
   position: relative;
-  margin-top: 10px;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--border);
-  max-height: 220px;
 }
 .nc-cover img {
   width: 100%;
   height: 100%;
-  max-height: 220px;
   object-fit: cover;
   display: block;
 }
 .nc-count {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  padding: 2px 8px;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.55);
   color: var(--white);
-  font-size: 12px;
+  font-size: 10.5px;
+  line-height: 1.4;
 }
 
 .nc-foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 2px;
 }
 .nc-action {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 10px;
+  min-height: 28px;
+  padding: 3px 7px;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: 12px;
   text-decoration: none;
   cursor: pointer;
   transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
@@ -225,4 +240,17 @@ async function onLike() {
 .nc-action.like { margin-left: auto; font-variant-numeric: tabular-nums; }
 .nc-action.like.liked { color: var(--accent-text); }
 .nc-action:disabled { cursor: default; opacity: 0.8; }
+
+/* 两列网格按行等高：这时才让摘要区吃掉剩余高度、操作条贴底。
+   单列时卡片按内容自适应，否则一行摘要的卡会被拉出几十像素空白。 */
+@media (min-width: 960px) {
+  .nc-body { flex: 1; }
+  .nc-foot { margin-top: auto; }
+}
+
+@media (max-width: 640px) {
+  .note-card { padding: 10px 12px 6px; }
+  .nc-excerpt { font-size: 13.5px; line-height: 1.6; }
+  .nc-cover { width: 46px; height: 46px; }
+}
 </style>

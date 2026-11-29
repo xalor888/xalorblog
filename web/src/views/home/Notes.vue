@@ -8,7 +8,7 @@
       </header>
 
       <div v-if="loading && !list.length" class="skeleton-list">
-        <div v-for="i in 2" :key="i" class="skeleton"></div>
+        <div v-for="i in 4" :key="i" class="skeleton"></div>
       </div>
 
       <div v-else-if="failed" class="state-error" role="alert">
@@ -124,7 +124,7 @@ onMounted(() => {
 
 <style scoped>
 .notes-page { width: 100%; }
-.page-head { text-align: center; margin-bottom: 24px; }
+.page-head { text-align: center; margin-bottom: 18px; }
 .page-badge {
   display: inline-flex;
   align-items: center;
@@ -138,8 +138,8 @@ onMounted(() => {
   letter-spacing: 0.1em;
 }
 .page-head h1 {
-  margin: 10px 0 6px;
-  font-size: clamp(1.5rem, 3.6vw, 2rem);
+  margin: 8px 0 4px;
+  font-size: clamp(1.45rem, 3.4vw, 1.85rem);
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -148,10 +148,10 @@ onMounted(() => {
   font-size: 13.5px;
   color: var(--text-3);
 }
-.note-list { display: grid; gap: 14px; min-height: 288px; }
-.skeleton-list { display: grid; gap: 14px; min-height: 288px; }
+.note-list { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.skeleton-list { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .skeleton {
-  height: 132px;
+  height: 116px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
@@ -167,19 +167,18 @@ onMounted(() => {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 28px 16px;
+  padding: 22px 16px;
   border: 1px solid var(--danger);
   border-radius: var(--radius);
   background: var(--card);
   text-align: center;
-  min-height: 288px;
   justify-content: center;
 }
+.state-error p { margin: 0; font-size: 13px; color: var(--text-2); }
 
 .empty {
-  padding: 40px 20px;
+  padding: 28px 20px;
   text-align: center;
-  min-height: 288px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -212,6 +211,13 @@ onMounted(() => {
   font-size: 12.5px;
   color: var(--text-3);
   font-family: var(--font-mono);
+}
+@media (min-width: 960px) {
+  .note-list,
+  .skeleton-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 959px) {
+  .skeleton-list > :nth-child(n + 3) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .spin { animation: none; }
