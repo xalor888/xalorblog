@@ -262,6 +262,18 @@ function saveFilters() {
   writeListPrefs(PREFS_KEY, { status: status.value, categoryId: categoryId.value, sortBy: sortBy.value }, PREFS_SCHEMA);
 }
 
+/**
+ * 分类筛选参数：`0` 是「未分类」的有效值，不能走 `|| undefined`。
+ *
+ * 原实现 `categoryId.value || undefined` 把 0 折成「不传参数」，后端收到的是
+ * 「全部分类」而不是「未分类」—— 用户选了未分类，看到的却是全部文章。
+ * 这里显式区分 null/undefined（意为不筛选）与 0（意为只看未分类）。
+ */
+function categoryFilterParam() {
+  const v = categoryId.value;
+  return v === null || v === undefined || v === '' ? undefined : v;
+}
+
 /** 筛选变化：先落偏好再取数（顺序反了会在失败时留下「界面变了、记忆没变」） */
 function onFilterChange() {
   saveFilters();
@@ -325,7 +337,7 @@ async function load(p = page.value) {
       pageSize,
       keyword: keyword.value || undefined,
       status: status.value,
-      category_id: categoryId.value || undefined,
+      category_id: categoryFilterParam(),
       sort: sortBy.value,
     });
     list.value = res.list;

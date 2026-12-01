@@ -76,6 +76,7 @@
       </div>
 
       <div class="actions">
+        <span v-if="draftSavedAt" class="draft-note" role="status">本地草稿 {{ draftSavedAt }} 已自动保存</span>
         <el-button @click="goBack">取消</el-button>
         <el-button :loading="savingDraft" @click="save('draft')">存草稿</el-button>
         <el-button type="primary" :loading="publishing" @click="save('published')">
@@ -95,6 +96,7 @@ import { noteApi, uploadApi } from '@/api';
 import { adminHref } from '@/utils/adminPath';
 import { renderMarkdown, addImgAttrs } from '@/utils/markdown';
 import { ensureMarkdownStyles } from '@/styles/markdown';
+import { saveDraft as saveLocalDraft, loadDraft as loadLocalDraft, clearDraft as clearStoredDraft } from '@/utils/localDraft';
 
 // 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
 ensureMarkdownStyles();
@@ -104,6 +106,8 @@ const MOODS = ['开心', '平静', '疲惫', '期待', 'emo', '充实'];
 
 const route = useRoute();
 const router = useRouter();
+/** 本地草稿键：编辑页用 id 区分，新建页固定 new。 */
+const NOTE_DRAFT_KEY = () => `xalor_note_draft_${route.params.id || 'new'}`;
 
 const isEdit = computed(() => !!route.params.id);
 const mode = ref('write');
@@ -127,9 +131,43 @@ const form = reactive({
 const dirty = ref(false);
 let suppressWatch = false;
 watch(form, () => {
-  if (!suppressWatch) dirty.value = true;
+  if (!suppressWatch) {
+    dirty.value = true;
+    scheduleLocalDraft();
+  }
 }, { deep: true });
 
+/* 本地草稿兜底：
+   NoteEdit 此前只有路由离开/刷新确认，没有本地副本。手记是长文本，浏览器崩溃、
+   标签页被系统回收、断网重开都会丢稿；ArticleEdit 早就有同类兜底。
+   这里做「防抖 2 秒 + 卸载立即落盘」，页面加载时提示恢复。
+   只存用户真正写的内容；空内容自动清除，24h 过期由 localDraft 统一处理。 */
+let draftTimer = null;
+let draftPersistDisabled = false;
+const draftSavedAt = ref('');
+function scheduleLocalDraft() {
+  if (suppressWatch || draftPersistDisabled) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(flushLocalDraft, 2000);
+}
+function flushLocalDraft() {
+  clearTimeout(draftTimer);
+  if (draftPersistDisabled) return;
+  // 手记可能包含图片列表与心情等结构化字段：只存正文会恢复出一份缺图的稿子。
+  // 这里存完整表单；正文为空时 saveDraft 自己会清除键。
+  saveLocalDraft(NOTE_DRAFT_KEY(), JSON.stringify({
+    content: form.content,
+    images: form.images,
+    excerpt: form.excerpt,
+    mood: form.mood,
+    location: form.location,
+    is_pinned: form.is_pinned,
+    status: form.status,
+  }));
+  if (form.content.trim()) {
+    draftSavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  }
+}
 const charCount = computed(() => (form.content || '').length);
 const previewHtml = computed(() => addImgAttrs(renderMarkdown(form.content || '')));
 
@@ -137,12 +175,67 @@ function removeImage(i) {
   form.images.splice(i, 1);
 }
 
+/** 从本地草稿恢复（只在有一个非空保存项时提示；空/损坏/过期静默清理） */
+async function restoreLocalDraft() {
+  const raw = loadLocalDraft(NOTE_DRAFT_KEY());
+  if (!raw) {
+    // 编辑已有手记时没有本地草稿是正常状态；新建页则直接开始写。
+    return;
+  }
+  let saved;
+  try {
+    saved = JSON.parse(raw);
+  } catch (e) {
+    clearStoredDraft(NOTE_DRAFT_KEY());
+    return;
+  }
+  if (!saved || typeof saved.content !== 'string' || !saved.content.trim()) {
+    clearStoredDraft(NOTE_DRAFT_KEY());
+    return;
+  }
+  let confirmed = false;
+  try {
+    await ElMessageBox.confirm(
+      '检测到上一次未保存到服务器的手记草稿（含图片与心情等设置），是否恢复？',
+      '本地草稿',
+      { confirmButtonText: '恢复', cancelButtonText: '丢弃', type: 'info' }
+    );
+    confirmed = true;
+  } catch (e) {
+    /* 用户选择丢弃 */
+  }
+  if (!confirmed) {
+    clearStoredDraft(NOTE_DRAFT_KEY());
+    return;
+  }
+  suppressWatch = true;
+  form.content = saved.content;
+  form.images = Array.isArray(saved.images) ? saved.images : [];
+  form.excerpt = saved.excerpt || '';
+  form.mood = saved.mood || '';
+  form.location = saved.location || '';
+  form.is_pinned = !!saved.is_pinned;
+  form.status = saved.status === 'published' ? 'published' : 'draft';
+  await nextTick();
+  suppressWatch = false;
+  dirty.value = false;
+  ElMessage.success('本地草稿已恢复');
+}
+
 async function onPick(e) {
   const files = [...(e.target.files || [])];
   e.target.value = '';
   if (!files.length) return;
   const room = MAX_IMAGES - form.images.length;
-  if (room <= 0) return;
+  if (room <= 0) {
+    ElMessage.warning(`最多只能放 ${MAX_IMAGES} 张图片，请先移除一张再添加`);
+    return;
+  }
+  // 超出名额的图片不能静默 slice 掉：用户选了 12 张、只上传 9 张却不被告知，
+  // 会以为剩下 3 张「上传失败」或「已经传上去了」。先明确说出会处理几张。
+  if (files.length > room) {
+    ElMessage.warning(`最多还能添加 ${room} 张图片，本次已选择 ${files.length} 张，超出部分不会上传`);
+  }
   uploading.value = true;
   let failed = 0;
   try {
@@ -210,6 +303,9 @@ async function save(status) {
     await nextTick();
     dirty.value = false;
     ElMessage.success(status === 'published' ? '已发布' : '草稿已保存');
+    // 服务端已接受这份内容：本地草稿不再需要，清掉避免下次打开误提示「恢复旧稿」。
+    draftPersistDisabled = true;
+    clearStoredDraft(NOTE_DRAFT_KEY());
     router.push(adminHref('notes'));
   } catch (e) {
     /* 拦截器已提示 */
@@ -226,6 +322,8 @@ function goBack() {
 /** 浏览器级离开保护（刷新/关标签）：与 ArticleEdit 保持一致 */
 function onBeforeUnload(e) {
   if (!dirty.value) return;
+  // 浏览器关闭前防抖可能还没到点：先同步落盘，再走「未保存」提示。
+  flushLocalDraft();
   e.preventDefault();
   e.returnValue = '';
 }
@@ -247,7 +345,11 @@ onBeforeRouteLeave(async () => {
 
 onMounted(async () => {
   window.addEventListener('beforeunload', onBeforeUnload);
-  if (!isEdit.value) return;
+  if (!isEdit.value) {
+    // 新建页没有服务端正文，进来先看看有没有上次崩溃留下的本地草稿。
+    await restoreLocalDraft();
+    return;
+  }
   suppressWatch = true;
   try {
     const data = await noteApi.adminDetail(route.params.id);
@@ -259,15 +361,20 @@ onMounted(async () => {
     form.is_pinned = !!data.is_pinned;
     form.status = data.status || 'draft';
   } catch (e) {
-    /* 拦截器已提示 */
+    // 正文取不到时仍然可以恢复本地草稿，避免服务端抖动把这份稿子一起藏起来
   } finally {
     await nextTick();
     suppressWatch = false;
     dirty.value = false;
   }
+  // 服务端正文加载完再检查本地草稿；恢复会替换表单，放在 finally 之后确保 suppress 已复位。
+  await restoreLocalDraft();
 });
 
 onUnmounted(() => {
+  // 离开前立即落盘，防抖窗口内的最后几个字不能丢；
+  // 若是正式保存后跳走（draftPersistDisabled=true），flush 会短路，不会把已保存的稿子写回去。
+  flushLocalDraft();
   window.removeEventListener('beforeunload', onBeforeUnload);
 });
 </script>
@@ -386,6 +493,7 @@ onUnmounted(() => {
 .switch-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
 .switch-note { font-size: 12.5px; color: var(--text-3); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.draft-note { margin-right: auto; font-size: 12px; color: var(--text-3); }
 
 @media (max-width: 700px) {
   .meta-row { grid-template-columns: 1fr; }

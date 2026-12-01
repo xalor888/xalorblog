@@ -20,7 +20,10 @@
       <div v-else-if="links.length" class="link-grid" v-reveal="'stagger'">
         <a v-for="l in links" :key="l.id" :href="l.url" target="_blank" rel="noopener noreferrer nofollow" class="link-card card fade-up">
           <div class="link-avatar" :style="{ background: avatarColor(l.name) }">
-            <img v-if="l.avatar && !failedAvatars.has(l.id)" :src="l.avatar" :alt="l.name" width="50" height="50" loading="lazy" decoding="async" @error="failedAvatars.add(l.id)" />
+            <!-- referrerpolicy=no-referrer：头像是申请者填的任意第三方 URL。
+                 不加时打开友链页会向对方的域名发送本站 URL（可被当作统计探针/来源泄漏），
+                 也不该把一个访客的浏览行为告诉第三方。 -->
+            <img v-if="l.avatar && !failedAvatars.has(l.id)" :src="l.avatar" :alt="l.name" width="50" height="50" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="failedAvatars.add(l.id)" />
             <span v-if="!l.avatar || failedAvatars.has(l.id)">{{ (l.name || '?').charAt(0).toUpperCase() }}</span>
           </div>
           <div class="link-info">
