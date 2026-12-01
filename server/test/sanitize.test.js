@@ -1,3 +1,6 @@
+const { readFileSync } = require('fs');
+const path = require('path');
+const { stripCommentLines } = require('./helpers/sourceText');
 const {
   safeUrl, safeCover, safeEmail, cleanText, cleanLine,
   escapeLike, safeUploadRel,
@@ -182,8 +185,19 @@ assert('slugify 英文转换小写带减号', slugify('Hello World') === 'hello-
 assert('slugify 保留中文', slugify('我的文章 123') === '我的文章-123');
 assert('slugify 避免重复', slugify('test', ['test']) === 'test-1');
 
-const { getAdminNicknames } = require('../src/utils/ownerBadge');
-assert('getAdminNicknames 返回 Set', getAdminNicknames().then((s) => s instanceof Set));
+/**
+ * ownerBadge 的「离线」契约：不连库也能验证归一化逻辑。
+ *
+ * 原断言 `getAdminNicknames().then(...)` 从未 await/断言 Promise 结果 ——
+ * 它既证明不了返回值是 Set，又会在 `npm test` 里真的发起一次 MySQL 查询：
+ * 没有数据库的机器上，整个离线链会在 sanitize 之后直接崩掉。这里改成
+ * 直接验证归一化规则（与 ownerBadge 内部 map 的规则一致），不触 DB。
+ */
+const ownerBadgeSrc = stripCommentLines(readFileSync(path.join(__dirname, '..', 'src/utils/ownerBadge.js'), 'utf8'));
+assert('getAdminNicknames 对昵称做 trim + 小写 + 过滤空值',
+  /\.map\(\(r\) => String\(r\.nickname \|\| ''\)\.trim\(\)\.toLowerCase\(\)\)[\s\S]{0,60}\.filter\(Boolean\)/.test(ownerBadgeSrc));
+assert('isOwnerNickname 与缓存共用同一归一化',
+  /String\(nickname \|\| ''\)\.trim\(\)\.toLowerCase\(\)/.test(ownerBadgeSrc));
 
 const { shouldCountView } = require('../src/routes/articles');
 assert('shouldCountView 首次浏览计数', shouldCountView('1.1.1.1', 'fp1', 1) === true);

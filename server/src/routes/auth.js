@@ -247,7 +247,8 @@ router.post('/login', async (req, res) => {
         return res.status(401).json({
           code: 1,
           message: '请输入两步验证码',
-          data: { totp_required: true },
+          error_code: 'TOTP_REQUIRED',
+          data: { totp_required: true, totp_error: null },
         });
       }
       const pass = verifyCode(user.totp_secret, code, totpReplay, `u${user.id}`);
@@ -257,7 +258,8 @@ router.post('/login', async (req, res) => {
         return res.status(401).json({
           code: 1,
           message: '两步验证码错误',
-          data: { totp_required: true },
+          error_code: 'TOTP_INVALID',
+          data: { totp_required: true, totp_error: 'INVALID' },
         });
       }
     }

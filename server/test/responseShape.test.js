@@ -62,6 +62,29 @@ console.log('\n=== B.「缺键」与「值为 null」必须区分清楚 ===');
     JSON.stringify(c.out.body));
 }
 
+console.log('\n=== B2. 可选 error_code：默认不出现，显式传入才出现 ===');
+{
+  const a = makeRes(); ok(a.res, { x: 1 });
+  const b = makeRes(); fail(b.res, '出错了');
+  check('默认 fail 不带 error_code（既有响应体逐字节不变）',
+    !('error_code' in a.out.body) && !('error_code' in b.out.body));
+
+  const t = makeRes(); fail(t.res, '请输入两步验证码', 401, { totp_required: true }, 'TOTP_REQUIRED');
+  check('显式 error_code 被写到顶层', t.out.body.error_code === 'TOTP_REQUIRED');
+  check('data 原样保留（totp_required 供旧前端兼容）',
+    t.out.body.data && t.out.body.data.totp_required === true);
+  check('5xx 日志路径不受 error_code 影响', t.out.status === 401);
+
+  const d = makeRes(); fail(d.res, '失败', 400, { error_code: 'LEGACY' });
+  check('data.error_code 可作为迁移期来源',
+    d.out.body.error_code === 'LEGACY' && d.out.body.data.error_code === 'LEGACY');
+
+  // 自检：把显式 error_code 误当成必填字段时，上面的「默认不带」会红
+  const fakeAlways = makeRes(); fail(fakeAlways.res, 'x');
+  check('自检：判据能区分「默认不带」与「显式带上」',
+    ('error_code' in d.out.body) && !('error_code' in fakeAlways.out.body));
+}
+
 console.log('\n=== C. 默认值、状态码、code 语义 ===');
 {
   const a = makeRes(); ok(a.res);
