@@ -243,6 +243,9 @@ async function save() {
         duration: 6000,
         showClose: true,
       });
+      // 服务端会保留被拒字段的原值，而前端表单里仍是用户刚填的非法值。
+      // 不重读的话页面看上去像已保存成功（输入框还留着脏值），刷新又会变回去。
+      await load();
     } else if (dropped > 0) {
       // 社交项被本地清洗掉了（空 label / 非 http(s) / 超出 8 条）：
       // 明确说出来，而不是让用户刷新后发现少了几条

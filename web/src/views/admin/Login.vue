@@ -118,6 +118,7 @@ import XIcon from '@/components/ui/XIcon.vue';
 import { useAuthStore } from '@/stores/auth';
 import { getAdminPath } from '@/utils/adminPath';
 import { getAuthToken } from '@/utils/authSession';
+import { parseTotpChallenge } from '@/utils/totpChallenge';
 
 const router = useRouter();
 const route = useRoute();
@@ -229,25 +230,26 @@ async function submit() {
     /**
      * 两步验证 → 展开验证码输入框。
      *
-     * 判据必须是**响应体**里的 `totp_required`，不能用 `e.message`：
-     * axios 抛出的 message 是 `Request failed with status code 401`，
-     * 中文「两步验证」永远不在里面 —— 这正是「开了 2FA 却没有输入验证码的地方」的根因。
-     * 同时兼容只改了后端、前端还是旧版的部署顺序。
+     * 判据走结构化协议（`error_code` / `data.totp_required`），不再用「验证码」
+     * 这种正向文案匹配：登录限流、IP 封禁、账号锁定的提示里也可能出现「验证码」，
+     * 那样会把一个注定失败的登录引导到 TOTP 第二步。旧服务端只在明确 2FA 文案时兼容。
+     * 纯判据在 utils/totpChallenge.js，有离线门禁。
      */
     const body = e?.response?.data || {};
     const msg = String(body.message || e?.message || '');
-    if (body?.data?.totp_required === true || /两步验证|验证码/.test(msg)) {
+    const challenge = parseTotpChallenge(body);
+    if (challenge.required) {
       const firstTime = !needTotp.value;
       needTotp.value = true;
       // 码错时清空：maxlength=6 的框里留着旧码，用户直接输入会被截断，
       // 看起来像「输入没反应」。清空后重新输满 6 位即自动提交。
-      const wrongCode = body?.data?.totp_required === true && !!form.value.totp_code;
+      const wrongCode = challenge.wrongCode && !!form.value.totp_code;
       if (firstTime || wrongCode) form.value.totp_code = '';
       fieldErrors.value = {
         username: '',
         password: '',
         // 密码刚验证通过、只是还没填码时，不要标红报错，只给一句说明
-        totp: wrongCode || !body?.data?.totp_required ? (msg || '两步验证码不正确') : '',
+        totp: (wrongCode || challenge.structured === false) ? (msg || '两步验证码不正确') : '',
       };
       nextTick(() => totpRef.value?.focus?.());
       return;

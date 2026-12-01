@@ -353,6 +353,10 @@ function focusFirstError() {
 }
 
 async function submit() {
+  // Ctrl+Enter 是高频快捷键：浏览器 keydown 连发会把同一个表单连提交多次，
+  // 服务端每次都会入库，用户看到重复留言。按钮上的 :disabled 只防点击，
+  // 不能防键盘/脚本重入，所以函数入口先做同步幂等。
+  if (submitting.value) return;
   const nickname = form.value.nickname.trim();
   const content = form.value.content.trim();
   const next = { nickname: '', content: '' };

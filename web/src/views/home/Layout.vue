@@ -37,7 +37,7 @@
           >
             <XIcon :name="theme.mode === 'auto' ? 'MonitorSmartphone' : theme.isDark ? 'Sun' : 'Moon'" :size="17" />
           </button>
-          <a class="icon-btn" href="/api/rss.xml" target="_blank" rel="noopener noreferrer" title="RSS 订阅">
+          <a class="icon-btn" :href="rssUrl" target="_blank" rel="noopener noreferrer" title="RSS 订阅">
             <XIcon name="Rss" :size="17" />
           </a>
           <button
@@ -155,6 +155,7 @@ import XIcon from '@/components/ui/XIcon.vue';
 import { useLens } from '@/composables/useLens';
 import { useThemeStore } from '@/stores/theme';
 import { useHomeStore } from '@/stores/home';
+import { rssHref } from '@/utils/siteLinks';
 import { blogUrl } from '@/utils/siteLinks';
 
 const route = useRoute();
@@ -169,6 +170,8 @@ function skipToMain(e) {
   main.scrollIntoView({ block: 'start', behavior: 'auto' });
 }
 const home = useHomeStore();
+/** RSS 跟随 VITE_API_PREFIX（唯一来源见 utils/siteLinks.js） */
+const rssUrl = rssHref();
 
 /* 顶栏折射：这条是全宽顶栏，滚动时笔记标题、图片都从它底下过 ——
    和博客那条不同，这里面积更大、背后往往有真内容，所以值得挂。

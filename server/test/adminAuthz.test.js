@@ -17,6 +17,7 @@
 process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'unit-test-placeholder-password-32';
 
 const assert = require('assert');
+const path = require('path');
 const { readFileSync } = require('fs');
 
 let pass = 0, fail = 0;
@@ -26,7 +27,18 @@ function ok(name, fn) {
   catch (e) { fail++; console.log(`  ✗ ${name} — ${e.message}`); failures.push(name); }
 }
 
-const ADMIN = '/Users/xalor/Documents/Xalorblog/server/src/routes/admin.js';
+// 路径必须相对本套件，而不是硬编码主工作区：从 Orca worktree / CI / 别的克隆
+// 跑测试时，硬编码路径要么 ENOENT，要么（更糟）**静默审计另一份代码**。
+const ROOT = path.join(__dirname, '..');
+const ADMIN = path.join(ROOT, 'src/routes/admin.js');
+ok('套件审计的是当前仓库，不是硬编码的主工作区', () => {
+  const rel = path.relative(path.join(__dirname, '..'), ADMIN);
+  assert.ok(rel.startsWith('src' + path.sep) && !rel.startsWith('..'), ADMIN);
+  // 判据用拼接构造，避免测试文件自身的这条断言/注释把字面量带回来。
+  const forbidden = '/Users/xalor/' + 'Documents/Xalorblog';
+  assert.ok(!readFileSync(__filename, 'utf8').includes(forbidden),
+    '套件源码里仍有指向主工作区的绝对路径');
+});
 const src = readFileSync(ADMIN, 'utf8');
 const lines = src.split('\n');
 
@@ -116,7 +128,7 @@ console.log('\n【E. 用户主键必须取 authRequired 实际提供的字段】
    * **没有 `id`**。后台路由若写 `req.user.id`，knex 会收到 undefined 绑定并抛
    * 「Undefined binding(s)」，接口 500 —— 而单测只测纯函数时完全看不出来。
    */
-  const AUTH = readFileSync('/Users/xalor/Documents/Xalorblog/server/src/middleware/auth.js', 'utf8');
+  const AUTH = readFileSync(path.join(ROOT, 'src/middleware/auth.js'), 'utf8');
   ok('authRequired 填充的是 req.user.sub（不是 req.user.id）', () => {
     assert.ok(/req\.user\s*=\s*\{[\s\S]{0,160}\.\.\.payload/.test(AUTH),
       'authRequired 的 req.user 赋值结构变了，需要重新核对主键字段');

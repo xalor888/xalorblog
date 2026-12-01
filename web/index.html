@@ -5,7 +5,7 @@
     <link rel="icon" type="image/png" href="/icon-64.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- RSS 自动发现：订阅器/浏览器可识别订阅源 -->
-    <link rel="alternate" type="application/rss+xml" title="Xalor的小站" href="/api/rss.xml" />
+    <link rel="alternate" type="application/rss+xml" title="Xalor的小站" href="%VITE_API_PREFIX%/rss.xml" />
     <!-- viewport-fit=cover：让页面画到刘海/灵动岛/Home 指示条区域，再用
          env(safe-area-inset-*) 把内容避让回来（token 见 main.css 的 --sat/--sab）。
          没有 cover 时 env() 全是 0，安全区形同虚设。

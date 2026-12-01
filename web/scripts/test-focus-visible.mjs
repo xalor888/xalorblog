@@ -1671,7 +1671,9 @@ console.log('\n【留言提交：校验、待审核、清空输入】');
   ok('提交前校验昵称', /请填写昵称/.test(msg));
   ok('校验留言内容（并说明不能只有空格）', /请填写留言内容/.test(msg));
   // 提交成功后要清空内容、但保留昵称 —— 连着留言两次不用重打名字
-  const fn = (msg.match(/async function submit[\s\S]{0,1400}/) || [''])[0];
+  // 窗口从 1400 放宽到 2600：submit 里加同步重入保护与注释后，
+  // 草稿清理/令牌刷新被推出了旧窗口。断言本身不变，只让切片覆盖完整函数体。
+  const fn = (msg.match(/async function submit[\s\S]{0,2600}/) || [''])[0];
   // 实际写法是整体替换 form.value：{ nickname, email, content: '' }
   // —— 昵称与邮箱沿用当前值、只把正文清空，这正是「连续留言不用重打名字」
   ok('成功后清空留言内容', /content:\s*''/.test(fn), fn.slice(0, 60));
@@ -3246,11 +3248,19 @@ console.log('\n【对话框：改了内容点取消不能静默丢弃】');
   // 分类编辑对话框是典型的「改了名/描述，手滑点取消就没了」。
   const cat = read('../src/views/admin/CategoryManage.vue');
   ok('分类编辑对话框有未保存判断', /function dialogDirty\(\)/.test(cat));
+  ok('el-dialog 用 :model-value 手动接管（Esc 不会绕过确认）',
+    /:model-value="dialogVisible"/.test(cat)
+    && /@update:model-value="requestClose"/.test(cat)
+    && !/v-model="dialogVisible"/.test(cat));
+  ok('关闭意图统一走 requestClose（取消按钮不再各写一套）',
+    /async function cancelEdit\(\)[\s\S]{0,120}requestClose\(/.test(cat)
+    && /async function requestClose\(\)/.test(cat));
   ok(
     '取消按钮在关闭前先判断（不是直接赋值关掉）',
-    /async function cancelEdit\(\)[\s\S]{0,300}?if \(!dialogDirty\(\)\)/.test(cat)
+    /async function requestClose\(\)[\s\S]{0,500}?if \(!dialogDirty\(\)\)/.test(cat)
   );
-  ok('有未保存判断时弹确认', /ElMessageBox\.confirm\([\s\S]{0,200}?尚未保存的修改/.test(cat));
+  ok('有未保存判断时弹确认', /function requestClose\(\)[\s\S]{0,800}?ElMessageBox\.confirm/.test(cat)
+    && /尚未保存的修改/.test(cat));
   ok(
     '点遮罩不关闭（编辑表单误点旁边一下不该丢内容）',
     /:close-on-click-modal="false"/.test(cat)

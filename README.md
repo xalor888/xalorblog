@@ -71,7 +71,7 @@ SEO 路由按 Host 派发（需 `.env` 配好 `HOME_SITE_HOST` 与 `ALLOWED_HOST
 cd web && npm run build   # 双入口构建，产出 dist/index.html 与 dist/home.html
 ```
 
-前端构建会跑 **50 道门禁**：**构建前 48 道** + `vite build` 之后的 2 道产物门禁（体积预算 `check-perf-budget` + 图片预算 `check-image-budget`）
+前端构建会跑 **51 道门禁**：**构建前 49 道** + `vite build` 之后的 2 道产物门禁（体积预算 `check-perf-budget` + 图片预算 `check-image-budget`）
 （两道都必须读真实产物；`npm run test:scripts` 只跑构建前那一批）。
 它们不是"测试套件"而是**构建门禁**：任一条失败即中断构建。全部零依赖、纯 Node、无浏览器。
 

@@ -207,7 +207,7 @@
               <a :href="githubHref" target="_blank" rel="noopener noreferrer" class="social-link" title="GitHub"><XIcon name="Github" :size="16" /></a>
               <a v-if="site.settings.social_weibo" :href="site.settings.social_weibo" target="_blank" rel="noopener noreferrer" class="social-link" title="微博"><XIcon name="AtSign" :size="16" /></a>
               <a :href="'mailto:' + mailHref" class="social-link" title="邮箱"><XIcon name="Mail" :size="16" /></a>
-              <a href="/api/rss.xml" class="social-link rss-link" title="RSS 订阅"><XIcon name="Rss" :size="16" /></a>
+              <a :href="rssUrl" class="social-link rss-link" title="RSS 订阅"><XIcon name="Rss" :size="16" /></a>
             </div>
           </div>
 
@@ -225,7 +225,7 @@
             <router-link to="/about" class="footer-link">关于本站</router-link>
             <router-link to="/bookmarks" class="footer-link">我的收藏</router-link>
             <router-link to="/history" class="footer-link">阅读足迹</router-link>
-            <a href="/api/rss.xml" class="footer-link" target="_blank" rel="noopener noreferrer">RSS 订阅</a>
+            <a :href="rssUrl" class="footer-link" target="_blank" rel="noopener noreferrer">RSS 订阅</a>
           </div>
 
           <div class="footer-col stats-col">
@@ -267,7 +267,7 @@
       <button class="dock-btn tool-btn" title="搜索" @click="openSearch">
         <XIcon name="Search" :size="17" />
       </button>
-      <a class="dock-btn tool-btn" href="/api/rss.xml" target="_blank" rel="noopener noreferrer" title="RSS">
+      <a class="dock-btn tool-btn" :href="rssUrl" target="_blank" rel="noopener noreferrer" title="RSS">
         <XIcon name="Rss" :size="17" />
       </a>
       <transition name="pop">
@@ -310,6 +310,7 @@ import AmbientParticles from '@/components/site/AmbientParticles.vue';
 import { useLens } from '@/composables/useLens';
 import { useThemeStore, THEME_COLORS } from '@/stores/theme';
 import { useSiteStore } from '@/stores/site';
+import { rssHref } from '@/utils/siteLinks';
 import { homeUrl } from '@/utils/siteLinks';
 import { statsApi } from '@/api';
 import { formatNumber } from '@/utils/format';
@@ -330,6 +331,8 @@ const accentLabel = computed(() => {
   return hit ? hit.name : cur || '默认';
 });
 const site = useSiteStore();
+/** RSS 跟随 VITE_API_PREFIX（唯一来源见 utils/siteLinks.js） */
+const rssUrl = rssHref();
 
 /* 折射：只挂给导航条（页面上唯一一块「背后是大图」的常驻玻璃）。
    Safari / Firefox 上 `backdrop-filter: url(#f)` 解析通过但不渲染，

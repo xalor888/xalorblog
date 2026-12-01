@@ -14,8 +14,8 @@
         size="small"
         clearable
         class="search-input"
-        @keyup.enter="load"
-        @clear="load"
+        @keyup.enter="loadFirstPage"
+        @clear="loadFirstPage"
       />
       <el-button size="small" type="success" plain :loading="approving" @click="approveAll">
         <XIcon name="Check" :size="13" /> 全部通过
@@ -132,6 +132,11 @@ const keyword = ref('');
 
 function onFilterChange() {
   writeListPrefs(PREF_KEY, { status: status.value }, PREF_SCHEMA);
+  load();
+}
+
+/* 理由同 MessageManage：Enter/清空不能把事件对象漏进取数函数。 */
+function loadFirstPage() {
   load();
 }
 

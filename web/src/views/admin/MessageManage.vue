@@ -15,8 +15,8 @@
         size="small"
         clearable
         class="search-input"
-        @keyup.enter="load(1)"
-        @clear="load(1)"
+        @keyup.enter="loadFirstPage"
+        @clear="loadFirstPage"
       />
       <el-button size="small" plain :loading="exporting" @click="exportCsv">
         <XIcon name="Download" :size="13" /> 导出 CSV
@@ -186,6 +186,14 @@ const keyword = ref('');
 
 function onFilterChange() {
   writeListPrefs(PREF_KEY, { status: status.value, aiOnly: aiOnly.value }, PREF_SCHEMA);
+  load(1);
+}
+
+/* 搜索框的 Enter / 清空也要显式落到第 1 页。
+   Vue 会把事件对象作为第一个实参传给表达式；直接写 `load(1)` 时模板里虽然固定了 1，
+   但同类搜索框一旦写成 `load`，事件对象就会落进 page。统一包一层无参函数，
+   让 UI 事件与数据函数解耦，参数永远由这里决定。 */
+function loadFirstPage() {
   load(1);
 }
 

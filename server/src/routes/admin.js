@@ -1354,16 +1354,32 @@ router.post('/comments/batch-status', async (req, res) => {
   }
 });
 
-/** 全部通过（审核工作流提速）：当前待审评论一键通过（上限 1000，防超大事务） */
+/** 全部通过（审核工作流提速）：当前待审评论一键通过（上限 1000，防超大事务）。
+ *  带 AI 标记的评论不随「全部通过」放行 —— 被引擎怀疑过的内容应逐条人工判断。
+ *  这条与留言 approve-all 保持同一审核语义，前端确认文案也据此提示。 */
 router.post('/comments/approve-all', async (req, res) => {
   try {
     const pendingIds = await db('comments')
       .where('status', 'pending')
       .limit(1000)
       .pluck('id');
-    if (!pendingIds.length) return ok(res, { affected: 0 }, '暂无待审评论');
-    const affected = await db('comments').whereIn('id', pendingIds).update({ status: 'approved' });
-    return ok(res, { affected }, `已通过 ${affected} 条待审评论`);
+    if (!pendingIds.length) return ok(res, { affected: 0, skipped: 0 }, '暂无待审评论');
+    const flagged = await db('comments')
+      .whereIn('id', pendingIds)
+      .whereNotNull('ai_reason')
+      .where('ai_reason', '!=', '')
+      .pluck('id');
+    const allowIds = pendingIds.filter((id) => !flagged.includes(id));
+    const affected = allowIds.length
+      ? await db('comments').whereIn('id', allowIds).update({ status: 'approved' })
+      : 0;
+    return ok(
+      res,
+      { affected, skipped: flagged.length },
+      affected
+        ? `已通过 ${affected} 条，跳过 AI 标记 ${flagged.length} 条`
+        : `无可直接通过的评论（AI 标记 ${flagged.length} 条需逐条处理）`
+    );
   } catch (e) {
     return fail(res, '操作失败', 500);
   }

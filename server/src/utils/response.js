@@ -20,12 +20,18 @@ function ok(res, data = null, message = 'ok') {
  * 注意这里拿不到异常对象（`fail` 只收到业务文案），所以记的是「哪条路失败」而不是堆栈。
  * 需要堆栈的地方仍然要自己 `console.error(e)` —— 但至少不会再出现「整个接口一声不响」。
  */
-function fail(res, message = '请求失败', status = 400, data = null) {
+function fail(res, message = '请求失败', status = 400, data = null, errorCode = null) {
   if (status >= 500) {
     const where = res && res.req ? `${res.req.method} ${res.req.originalUrl || res.req.url || ''}` : '(未知请求)';
     console.error(`[api ${status}] ${where} — ${message}`);
   }
-  return res.status(status).json({ code: 1, message, data });
+  // `error_code` 是给机器读的稳定协议；对象型 data 原样保留，供既有字段使用。
+  // 显式参数优先（新调用方），其次接受 data.error_code（旧调用方可逐步迁移）。
+  const body = { code: 1, message, data };
+  const resolvedCode = errorCode
+    || (data && typeof data === 'object' && !Array.isArray(data) ? data.error_code : null);
+  if (resolvedCode) body.error_code = resolvedCode;
+  return res.status(status).json(body);
 }
 
 /** 404 也保持 {code,message,data} 同形。

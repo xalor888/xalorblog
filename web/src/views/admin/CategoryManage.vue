@@ -85,11 +85,12 @@
          这样不依赖库版本对 before-close 的实现细节。 -->
     <el-dialog
       ref="dialogRef"
-      v-model="dialogVisible"
+      :model-value="dialogVisible"
       title="编辑分类"
       width="min(480px, 92vw)"
       :close-on-click-modal="false"
       :show-close="false"
+      @update:model-value="requestClose"
       @opened="onDialogOpened"
       @closed="onDialogClosed"
     >
@@ -253,6 +254,19 @@ function dialogDirty() {
  *  这样只需在一处判断，不用再和 dialog 的关闭事件抢时序。）
  */
 async function cancelEdit() {
+  await requestClose();
+}
+
+/**
+ * 唯一的关闭入口：取消按钮、Esc、点击遮罩、右上角 X（若将来恢复）都走这里。
+ *
+ * `el-dialog` 在 Esc / 遮罩关闭时会发 `update:model-value=false`。用 `:model-value`
+ * 手动接管后，这个事件不会直接改状态，而是先到 requestClose：有未保存修改就确认，
+ * 取消则保持 dialogVisible=true（对话框不关闭）。`before-close` 在本地这版 EP 上
+ * 实测不触发，所以不依赖它。
+ */
+async function requestClose() {
+  if (!dialogVisible.value) return;
   if (!dialogDirty()) {
     dialogVisible.value = false;
     return;

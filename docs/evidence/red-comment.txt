@@ -1,0 +1,8 @@
+  ✓ 友链头像带 referrerpolicy=no-referrer
+  ✓ 友链申请仍是原生 form（Enter/校验可用）
+
+结果：52 通过 / 2 失败
+
+失败明细：
+  ✗ 服务端查询 AI 标记并只通过未标记评论
+  ✗ 响应同时返回 affected 与 skipped
