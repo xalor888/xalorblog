@@ -179,6 +179,7 @@ import { useIsMobile } from '@/composables/useMedia';
 import { useUndo } from '@/composables/useUndo';
 import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
 import { downloadBlob } from '@/utils/download';
+import { mapLimit } from '@/utils/concurrency';
 
 const adminStore = useAdminStore();
 const isMobile = useIsMobile();
@@ -312,23 +313,30 @@ async function reAi(row) {
   }
 }
 
-/** 一键全部通过：全部待审评论直接通过（上限 1000 条），确认后执行 */
+/** 一键全部通过：全部待审评论直接通过（上限 1000 条），确认后执行。
+ *  与留言页一致：带 AI 标记的评论不随「全部通过」放行 —— 被引擎怀疑过的内容
+ *  需要逐条人工判断。原实现把 AI 标记项也一起通过，而确认文案只写「全部通过」，
+ *  审核员以为自己只放行了干净评论。 */
 const approving = ref(false);
 async function approveAll() {
   if (approving.value) return;
   try {
-    await ElMessageBox.confirm('将全部待审核评论一次性通过（上限 1000 条），确定继续吗？', '全部通过', {
+    await ElMessageBox.confirm(
+      '将全部待审核评论一次性通过（上限 1000 条）。带 AI 标记的评论不会自动通过，需逐条判断。确定继续吗？',
+      '全部通过',
+      {
       type: 'warning',
       confirmButtonText: '全部通过',
       cancelButtonText: '取消',
-    });
+      }
+    );
   } catch (e) {
     return; /* 取消 */
   }
   approving.value = true;
   try {
     const res = await commentApi.approveAll();
-    if (!res.affected) ElMessage.info('当前没有待审核评论');
+    if (!res.affected && !res.skipped) ElMessage.info(res?.message || '当前没有待审核评论');
     else ElMessage.success(res?.message || '已全部通过');
     adminStore.fetchPending();
     load(1);
@@ -406,6 +414,8 @@ function clearSelection() {
   tableRef.value?.clearSelection?.();
 }
 const batchLoading = ref(false);
+/** 批量 AI 复核的固定并发上限：3 条同时在途，兼顾速度与上游限流。 */
+const BATCH_AI_CONCURRENCY = 3;
 
 function onSelectionChange(rows) {
   selection.value = rows;
@@ -484,17 +494,58 @@ async function batchSetStatus(s) {
   }
 }
 
-/** 批量 AI 复核：对选中评论逐条重跑审核引擎（误拒批量恢复） */
+/**
+ * 批量 AI 复核：对选中评论逐条重跑审核引擎（误拒批量恢复）。
+ *
+ * 三个必须显式处理的点：
+ *   1. 复核会按 AI 结论**直接更新状态**，待审评论被判通过就立刻公开，
+ *      所以先确认，并把「待审 N 条」与「将公开」写进问句；
+ *   2. AI 调用有成本、也会打到上游限流，固定并发窗口而不是一次性发起 N 个；
+ *   3. 部分失败不能显示成「已复核 N 条」——只报成功数，失败项保留选中可重试。
+ */
 async function batchReAi() {
+  if (!selection.value.length) return ElMessage.warning('请先选择评论');
+  const rows = [...selection.value];
+  const pendingCount = rows.filter((r) => r.status === 'pending').length;
+  try {
+    await ElMessageBox.confirm(
+      `将对选中的 ${rows.length} 条评论执行 AI 复核（其中待审 ${pendingCount} 条）。` +
+      '复核结果会直接更新状态：判定为通过的评论将立即公开展示。确定继续吗？',
+      '批量 AI 复核',
+      { type: 'warning', confirmButtonText: '开始复核', cancelButtonText: '取消' }
+    );
+  } catch (e) {
+    return; /* 取消 */
+  }
   batchLoading.value = true;
   try {
-    await Promise.all(selection.value.map((row) => commentApi.reAi(row.id)));
-    ElMessage.success(`已复核 ${selection.value.length} 条评论`);
+    const results = await mapLimit(rows, BATCH_AI_CONCURRENCY, (row) => commentApi.reAi(row.id));
+    const succeeded = results.filter((r) => r.ok);
+    const failedRows = rows.filter((row, i) => !results[i].ok);
+    const tally = { approved: 0, pending: 0, rejected: 0 };
+    for (const r of succeeded) {
+      const status = r.value?.status;
+      if (status && tally[status] !== undefined) tally[status] += 1;
+    }
+    if (failedRows.length) {
+      // 失败项保留选中，用户可以直接再点一次「批量 AI 复核」重试；
+      // 成功项移除，避免重试时重复调用（重复调用既浪费模型额度也可能被限流）。
+      selection.value = failedRows;
+      ElMessage.warning({
+        message: `复核部分完成：成功 ${succeeded.length} 条（通过 ${tally.approved}、转人工 ${tally.pending}、拒绝 ${tally.rejected}），失败 ${failedRows.length} 条。失败项已保留选中，可再次复核重试。`,
+        duration: 8000,
+        showClose: true,
+      });
+    } else {
+      ElMessage.success(`复核完成：通过 ${tally.approved} 条，转人工 ${tally.pending} 条，拒绝 ${tally.rejected} 条`);
+      selection.value = [];
+    }
     adminStore.fetchPending();
-    selection.value = [];
     load();
   } catch (e) {
-    /* 拦截器已提示 */
+    // mapLimit 本身不抛单条错误；走到这里是编排层异常。
+    // 明确告知没有一条被确认成功，而不是让批量按钮静默恢复。
+    ElMessage.error('批量复核失败，未确认任何结果，请重试');
   } finally {
     batchLoading.value = false;
   }
