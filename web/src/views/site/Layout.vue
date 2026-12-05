@@ -154,6 +154,11 @@
           <button class="mobile-action" @click="theme.toggleTheme">
             <XIcon :name="theme.isDark ? 'Sun' : 'Moon'" :size="16" /> {{ theme.isDark ? '亮色模式' : '暗色模式' }}
           </button>
+          <!-- 320px 下顶栏收起了快捷键按钮（见样式末尾 @media 注释），
+               入口挪进抽屉，功能不丢。 -->
+          <button class="mobile-action narrow-only" @click="openShortcuts">
+            <XIcon name="Keyboard" :size="16" /> 快捷键
+          </button>
         </div>
       </nav>
     </transition>
@@ -1526,6 +1531,10 @@ onUnmounted(() => {
   background: var(--accent-soft);
 }
 
+.narrow-only {
+  display: none;
+}
+
 .drawer-enter-active,
 .drawer-leave-active {
   transition: all var(--dur-base) var(--ease-out);
@@ -1581,6 +1590,39 @@ onUnmounted(() => {
   .footer-bottom {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* 320px 实测：品牌 44 + 汉堡 44 + 右侧 4 个 44px 图标按钮，
+   再加 20px 组间距，总宽超过导航容器 258px 的内容宽度 ——
+   documentElement.scrollWidth 比 clientWidth 多 21px，首页/文章页/友链页一致。
+   键盘快捷键按钮在最窄的手机上没有可用的物理键盘，是最不该占位的入口，
+   这里把它收起；同时压缩三个按钮组之间的间距，并让 .nav-actions 允许收缩
+   （min-width:0），以后再加按钮也不会重新撑破容器。
+   44px 触控目标保持不变，360px 以上（含 390/768）完全不受影响。 */
+@media (max-width: 360px) {
+  .nav-inner {
+    gap: 8px;
+  }
+  .nav-actions {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .shortcut-btn {
+    display: none;
+  }
+  .narrow-only {
+    display: inline-flex;
+  }
+  /* 抽屉里多了「快捷键」后，三个辅助按钮在 320px 下会被挤到换行，
+     文字折成两行。压缩横向内边距与间距，让三项保持一行。 */
+  .mobile-actions {
+    gap: 6px;
+  }
+  .mobile-action {
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: nowrap;
   }
 }
 </style>
