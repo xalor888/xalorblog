@@ -208,7 +208,10 @@ onMounted(() => {
 /* 友链 */
 .link-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr) 而不是 1fr：1fr 的最小值是 auto，等于 min-content。
+     .link-desc 是 nowrap，min-content 就是整段描述文字的宽度，
+     窄屏下会把第二列撑出容器。 */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 44px;
 }
@@ -216,6 +219,7 @@ onMounted(() => {
 .link-card {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 14px;
   padding: 18px 20px;
   transition: all var(--dur) var(--ease);
@@ -271,6 +275,7 @@ onMounted(() => {
 }
 
 .link-desc {
+  max-width: 100%;
   font-size: 0.8rem;
   color: var(--text-3);
   overflow: hidden;
@@ -383,7 +388,7 @@ onMounted(() => {
 
 @media (max-width: 640px) {
   .link-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .apply-grid {
     grid-template-columns: 1fr;
