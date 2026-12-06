@@ -1,0 +1,228 @@
+name: Deploy
+
+# 为什么单独一个 workflow 而不是塞进 ci.yml：
+#   1. 部署需要 SSH 私钥，而 PR（尤其来自 fork 的）绝不能拿到它 —— 单独 workflow
+#      只在 push 到 main / 手动 / 定时时触发，PR 永远不会进入带密钥的 job；
+#   2. 部署和「线上是否落后」是两件事：定时跑 drift 能在没人部署的周末也报红。
+#
+# 需要的仓库 secrets（Settings → Secrets and variables → Actions）：
+#   DEPLOY_HOST      服务器地址（如 43.172.116.113）
+#   DEPLOY_USER      SSH 用户（如 ubuntu，需有 sudo）
+#   DEPLOY_SSH_KEY   私钥全文（ed25519，对应服务器 authorized_keys）
+#   DEPLOY_PORT      可选，默认 22
+#   DEPLOY_PATH      可选，默认 /opt/xalorblog
+#   DEPLOY_KNOWN_HOSTS 可选；缺省时用 ssh-keyscan 现场取
+#
+# 缺 secret 时 deploy job 不会失败：它输出一条 notice 并跳过，
+# 这样「CI 没有部署能力」这件事是显式的，而不是静默假装成功。
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: '实际执行部署（false 只做线上落后检查）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build web dist
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install web deps
+        run: npm --prefix web ci
+      - name: Web gates + build
+        working-directory: web
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 7
+          include-hidden-files: true
+
+  # 只读：对比线上 HTML/资源/CSP 与本次构建。定时触发时它失败 = 线上落后。
+  drift:
+    name: Prod drift check
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      # push 到 main 时线上本来就该落后（部署还没跑），所以不 assert；
+      # 定时/手动时 assert：落后即红，这是「线上是否落后」的报警通道。
+      - name: Compare live vs dist
+        working-directory: server
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            node scripts/check-deploy-drift.js
+          else
+            node scripts/check-deploy-drift.js --assert
+          fi
+
+  deploy:
+    name: Deploy to server
+    needs: build
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+      - name: Preflight (secrets present?)
+        id: preflight
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          missing=""
+          [ -n "$HOST" ] || missing="$missing DEPLOY_HOST"
+          [ -n "$USER" ] || missing="$missing DEPLOY_USER"
+          [ -n "$KEY" ]  || missing="$missing DEPLOY_SSH_KEY"
+          if [ -n "$missing" ]; then
+            echo "::notice title=Deploy skipped::缺少 secrets:$missing —— 见 deploy/README.md 的 CI 部署一节"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure SSH
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$KNOWN" ]; then
+            printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          else
+            # 没有预置 known_hosts 时现场取：只取这一台主机的公钥。
+            ssh-keyscan -p "$PORT" -T 10 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          cat >> ~/.ssh/config <<EOF
+          Host deploy
+            HostName $HOST
+            Port $PORT
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 15
+            ConnectTimeout 15
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Pre-deploy snapshot
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          ssh deploy "sudo install -d -m 0700 /var/backups/xalor/releases && \
+            sudo tar -C '$APP' -czf /var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz web/dist server/src deploy && \
+            sudo ls -1t /var/backups/xalor/releases | head -3"
+
+      # 目标目录是 root:www-data 0750，普通用户 rsync 会 Permission denied，
+      # 所以必须 --rsync-path="sudo rsync"（与 deploy/README.md §7 一致）。
+      - name: Rsync
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          rsync -az --delete --rsync-path="sudo rsync" web/dist/ "deploy:$APP/web/dist/"
+          rsync -az --delete --rsync-path="sudo rsync" \
+            --exclude node_modules --exclude .env --exclude uploads \
+            server/ "deploy:$APP/server/"
+          rsync -az --rsync-path="sudo rsync" deploy/ "deploy:$APP/deploy/"
+
+      # 反代配置在 /etc/nginx 而不在 /opt，rsync 覆盖不到。漏了这一步的表现是
+      # 「dist 已更新、CSP 响应头还是旧的」—— 漂移检查会红，但只有真的装上去才算修复。
+      - name: Install nginx site config
+        if: steps.preflight.outputs.ready == 'true'
+        run: |
+          scp -q deploy/nginx-site.conf deploy:/tmp/xalor-site.conf.new
+          ssh deploy "sudo install -m 0644 -o root -g root /tmp/xalor-site.conf.new \
+            /etc/nginx/sites-available/xalor.conf && sudo nginx -t && sudo nginx -s reload"
+
+      - name: Install server deps
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          ssh deploy "sudo npm --prefix '$APP/server' ci --omit=dev --no-audit --no-fund"
+
+      # server.js 不会自动迁移；migrate 是幂等的，但必须排在 restart 之前，
+      # 否则新代码会跑在旧表结构上。
+      - name: Migrate
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          ssh deploy "sudo -u www-data env NODE_ENV=production TZ=Asia/Shanghai bash -c \
+            'cd $APP/server && set -a && . ./.env && set +a && node src/migrate.js'"
+
+      - name: Fix perms, restart, health
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          ssh deploy "sudo chown -R root:www-data '$APP' && \
+            sudo chmod -R u=rwX,g=rX,o= '$APP' && \
+            sudo chown -R www-data:www-data '$APP/server/uploads' && \
+            sudo systemctl restart xalor-blog && sleep 3 && systemctl is-active xalor-blog"
+          # 源站 443 只放行带 ESA 回源密钥头的请求（直连返回 444），
+          # 所以健康检查走「SSH 到本机 → 127.0.0.1:3000」，不依赖边缘。
+          ssh deploy "curl -fsS --retry 5 --retry-delay 2 --retry-all-errors \
+            http://127.0.0.1:3000/api/health/ready"
+          echo
+          # 公网侧由 ESA 回源，正常应 200；这里只做提示，不因边缘抖动阻断部署。
+          curl -sS -o /dev/null -w 'public /api/health/ready → %{http_code}\n' \
+            --retry 3 --retry-delay 2 "https://blog.xalor.cn/api/health/ready" || true
+
+      - name: Verify live == dist
+        if: steps.preflight.outputs.ready == 'true'
+        working-directory: server
+        run: node scripts/check-deploy-drift.js --assert
