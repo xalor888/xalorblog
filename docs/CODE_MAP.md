@@ -26,7 +26,7 @@ Vue 3 + Vite + Pinia 前端 与 Express + Knex + MySQL 8 后端组成的**个人
 | `web/src` | 115 | 39,028 | 36 个视图 + 18 个组件 + 33 个工具 + 5 store + 4 composables + 2 个图片资源（不计行） |
 | `web/public` | 14 | 462 | `theme-init.js` / `boot-guard.js` / `anti-debug.js`（不进打包）+ 图标/manifest（7 个二进制不计行） |
 | `web/scripts` | 55 | 16,624 | **51 道构建门禁** + `check-doc-numbers.mjs` + `bump-assets.mjs` + `check-theme-parity.mjs` + `lib/sourceText.mjs` + `audit-comment-reliance.mjs`（审计工具，非门禁）+ `audit-flake.mjs`（flaky 检测工具，进 flaky 检测用途，不进 build 链）+ `test-form-token-fast.mjs`（`test-form-token.mjs` 的快速变体，省略 2.1s 等待用于日常反馈，不进 build 链） |
-| **合计** | **382** | **94,829** | 另有 `deploy/`（7 个文件 / 965 行：nginx/systemd/备份）与 `blog.sql` |
+| **合计** | **382** | **94,829** | 另有 `deploy/`（9 个文件 / 1,263 行：nginx/systemd/备份/部署脚本）与 `blog.sql` |
 
 > 数字口径：文本按真实行数统计（`.js` / `.mjs` / `.vue` / `.css` / `.html` / `.json` / `.txt` / `.svg` / `.sh`）；
 > 二进制（png/webp/jpg）计入**文件数**但不计行数 —— 这解释了为什么 `web/public` 有 14 个文件却只有 462 行。
