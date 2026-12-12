@@ -735,8 +735,9 @@ console.log('\n【引用扫描的五类来源：漏掉任何一类都会把在�
   ok('查 settings 表', usedTables.has('settings'));
   ok('查 links 表', usedTables.has('links'));
   ok('查 notes 表（历史上漏过这张表）', usedTables.has('notes'));
+  ok('查 article_drafts 表（防超过 24h 的服务端草稿配图被孤儿清理误删）', usedTables.has('article_drafts'));
   ok('没有多余的来源表（新增表要同步加在这里，避免"以为扫了其实没扫"）',
-    [...usedTables].sort().join(',') === 'articles,links,notes,settings',
+    [...usedTables].sort().join(',') === 'article_drafts,articles,links,notes,settings',
     `实际: ${[...usedTables].sort().join(',')}`);
 
   // 列级：**必须绑定表**。
@@ -752,6 +753,8 @@ console.log('\n【引用扫描的五类来源：漏掉任何一类都会把在�
     ['links', 'avatar', '友链头像', ''],
     ['notes', 'content', '手记正文', '缺 notes.content 会让手记里的图被当孤儿删掉'],
     ['notes', 'images', '手记图集', '缺 notes.images 会让图集里的图被当孤儿删掉'],
+    ['article_drafts', 'cover', '服务端草稿封面', '缺 article_drafts.cover 会让草稿封面被当孤儿删掉'],
+    ['article_drafts', 'content', '服务端草稿正文', '缺 article_drafts.content 会让草稿配图被当孤儿删掉'],
   ]) {
     ok(`扫描 ${table}.${col}（${label}）`,
       new RegExp(`db\\('${table}'\\)[\\s\\S]{0,200}?pluck\\('${col}'\\)`).test(fn), why);
@@ -2444,10 +2447,10 @@ console.log('\n【复制的链接不能带读者进来时的 query】');
     /window\.location\.origin\}\$\{window\.location\.pathname\}\$\{window\.location\.hash/.test(detail)
   );
 
-  // 分享链接走服务端分享页，且不含 query（这条本来就对，钉住防回归）
+  // 分享链接走服务端分享页（跟随 VITE_API_PREFIX，默认 /api/share/<slug>），且不含 query
   ok(
-    'shareUrl 指向 /api/share/<slug>（服务端可抓取的分享页）',
-    /return `\$\{base\}\/api\/share\/\$\{article\.value\.slug\}`/.test(detail)
+    'shareUrl 指向 <apiPrefix>/share/<slug>（服务端可抓取的分享页）',
+    /return `\$\{base\}\$\{apiHref\(`share\/\$\{article\.value\.slug\}`\)\}`/.test(detail)
   );
 }
 

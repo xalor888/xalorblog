@@ -372,6 +372,8 @@ function focusFirstError() {
 }
 
 async function submit() {
+  // Ctrl+Enter 连按保护：同步拦截并发提交，防止同一条评论被连发多次
+  if (submitting.value) return;
   const nickname = form.value.nickname.trim();
   const content = form.value.content.trim();
   const next = { nickname: '', content: '' };
@@ -490,7 +492,16 @@ onUnmounted(() => {
 // 免得以后照抄这段代码时把坑带走。
 watch(
   () => `${props.articleId}\u0000${props.initialHighlight ?? ''}`,
-  () => {
+  (nextVal, prevVal) => {
+    const prevArticleId = prevVal ? String(prevVal).split('\u0000')[0] : '';
+    const nextArticleId = String(props.articleId);
+    if (prevArticleId && prevArticleId !== nextArticleId) {
+      // 切文章时：先落盘旧文章草稿，再清掉旧文章的回复对象（防止把上一篇的 parent_id 发到新文章）
+      clearTimeout(draftTimer);
+      saveDraft(`xalor_cdraft_${prevArticleId}`, form.value.content);
+      replyingTo.value = null;
+      form.value.content = loadDraft(`xalor_cdraft_${nextArticleId}`) || '';
+    }
     // 组件复用（未卸载）时刷新评论列表，保证新文章的评论与直达高亮生效
     load();
   }

@@ -323,5 +323,17 @@ function cross(name) {
   }
 }
 
+console.log('\n【详情页字数与编辑器/后端共用 countWords 口径】');
+{
+  const detailSrc = readFileSync(resolve(here, '../src/views/site/ArticleDetail.vue'), 'utf8');
+  const wcBlock = (detailSrc.match(/const wordCount = computed\([\s\S]*?\}\);/) || [''])[0];
+  eq('ArticleDetail 引入 countWords', /import\s*\{[^}]*\bcountWords\b[^}]*\}\s*from\s*'@\/utils\/wordStats'/.test(detailSrc), true);
+  eq('ArticleDetail.wordCount 调用 countWords（不再裸正则统计 Markdown/代码块）',
+    /countWords\(article\.value\.content\)\.total/.test(wcBlock) && !/\\u4e00-\\u9fa5/.test(wcBlock), true);
+  // 自检：旧版裸正则写法必须被判失败
+  eq('自检：旧版裸正则匹配会被上述判据拒绝',
+    /countWords\(article\.value\.content\)\.total/.test('const cn = (article.value.content.match(/[\\u4e00-\\u9fa5]/g) || []).length;'), false);
+}
+
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 process.exit(fail === 0 ? 0 : 1);

@@ -398,7 +398,7 @@ ${items}
   }
 });
 
-/** 个人主页版 sitemap：主页 + 手记时间线 + 每条已发布手记详情 */
+/** 个人主页版 sitemap：主页 + 手记时间线（带最新手记 lastmod，不重复输出同一 <loc>） */
 async function homeSitemapXml(req) {
   const siteUrl = await baseSiteUrl(req);
   const notes = await db('notes')
@@ -406,33 +406,25 @@ async function homeSitemapXml(req) {
     .orderBy([{ column: 'published_at', order: 'desc' }, { column: 'id', order: 'desc' }])
     .select('id', 'published_at', 'updated_at');
 
-  const staticPages = [
-    { path: '', priority: '1.0' },
-    { path: 'notes', priority: '0.8' },
-  ]
-    .map((p) => `  <url>
-    <loc>${esc(siteUrl)}${apiPrefix}/share-page${p.path ? '/' + p.path : ''}</loc>
-    <priority>${p.priority}</priority>
-  </url>`)
-    .join('\n');
-
-  // 手记：暂无独立分享页，指向手记列表的分享页。
-  // 用 hash URL 的话搜索引擎只会看到首页，等于没提交。
   // lastmod 只在有合法日期时输出：手记允许 published_at/updated_at 均为 NULL，
   // 原写法 `String(... || '').slice(0,10)` 会产出空元素 `<lastmod></lastmod>`，
   // 那不是合法 W3C Datetime（同 blog sitemap 里的 `"null"` 问题，见 w3cDate 注释）。
+  // 手记列表页只输出一条（避免 staticPages 与 noteUrls 重复产出 /share-page/notes）。
   const notesLm = notes.length ? w3cDate(notes[0].updated_at || notes[0].published_at) : '';
-  const noteUrls = notes.length
-    ? `  <url>
+  const urls = [
+    `  <url>
+    <loc>${esc(siteUrl)}${apiPrefix}/share-page</loc>
+    <priority>1.0</priority>
+  </url>`,
+    `  <url>
     <loc>${esc(siteUrl)}${apiPrefix}/share-page/notes</loc>${notesLm ? `\n    <lastmod>${notesLm}</lastmod>` : ''}
-    <priority>0.6</priority>
-  </url>`
-    : '';
+    <priority>0.8</priority>
+  </url>`,
+  ].join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${staticPages}
-${noteUrls}
+${urls}
 </urlset>`;
 }
 

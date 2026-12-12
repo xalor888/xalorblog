@@ -404,6 +404,8 @@ import { ensureMarkdownStyles } from '@/styles/markdown';
 // 正文样式按需注入（D6）：这些页面渲染 Markdown，入口不再静态加载 markdown.css
 ensureMarkdownStyles();
 import { formatDate, formatNumber, readingTime } from '@/utils/format';
+import { countWords } from '@/utils/wordStats';
+import { apiHref } from '@/utils/siteLinks';
 import { isBookmarked, addBookmark, removeBookmark, onBookmarksChange } from '@/utils/bookmark';
 import { addHistory } from '@/utils/history';
 import { useSiteStore } from '@/stores/site';
@@ -572,11 +574,11 @@ function toggleBookmark() {
   }
 }
 
+// 与编辑器 ArticleEdit.vue 及后端 /api/stats/reading 共用同一套 countWords 口径
+// （剥除 Markdown 语法与代码块，覆盖扩展 CJK 区），避免同一篇文章前后台报出两个字数。
 const wordCount = computed(() => {
   if (!article.value || !article.value.content) return 0;
-  const cn = (article.value.content.match(/[\u4e00-\u9fa5]/g) || []).length;
-  const en = (article.value.content.match(/[a-zA-Z0-9]+/g) || []).length;
-  return cn + en;
+  return countWords(article.value.content).total;
 });
 
 // 下面两个地址都走 pageMeta 的 siteOrigin（不是手写字符串拼接）：
@@ -594,7 +596,7 @@ const pageUrl = computed(() => {
 const shareUrl = computed(() => {
   if (!article.value) return '';
   const base = siteOrigin(site);
-  return `${base}/api/share/${article.value.slug}`;
+  return `${base}${apiHref(`share/${article.value.slug}`)}`;
 });
 
 /** 分享：支持原生 Web Share API 时直接调起系统分享（移动端），否则显示菜单 */

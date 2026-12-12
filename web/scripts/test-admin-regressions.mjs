@@ -322,6 +322,36 @@ console.log('\n【CSV 导出公式注入防护 + 统一导出 API 前缀 + 审�
     /!filteredFiles\.length/.test(read('views/admin/ImageManage.vue')));
 }
 
+console.log('\n【主页入口兜底对齐 + 前台防双击与切文章状态清理】');
+{
+  const homeHtml = readFileSync(resolve(here, '../home.html'), 'utf8');
+  ok('home.html 骨架带 class="boot-skeleton"（boot-guard.js 真正生效）',
+    /class="boot-skeleton"/.test(homeHtml));
+
+  const mainHome = code('main-home.js');
+  ok('main-home.js 具备全局错误提示 notifyUnexpected',
+    /function notifyUnexpected\(reason\)/.test(mainHome) && /ElMessage\.error\(/.test(mainHome));
+  ok('main-home.js 监听 window error 与 unhandledrejection',
+    /addEventListener\('error'/.test(mainHome) && /addEventListener\('unhandledrejection'/.test(mainHome));
+  ok('main-home.js 的 app.mount 包裹 try/catch 并有 role=alert 兜底',
+    /try\s*\{\s*app\.mount\('#app'\)/.test(mainHome) && /setAttribute\('role', 'alert'\)/.test(mainHome));
+
+  const detail = code('views/site/ArticleDetail.vue');
+  ok('ArticleDetail.shareUrl 走 apiHref（跟随 VITE_API_PREFIX）',
+    /apiHref\(`share\/\$\{article\.value\.slug\}`\)/.test(detail));
+
+  const cmt = code('components/site/CommentSection.vue');
+  const cmtSubmit = (cmt.match(/async function submit\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('CommentSection.submit 有同步重入保护（防 Ctrl+Enter 连发）',
+    /if \(submitting\.value\) return;/.test(cmtSubmit));
+  ok('CommentSection 切换文章时清空 replyingTo 并落盘旧草稿',
+    /prevArticleId !== nextArticleId[\s\S]{0,240}replyingTo\.value = null/.test(cmt));
+
+  const links = code('views/site/Links.vue');
+  const linkSubmit = (links.match(/async function submit\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('Links.submit 有同步重入保护', /if \(submitting\.value\) return;/.test(linkSubmit));
+}
+
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
 if (fail) {
   console.log('\n失败明细：');
