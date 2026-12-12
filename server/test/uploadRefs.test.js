@@ -174,9 +174,25 @@ check('自检：不重置 lastIndex 确实会漏（证明这条断言有意义�
   assert.strictEqual(re2.lastIndex, s.length, 'exec 会留下 lastIndex，复用前必须手动清零');
 });
 
-console.log('\n=== I. listUploadFiles 仍在（回归：不能因为重构把导出弄丢）===');
+console.log('\n=== I. listUploadFiles 仍在 + admin 引用扫描覆盖 article_drafts ===');
 check('listUploadFiles 是函数', () => {
   assert.strictEqual(typeof listUploadFiles, 'function');
+});
+check('collectReferencedUploads 覆盖服务端自动草稿 article_drafts（防 24h 后误删草稿图）', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const adminSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'admin.js'), 'utf8');
+  const fn = (adminSrc.match(/async function collectReferencedUploads\(\)[\s\S]*?\n\}/) || [''])[0];
+  assert.ok(/db\('article_drafts'\)/.test(fn), 'collectReferencedUploads 未扫描 article_drafts');
+  assert.ok(/draftCovers\.forEach\(extract\)/.test(fn) && /draftContents\.forEach\(extract\)/.test(fn));
+});
+check('删图与孤儿清理联动调用 removeThumb / cleanupOrphanThumbs', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const adminSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'admin.js'), 'utf8');
+  assert.ok(/removeThumb\(config\.uploadDir, rel\)/.test(adminSrc));
+  assert.ok(/cleanupOrphanThumbs\(config\.uploadDir\)/.test(adminSrc));
+  assert.ok(/validateSvgBuffer\(b\)/.test(adminSrc));
 });
 
 console.log(`\nuploadRefs 套件结果: ${passCount} 通过, ${failCount} 失败`);

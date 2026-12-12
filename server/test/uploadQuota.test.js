@@ -73,6 +73,14 @@ console.log('\n【B. 目录占用统计】');
     assert.strictEqual(dirSizeBytes(tmp), 3000);
   });
 
+  // 派生缩略图目录（thumbs/）不计入用户上传配额
+  const thumbs = path.join(tmp, 'thumbs');
+  fs.mkdirSync(thumbs);
+  fs.writeFileSync(path.join(thumbs, 'a.webp'), Buffer.alloc(4096));
+  ok('thumbs 派生目录不计入配额占用（仍为 3000）', () => {
+    assert.strictEqual(dirSizeBytes(tmp), 3000);
+  });
+
   // 符号链接不计入（否则一个链接就能把配额计成满）
   const outside = path.join(os.tmpdir(), 'uquota-outside-' + Date.now());
   fs.writeFileSync(outside, Buffer.alloc(5000));

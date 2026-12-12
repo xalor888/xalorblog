@@ -2128,13 +2128,9 @@ router.post('/upload', (req, res, next) => {
     '.gif': (b) => b.length > 5 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38,
     '.webp': (b) => b.length > 11 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50,
     '.svg': (b) => {
-      // SVG 是文本文件：全文扫描（非仅文件头 512B——大注释填充可把 payload 推到检测窗口外）
-      const text = b.toString('utf8').toLowerCase();
-      if (!text.includes('<svg')) return false;
-      // 拒绝危险内容：脚本/事件/外部引用/嵌入/XXE/HTML 双解析（polyglot）
-      // 含 SMIL 变体：<set attributeName="onload" to="..."> 文本不含 onload= 与 javascript:，单独成类
-      const danger = /<script|<iframe|<embed|<foreignobject|onload=|onerror=|onbegin=|onend=|onrepeat=|attributeName\s*=\s*["']on|javascript:|<!entity|<!doctype\s+html|href\s*=\s*["']\s*javascript/i;
-      return !danger.test(text);
+      // SVG 是文本文件：全文扫描 + 数字实体解码 + 全量 on* 事件拦截（纯函数在 utils/uploads.js）
+      const { validateSvgBuffer } = require('../utils/uploads');
+      return validateSvgBuffer(b);
     },
   };
 
@@ -2251,13 +2247,16 @@ async function collectReferencedUploads() {
   // 所以这是个**必要条件**过滤，不会漏行，但把「读全部文章全文」降到「读有图文章的全文」。
   // 博客站里绝大多数文章不含图片，这个比例通常是一个数量级以上的差距。
   // （封面/头像/图片集本身很短，不值得预过滤；settings 表只有几十行。）
-  const [covers, contents, settings, linkAvatars, noteContents, noteImages] = await Promise.all([
+  const [covers, contents, settings, linkAvatars, noteContents, noteImages, draftCovers, draftContents] = await Promise.all([
     db('articles').whereNotNull('cover').pluck('cover'),
     db('articles').where('content', 'like', UPLOAD_REF_SQL_LIKE).pluck('content'),
     db('settings').pluck('value'),
     db('links').whereNotNull('avatar').pluck('avatar'),
     db('notes').where('content', 'like', UPLOAD_REF_SQL_LIKE).pluck('content'),
     db('notes').whereNotNull('images').pluck('images'),
+    // 服务端自动保存草稿（article_drafts）：防止编辑超过 24 小时未发布的文章配图被孤儿清理误删
+    db('article_drafts').whereNotNull('cover').pluck('cover').catch(() => []),
+    db('article_drafts').where('content', 'like', UPLOAD_REF_SQL_LIKE).pluck('content').catch(() => []),
   ]);
   covers.forEach(extract);
   contents.forEach(extract);
@@ -2265,6 +2264,8 @@ async function collectReferencedUploads() {
   linkAvatars.forEach(extract);
   noteContents.forEach(extract);
   noteImages.forEach(extract);
+  draftCovers.forEach(extract);
+  draftContents.forEach(extract);
   return referenced;
 }
 
@@ -2306,7 +2307,7 @@ router.get('/uploads/list', async (req, res) => {
 async function deleteUploadFile(req, res) {
   try {
     const fs = require('fs');
-    const { resolveUploadPath } = require('../utils/uploads');
+    const { resolveUploadPath, removeThumb } = require('../utils/uploads');
     const raw = String(req.params.filename || req.params[0] || '');
     const rel = raw.replace(/^\/+/, '');
     const full = resolveUploadPath(config.uploadDir, rel);
@@ -2320,6 +2321,7 @@ async function deleteUploadFile(req, res) {
     }
 
     fs.unlinkSync(full);
+    removeThumb(config.uploadDir, rel);
     return ok(res, null, '已删除');
   } catch (e) {
     return fail(res, '删除失败', 500);
@@ -2337,7 +2339,7 @@ router.delete('/uploads/*', deleteUploadFile);
 router.post('/uploads/cleanup-orphans', async (req, res) => {
   try {
     const fs = require('fs');
-    const { listUploadFiles, resolveUploadPath } = require('../utils/uploads');
+    const { listUploadFiles, resolveUploadPath, removeThumb, cleanupOrphanThumbs } = require('../utils/uploads');
     const referenced = await collectReferencedUploads();
     const cutoff = Date.now() - 24 * 3600e3;
     const files = listUploadFiles(config.uploadDir);
@@ -2349,10 +2351,18 @@ router.post('/uploads/cleanup-orphans', async (req, res) => {
       if (!full) continue;
       try {
         fs.unlinkSync(full);
+        removeThumb(config.uploadDir, f.rel);
         deleted.push(f.rel);
       } catch (e) { /* 占用/权限：跳过 */ }
     }
-    return ok(res, { scanned: files.length, deleted }, deleted.length ? `已清理 ${deleted.length} 个孤儿文件` : '没有需要清理的孤儿文件');
+    const deletedThumbs = cleanupOrphanThumbs(config.uploadDir);
+    return ok(
+      res,
+      { scanned: files.length, deleted, deleted_thumbs: deletedThumbs.length },
+      deleted.length
+        ? `已清理 ${deleted.length} 个孤儿文件${deletedThumbs.length ? `及 ${deletedThumbs.length} 个残留缩略图` : ''}`
+        : (deletedThumbs.length ? `已清理 ${deletedThumbs.length} 个残留缩略图` : '没有需要清理的孤儿文件')
+    );
   } catch (e) {
     return fail(res, '清理失败', 500);
   }

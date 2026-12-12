@@ -55,6 +55,116 @@ function makeThumb(uploadDir, rel) {
     return null;
   }
 }
+/**
+ * 校验上传的 SVG 字节内容是否安全（纯函数，便于离线单测）。
+ *
+ * 相比旧版只枚举 5 个事件（onload/onerror/onbegin/onend/onrepeat），收紧为：
+ *   1. 解码常见数字实体（&#x6a; / &#106;）后再扫，防 `jav&#x61;script:` 绕过；
+ *   2. 拦截全部 `on*` 事件属性（含属性名与 `=` 间的空白，如 `onclick =`、`onfocus=`、`onmouseover=`）；
+ *   3. 拦截可执行/嵌入标签（script/iframe/embed/object/foreignobject）、XXE/HTML 双解析、
+ *      xml-stylesheet、SMIL `attributeName="on..."` / `href`、以及 `javascript:`/`vbscript:`/`data:text/html`；
+ *   4. 正常矢量图标（含 `<svg>`/`<path>`/`version=`/`font-size=` 等）全部放行。
+ */
+function decodeBasicEntities(s) {
+  return s
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);?/g, (_, dec) => {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    });
+}
+
+const SVG_DANGER_RE = new RegExp(
+  [
+    '<script',
+    '<iframe',
+    '<embed',
+    '<object',
+    '<foreignobject',
+    '(?:[\\s/<])on[a-z]{2,}\\s*=',
+    'attributename\\s*=\\s*["\']\\s*(?:on[a-z]+|(?:xlink:)?href)',
+    'javascript\\s*:',
+    'vbscript\\s*:',
+    'data\\s*:\\s*(?:text\\/html|image\\/svg\\+xml)',
+    '<!entity',
+    '<!doctype\\s+html',
+    '<\\?xml-stylesheet',
+    '(?:xlink:)?href\\s*=\\s*["\']\\s*(?:javascript|vbscript|data\\s*:)',
+  ].join('|'),
+  'i'
+);
+
+function validateSvgBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) return false;
+  const raw = buffer.toString('utf8');
+  if (!raw.toLowerCase().includes('<svg')) return false;
+  const normalized = decodeBasicEntities(raw);
+  return !SVG_DANGER_RE.test(raw) && !SVG_DANGER_RE.test(normalized);
+}
+
+/** 派生缩略图的相对路径（如 `ai/x.png` → `thumbs/ai/x.webp`）；不支持缩略图或非法路径返回 '' */
+function thumbRelFor(rel) {
+  const safe = safeUploadRel(rel);
+  if (!safe || !/\.(jpe?g|png|webp)$/i.test(safe)) return '';
+  return `${THUMB_DIR}/${safe.replace(/\.[^.]+$/, '')}.webp`;
+}
+
+/** 删除某张原图对应的派生缩略图（不存在或失败返回 false，不抛错） */
+function removeThumb(uploadDir, rel) {
+  const destRel = thumbRelFor(rel);
+  if (!destRel) return false;
+  const root = path.resolve(uploadDir);
+  const full = path.resolve(root, destRel);
+  if (!full.startsWith(path.join(root, THUMB_DIR) + path.sep)) return false;
+  try {
+    if (!fs.existsSync(full)) return false;
+    fs.unlinkSync(full);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * 清理 `thumbs/` 下原图已不存在的孤儿缩略图（顶层 + 一层子目录）。
+ * 返回删除的缩略图相对路径列表。
+ */
+function cleanupOrphanThumbs(uploadDir) {
+  const root = path.resolve(uploadDir);
+  const thumbRoot = path.join(root, THUMB_DIR);
+  if (!fs.existsSync(thumbRoot)) return [];
+  const validThumbs = new Set();
+  for (const f of listUploadFiles(root)) {
+    const tr = thumbRelFor(f.rel);
+    if (tr) validThumbs.add(tr);
+  }
+  const removed = [];
+  const sweepDir = (dir, prefix) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      const rel = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.isFile() && e.name.endsWith('.webp')) {
+        const thumbRel = `${THUMB_DIR}/${rel}`;
+        if (!validThumbs.has(thumbRel)) {
+          try {
+            fs.unlinkSync(full);
+            removed.push(thumbRel);
+          } catch (_) { /* 跳过 */ }
+        }
+      } else if (e.isDirectory() && !prefix && safeUploadRel(e.name) === e.name) {
+        sweepDir(full, e.name);
+      }
+    }
+  };
+  sweepDir(thumbRoot, '');
+  return removed;
+}
+
 const { safeUploadRel } = require('./sanitize');
 
 /** 相对路径（`x.png` / `ai/x.png`）→ 绝对路径；非法或越界返回 '' */
@@ -192,6 +302,7 @@ function dirSizeBytes(dir, maxEntries = 20000) {
   }
   for (const e of top) {
     if (++entries > maxEntries) break;
+    if (e.name === THUMB_DIR) continue; // 派生缩略图不计入用户上传配额（见 THUMB_DIR 注释）
     const p = path.join(dir, e.name);
     if (e.isFile()) { total += statSafe(p); continue; }
     if (!e.isDirectory()) continue;
@@ -209,5 +320,6 @@ function dirSizeBytes(dir, maxEntries = 20000) {
 
 module.exports = {
   resolveUploadPath, listUploadFiles, extractUploadRefs, UPLOAD_REF_SQL_LIKE,
-  checkUploadQuota, dirSizeBytes, makeThumb,
+  checkUploadQuota, dirSizeBytes, makeThumb, removeThumb, cleanupOrphanThumbs,
+  validateSvgBuffer,
 };
