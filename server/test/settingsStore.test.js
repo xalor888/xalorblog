@@ -167,6 +167,13 @@ async function run() {
       && (await run1({ websearch_base_url: 'https://192.168.1.10' })).length === 0
       && (await run1({ websearch_base_url: 'https://169.254.169.254' })).length === 0
       && (await run1({ websearch_base_url: 'https://search.example.com' })).length === 1);
+    check('imagesearch_provider 支持 5 个值并拒绝未知值',
+      (await run1({ imagesearch_provider: 'auto' })).length === 1
+      && (await run1({ imagesearch_provider: 'openverse' })).length === 1
+      && (await run1({ imagesearch_provider: 'pexels' })).length === 1
+      && (await run1({ imagesearch_provider: 'unsplash' })).length === 1
+      && (await run1({ imagesearch_provider: 'wikimedia' })).length === 1
+      && (await run1({ imagesearch_provider: 'baidu' })).length === 0);
   }
 
   console.log('\n=== D. saveSettings：枚举与日期钳制 ===');

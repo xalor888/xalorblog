@@ -160,4 +160,10 @@ module.exports = {
     apiKey: process.env.WEBSEARCH_API_KEY || '',
     baseUrl: String(process.env.WEBSEARCH_BASE_URL || '').trim(),
   },
+  // 图片搜索（可选，支持 auto / openverse / pexels / unsplash / wikimedia）：
+  // 默认 auto 走免 Key 的 Openverse → Wikimedia；Pexels/Unsplash 缺 Key 时自动降级
+  imagesearch: {
+    provider: String(process.env.IMAGESEARCH_PROVIDER || 'auto').trim().toLowerCase(),
+    apiKey: process.env.IMAGESEARCH_API_KEY || '',
+  },
 };

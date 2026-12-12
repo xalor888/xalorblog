@@ -69,6 +69,10 @@ const DEFAULT_SETTINGS = {
   websearch_provider: 'tavily',
   websearch_api_key: '',
   websearch_base_url: '',
+  // 图片搜索（支持 auto / openverse / pexels / unsplash / wikimedia）：
+  // 默认 auto 走免 Key 图库；imagesearch_api_key 仅 Pexels / Unsplash 可选填写（敏感字段，不下发/不导出）。
+  imagesearch_provider: 'auto',
+  imagesearch_api_key: '',
   // 全站是否允许复制正文/选中文字。默认允许（单篇可用 articles.allow_copy 覆盖）
   allow_copy: true,
   // RSS 默认仅摘要。全文会绕过文章详情的传输加密，须站长显式打开。
@@ -322,6 +326,23 @@ async function saveSettings(entries) {
         reject(key, 'SearXNG 地址不能指向内网/保留地址');
         continue;
       }
+    }
+    // 图片搜索后端与可选密钥（与 websearch_api_key 同一套密钥清除约定）
+    if (key === 'imagesearch_provider') {
+      const p = String(raw).trim().toLowerCase();
+      if (!['auto', 'openverse', 'pexels', 'unsplash', 'wikimedia'].includes(p)) {
+        reject(key, '搜图来源只能是 auto / openverse / pexels / unsplash / wikimedia');
+        continue;
+      }
+      value = p;
+    }
+    if (key === 'imagesearch_api_key') {
+      if (!raw || /^\*+$/.test(raw)) continue;
+      if (raw === '__CLEAR__') {
+        clears.push(key);
+        continue;
+      }
+      if (raw.length < 8 || raw.length > 300) continue;
     }
     // AI 上下文参数：正文 1000-100000 字、历史 6-200 轮。
     // 上限对齐现代长上下文模型（百万 token 级）：10 万中文字 ≈ 5-10 万 token，占比个位数。

@@ -3,6 +3,7 @@ const { ok, fail } = require('../utils/response');
 const { getAllSettings } = require('../utils/settings');
 const { resolveAiConfig } = require('../utils/aiClient');
 const { resolveWebSearchConfig } = require('../utils/webSearch');
+const { resolveImageSearchConfig } = require('../utils/imageSearch');
 const { smtpReady } = require('../utils/notifyMail');
 
 const router = express.Router();
@@ -44,11 +45,13 @@ router.get('/', async (req, res) => {
       safe[k] = v;
     }
     const webCfg = resolveWebSearchConfig(settings);
+    const imgCfg = resolveImageSearchConfig(settings);
     return ok(res, {
       ...safe,
       mail_notify: smtpReady(),
       ai_llm_ready: aiCfg.ready,
       websearch_ready: webCfg.configured,
+      imagesearch_key_configured: imgCfg.keyConfigured,
       server_tz_offset_min: new Date().getTimezoneOffset(),
     });
   } catch (e) {

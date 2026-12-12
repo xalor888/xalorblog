@@ -134,8 +134,8 @@ async function run() {
   check('路由里有 SECRET_KEY_RE 常量', !!m);
   const re = new RegExp(m[1], 'i');
   const filtered = Object.keys(DEFAULT_SETTINGS).filter((k) => re.test(k)).sort();
-  check('默认设置里恰好只有 ai_api_key 与 websearch_api_key 被过滤（零误伤）',
-    JSON.stringify(filtered) === JSON.stringify(['ai_api_key', 'websearch_api_key']),
+  check('默认设置里恰好只有 ai_api_key / imagesearch_api_key / websearch_api_key 被过滤（零误伤）',
+    JSON.stringify(filtered) === JSON.stringify(['ai_api_key', 'imagesearch_api_key', 'websearch_api_key']),
     filtered.join(', '));
   check('且确实是按模式过滤而不是逐键解构（防回退）',
     /SECRET_KEY_RE\.test\(k\)/.test(src) && !/ai_api_key: _k1/.test(src));

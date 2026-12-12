@@ -98,13 +98,16 @@ console.log('\n【C. 清单与扫描结果一致（新增出站请求必须显�
     'utils/webSearch.js|https://api.search.brave.com',
     "utils/webSearch.js|'https://api.exa.ai/search'",
     'utils/webSearch.js|${baseUrl}/search',
-    'routes/admin.js|https://commons',
+    'utils/imageSearch.js|https://api.openverse.org',
+    'utils/imageSearch.js|https://api.pexels.com',
+    'utils/imageSearch.js|https://api.unsplash.com',
+    'utils/imageSearch.js|https://commons.wikimedia.org',
     'routes/admin.js|raw',
     'routes/hitokoto.js|UPSTREAM',
   ];
   const ids = sites.map((s) => s.id);
   ok(`出站请求总数仍是 ${sites.length}（新增/删除请同步本文件）`, () => {
-    assert.strictEqual(sites.length, 9, `实际 ${sites.length} 处：${ids.join(', ')}`);
+    assert.strictEqual(sites.length, 12, `实际 ${sites.length} 处：${ids.join(', ')}`);
   });
   ok('每一处目标都登记过（按「文件 + 目标表达式」比对，不按行号）', () => {
     const unknown = ids.filter((id) => !KNOWN_TARGETS.some((k) => id.startsWith(k)));

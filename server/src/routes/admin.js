@@ -1961,11 +1961,17 @@ router.put('/settings', async (req, res) => {
 });
 
 /** 设置导出（备份/迁移）：全量 JSON 下载
- *  剔除 ai_api_key / websearch_api_key：备份文件常被随手放进网盘/仓库，密钥不该跟着走 */
+ *  剔除 ai_api_key / websearch_api_key / imagesearch_api_key：备份文件常被随手放进网盘/仓库，密钥不该跟着走 */
 router.get('/settings/export', async (req, res) => {
   try {
     const settings = await getAllSettings();
-    const { ai_api_key: _k1, websearch_api_key: _k2, ai_system_prompt: _prompt, ...safe } = settings;
+    const {
+      ai_api_key: _k1,
+      websearch_api_key: _k2,
+      imagesearch_api_key: _k3,
+      ai_system_prompt: _prompt,
+      ...safe
+    } = settings;
     res.set('Content-Disposition', 'attachment; filename="settings-backup.json"');
     return res.send(JSON.stringify(safe, null, 2));
   } catch (e) {
@@ -2534,70 +2540,34 @@ function safeJson(raw) {
   }
 }
 
-/* ---------------- 图片搜索（Wikimedia Commons） ----------------
-   源的选择：Openverse 从香港服务器不可达（实测 8s 超时），
-   Wikimedia Commons 0.6s 可达、免 key、CC 许可、允许外链。 */
+/* ---------------- 图片搜索（多源合规：Openverse / Pexels / Unsplash / Wikimedia） ----------------
+   支持中文与英文关键词；默认 auto 走免 Key 图库（Openverse 优先 → Wikimedia 兜底）；
+   每条结果强制携带许可协议、作者与来源页，避免裸图外链的合规风险。 */
 
-const WM_UA = 'XalorBlog/1.0 (https://blog.xalor.cn; admin image-search)';
-
-/** 搜 Wikimedia Commons：只留 https、位图、宽度 ≥600 的结果 */
-async function searchWikimediaImages(query) {
-  const params = new URLSearchParams({
-    action: 'query',
-    format: 'json',
-    generator: 'search',
-    gsrnamespace: '6', // File 命名空间：只搜文件页
-    gsrsearch: query,
-    gsrlimit: '16',
-    prop: 'imageinfo',
-    iiprop: 'url|size|extmetadata',
-    iiurlwidth: '800', // 封面用 800px 缩略图足够（原图动辄 8-15MB，不适合转存）
-  });
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 9000);
-  try {
-    const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, {
-      headers: { 'User-Agent': WM_UA, Accept: 'application/json' },
-      signal: ctrl.signal,
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const pages = Object.values(data?.query?.pages || {});
-    pages.sort((a, b) => (a.index || 0) - (b.index || 0));
-    const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-    const imgs = [];
-    for (const p of pages) {
-      const info = Array.isArray(p.imageinfo) ? p.imageinfo[0] : null;
-      if (!info || !/^https:\/\//i.test(String(info.url || ''))) continue;
-      if (/\.(svg|tif|tiff|pdf|djvu)(\?|$)/i.test(info.url)) continue;
-      if ((info.width || 0) < 600) continue;
-      const meta = info.extmetadata || {};
-      imgs.push({
-        url: info.url,
-        thumb: /^https:\/\//i.test(String(info.thumburl || '')) ? info.thumburl : info.url,
-        title: stripTags(String(p.title || '').replace(/^File:/, '')).slice(0, 90) || '未命名',
-        creator: stripTags(meta.Artist?.value).slice(0, 60) || '佚名',
-        license: stripTags(meta.LicenseShortName?.value).slice(0, 40) || '见来源页',
-        page: String(info.descriptionurl || '').slice(0, 300),
-        width: info.width,
-        height: info.height,
-      });
-      if (imgs.length >= 9) break;
-    }
-    return imgs;
-  } catch (e) {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const IMG_FETCH_UA = 'XalorBlog/1.0 (https://blog.xalor.cn; admin image-fetch)';
 
 router.get('/ai/images', asyncGuard(async (req, res) => {
-  const q = String(req.query.q || '').trim().slice(0, 80);
+  const q = String(req.query.q || '').trim().slice(0, 100);
   if (!q) return fail(res, '缺少搜索词', 400);
-  const images = await searchWikimediaImages(q);
-  if (!images.length) return ok(res, { images: [], source: 'wikimedia' }, '没搜到合适的图，换个词试试');
-  return ok(res, { images, source: 'wikimedia' });
+  const settings = await getAllSettings();
+  const { searchImages, resolveImageSearchConfig } = require('../utils/imageSearch');
+  const imgCfg = resolveImageSearchConfig(settings);
+  const r = await searchImages(q, { provider: imgCfg.provider, apiKey: imgCfg.apiKey });
+  if (!r.images.length) {
+    return ok(res, {
+      images: [],
+      source: r.source,
+      fallback: !!r.fallback,
+      fallbackReason: r.fallbackReason || '',
+    }, '没搜到合适的图，换个词试试');
+  }
+  return ok(res, {
+    images: r.images,
+    source: r.source,
+    fallback: !!r.fallback,
+    fallbackReason: r.fallbackReason || '',
+    cached: !!r.cached,
+  });
 }));
 
 /* ---------------- 图片转存：外链图 → 本站 uploads ----------------
@@ -2625,7 +2595,7 @@ router.post('/ai/save-image', async (req, res) => {
     // 这里业务上是「抓取一张远程图片」，正常图床不会对图片地址做跳转，
     // 因此直接拒绝跳转比逐跳校验更简单可靠。若将来确有需要，
     // 必须对每一跳的 Location 重新调用 riskyImageSource()，并限制跳转次数。
-    const r = await fetch(raw, { signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': WM_UA } });
+    const r = await fetch(raw, { signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': IMG_FETCH_UA } });
     if (r.status >= 300 && r.status < 400) return fail(res, '图片地址不允许跳转', 400);
     if (!r.ok) return fail(res, `图片源返回 ${r.status}`, 502);
     if (Number(r.headers.get('content-length') || 0) > 5 * 1024 * 1024) return fail(res, '图片超过 5MB', 413);

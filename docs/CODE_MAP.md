@@ -21,7 +21,7 @@ Vue 3 + Vite + Pinia 前端 与 Express + Knex + MySQL 8 后端组成的**个人
 | 目录 | 文件 | 行数 | 说明 |
 |---|---:|---:|---|
 | `server/src` | 69 | 16,894 | 18 个路由 + 12 个中间件 + 33 个工具 + 迁移/种子 |
-| `server/test` | 111 | 19,573 | **101 个 `*.test.js`**（89 个在离线链、19 个在集成链，**其中 7 个两条链都跑**；并集 = 101，无孤儿）+ `run.js` + `helpers/` + WAF 语料 + `fixtures/` + `run-mac.sh` |
+| `server/test` | 111 | 19,110 | **101 个 `*.test.js`**（89 个在离线链、19 个在集成链，**其中 7 个两条链都跑**；并集 = 101，无孤儿）+ `run.js` + `helpers/` + WAF 语料 + `fixtures/` + `run-mac.sh` |
 | `server/scripts` | 23 | 3,702 | 基线/门禁：`bench-read-paths.js`（SQL 条数与 EXPLAIN）+ `bench-read-prod.js`（生产读路径 p95）+ `check-read-plans.js`（查询计划）+ `check-prod-cache.js`（边缘缓存）+ `check-cold-start.js`（冷启动 ready/RSS/慢查询）+ `check-deploy-drift.js`（线上资源/CSP 与本地 dist 漂移）+ `e2e-smoke.js`；另有变异测试、数据清理与 MySQL 探针 |
 | `web/src` | 115 | 39,028 | 36 个视图 + 18 个组件 + 33 个工具 + 5 store + 4 composables + 2 个图片资源（不计行） |
 | `web/public` | 14 | 462 | `theme-init.js` / `boot-guard.js` / `anti-debug.js`（不进打包）+ 图标/manifest（7 个二进制不计行） |
