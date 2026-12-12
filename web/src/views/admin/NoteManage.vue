@@ -33,6 +33,7 @@
         <el-button size="small" @click="batch('pin')">置顶</el-button>
         <el-button size="small" @click="batch('unpin')">取消置顶</el-button>
         <el-button size="small" type="danger" plain @click="batchDelete">删除</el-button>
+        <el-button size="small" link @click="clearSelection">取消选择</el-button>
       </div>
 
       <div v-if="undo.pending.value" class="undo-bar" role="status">
@@ -60,7 +61,7 @@
       >
         <template #empty>还没有手记，点「写手记」发布第一条</template>
       </MobileCardList>
-      <el-table v-else-if="!loadFailed"
+      <el-table ref="tableRef" v-else-if="!loadFailed"
         :data="list"
         v-loading="loading && !!list.length"
         stripe
@@ -140,6 +141,11 @@ const list = ref([]);
 const loading = ref(false);
 const loadFailed = ref(false);
 const selection = ref([]);
+const tableRef = ref(null);
+function clearSelection() {
+  selection.value = [];
+  tableRef.value?.clearSelection?.();
+}
 const busyId = ref(null);
 const PREF_KEY = 'xalor_admin_note_filters';
 const ACTION_LABEL = { publish: '发布', draft: '转草稿', pin: '置顶', unpin: '取消置顶' };
@@ -223,9 +229,11 @@ async function remove(row) {
     // 原先只有一句「删除后不可恢复，确定删除这条手记？」——
     // 手记列表里每行长得都差不多，用户在点完删除之后、确认之前**看不到自己在删哪一条**，
     // 点错行和点对行弹出的提示一字不差。
-    // 取正文前 40 字做引述；空内容退回 id，至少能对上号。
-    const excerpt = String(row.content || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    const which = excerpt ? `「${excerpt}${String(row.content || '').trim().length > 40 ? '…' : ''}」` : `#${row.id}`;
+    // 列表接口为了性能不返整列 mediumtext（row.content 为 undefined），只返 row.excerpt。
+    // 原来读 row.content 导致这里永远退回 #id，完全看不到自己在删哪一条。
+    const rawPreview = String(row.excerpt || row.content || '').replace(/\s+/g, ' ').trim();
+    const excerpt = rawPreview.slice(0, 40);
+    const which = excerpt ? `「${excerpt}${rawPreview.length > 40 ? '…' : ''}」` : `#${row.id}`;
     // 中文里「手记」与引号之间不留空格（原先写成 `手记 ${which} 吗` 会出现多余间距）
     await ElMessageBox.confirm(`确定删除手记${which}吗？此操作不可恢复。`, '删除确认', { type: 'warning' });
   } catch (e) {
@@ -234,6 +242,7 @@ async function remove(row) {
   try {
     await noteApi.remove(row.id);
     ElMessage.success('已删除');
+    if (list.value.length === 1 && pagination.page > 1) pagination.page -= 1;
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -253,7 +262,7 @@ async function batch(action) {
   try {
     await noteApi.batchUpdate(ids, action);
     ElMessage.success('操作完成');
-    selection.value = []; // 见 batchDelete 的说明
+    clearSelection(); // 同步清空 el-table 勾选态
     // 只有状态/置顶类动作可逆；批量删除是物理删除，不进撤销条。
     const inverse = { publish: 'draft', draft: 'publish' }[action];
     if (inverse || action === 'pin' || action === 'unpin') {
@@ -290,9 +299,8 @@ async function batchDelete() {
   try {
     await noteApi.batchDelete(ids);
     ElMessage.success('已删除');
-    // 必须清空选择：load() 会用全新行对象替换列表，旧 selection 变成悬空引用，
-    // 不清的话「已选 N 条」常驻，再点删除会拿旧 id 重复提交
-    selection.value = [];
+    if (list.value.length === ids.length && pagination.page > 1) pagination.page -= 1;
+    clearSelection();
     load();
   } catch (e) {
     /* 拦截器已提示 */

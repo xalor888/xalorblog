@@ -85,6 +85,18 @@ function selectedIdsAreIds(source) {
     && /const selectedIds = computed\(\(\) => selection\.value\.map\(\(r\) => r\.id\)\)/.test(source);
 }
 
+/**
+ * 卡片勾选切换 toggleOne(id)：selection 存的是行对象，
+ * 不能用 `selection.value.includes(id)` —— 它永远返回 false，导致取消勾选彻底失效且越点越多。
+ */
+function toggleOneMatchesById(source) {
+  const fn = source.match(/function toggleOne\(id\)[\s\S]*?\n\}/)?.[0] || '';
+  if (!fn) return false;
+  if (/selection\.value\.includes\(id\)/.test(fn)) return false;
+  return /selection\.value\.some\(\(\w+\)\s*=>\s*\w+\.id === id\)/.test(fn)
+    && /selection\.value\.filter\(\(\w+\)\s*=>\s*\w+\.id !== id\)/.test(fn);
+}
+
 function hasAction(source, key) {
   return new RegExp(`key: '${key}'`).test(source);
 }
@@ -129,6 +141,10 @@ console.log('\n【自检：判据能抓到真问题】');
   const goodMap = "function onMobileAction({ key, item }) {\n  if (key === 'approve') setStatus(row, 'approved');\n  else if (key === 'reject') setStatus(row, 'rejected');\n}";
   ok('反例：动作 key 直接当状态传被判红', !mapsActionKeyToStatus(badMap));
   ok('正例：动作 key 显式映射为 approved/rejected 通过', mapsActionKeyToStatus(goodMap));
+  const badToggle = 'function toggleOne(id) {\n  if (selection.value.includes(id)) selection.value = selection.value.filter((x) => x !== id);\n}';
+  const goodToggle = 'function toggleOne(id) {\n  if (selection.value.some((r) => r.id === id)) selection.value = selection.value.filter((r) => r.id !== id);\n}';
+  ok('反例：toggleOne 用 includes(id) 比对行对象被判红', !toggleOneMatchesById(badToggle));
+  ok('正例：toggleOne 按 r.id === id 比对通过', toggleOneMatchesById(goodToggle));
 }
 
 console.log('\n【A. 断点单一来源】');
@@ -153,7 +169,9 @@ console.log('\n【B. 列表页窄屏走卡片】');
 console.log('\n【B2. 勾选态按 id 比对】');
 {
   for (const view of SELECTABLE_VIEWS) {
-    ok(`${view} 卡片按 id 显示勾选态`, selectedIdsAreIds(read(view)));
+    const src = read(view);
+    ok(`${view} 卡片按 id 显示勾选态`, selectedIdsAreIds(src));
+    ok(`${view} toggleOne 按 r.id 切换（避免无法取消勾选与重复入列）`, toggleOneMatchesById(src));
   }
 }
 

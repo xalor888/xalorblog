@@ -129,6 +129,14 @@ console.log('\n=== sitemap 的静态页清单必须从 STATIC_PAGES 派生（不
     !hardcoded.includes('articles'));
   ok('自检：STATIC_PAGE_KEYS 比旧硬编码多出 articles',
     keys.length > hardcoded.length && keys.includes('articles') && !hardcoded.includes('articles'));
+
+  // 个人主页 sitemap 去重：/share-page/notes 只能出现一次，不能 staticPages 和 noteUrls 各吐一条
+  const homeFn = (feedSrc.match(/async function homeSitemapXml[\s\S]*?\n\}/) || [''])[0];
+  ok('homeSitemapXml 只输出一条 /share-page/notes（不再重复 <loc>）',
+    (homeFn.match(/\/share-page\/notes/g) || []).length === 1,
+    `出现 ${(homeFn.match(/\/share-page\/notes/g) || []).length} 次`);
+  ok('homeSitemapXml 仍带条件 lastmod（有手记时输出，无手记时省略）',
+    /\$\{notesLm \? `\\n    <lastmod>\$\{notesLm\}<\/lastmod>` : ''\}/.test(homeFn));
 }
 
 console.log(`\nsitemapDate 套件结果（含 RSS 兜底）: ${pass} 通过, ${fail} 失败`);

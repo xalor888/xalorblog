@@ -308,6 +308,7 @@ import { securityApi, authApi } from '@/api';
 import { formatDateTime } from '@/utils/format';
 import { useIsMobile } from '@/composables/useMedia';
 import { downloadBlob } from '@/utils/download';
+import { buildCsvBlob } from '@/utils/csv';
 
 const isMobile = useIsMobile();
 
@@ -383,38 +384,22 @@ function typeClass(type) {
 /** 导出攻击事件为 CSV（含表头，UTF-8 BOM 兼容 Excel） */
 function exportCsv() {
   if (!events.value.length) return ElMessage.info('暂无攻击记录可导出');
-  // Excel 公式注入防护：= + - @ 制表符/回车开头的值前缀单引号（path/detail 可为攻击者可控文本）
-  const esc = (s) => {
-    const str = String(s ?? '');
-    const safe = /^[=+\-@\t\r]/.test(str.trimStart()) ? `'${str}` : str;
-    return `"${safe.replace(/"/g, '""')}"`;
-  };
   const rows = [
-    ['时间', '类型', 'IP', '路径', '详情'].map(esc).join(','),
-    ...events.value.map((e) =>
-      [new Date(e.t).toLocaleString('zh-CN'), typeLabel(e.type), e.ip, e.path, e.detail].map(esc).join(',')
-    ),
+    ['时间', '类型', 'IP', '路径', '详情'],
+    ...events.value.map((e) => [new Date(e.t).toLocaleString('zh-CN'), typeLabel(e.type), e.ip, e.path, e.detail]),
   ];
-  const blob = new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const blob = buildCsvBlob(rows);
   downloadBlob(blob, `security-events-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
 /** 导出管理员操作审计为 CSV（时间/用户/操作/详情/IP） */
 function exportAuditCsv() {
   if (!auditLogs.value.length) return ElMessage.info('暂无审计记录可导出');
-  // 与 exportCsv 同款公式注入防护
-  const esc = (s) => {
-    const str = String(s ?? '');
-    const safe = /^[=+\-@\t\r]/.test(str.trimStart()) ? `'${str}` : str;
-    return `"${safe.replace(/"/g, '""')}"`;
-  };
   const rows = [
-    ['时间', '用户', '操作', '详情', 'IP'].map(esc).join(','),
-    ...auditLogs.value.map((a) =>
-      [new Date(a.created_at).toLocaleString('zh-CN'), a.username, a.action, a.detail, a.ip].map(esc).join(',')
-    ),
+    ['时间', '用户', '操作', '详情', 'IP'],
+    ...auditLogs.value.map((a) => [new Date(a.created_at).toLocaleString('zh-CN'), a.username, a.action, a.detail, a.ip]),
   ];
-  const blob = new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const blob = buildCsvBlob(rows);
   downloadBlob(blob, `security-audit-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 

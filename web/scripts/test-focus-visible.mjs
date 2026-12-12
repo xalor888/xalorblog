@@ -738,8 +738,9 @@ console.log('\n【引用扫描的五类来源：漏掉任何一类都会把在�
   ok('查 settings 表', usedTables.has('settings'));
   ok('查 links 表', usedTables.has('links'));
   ok('查 notes 表（历史上漏过这张表）', usedTables.has('notes'));
+  ok('查 article_drafts 表（防超过 24h 的服务端草稿配图被孤儿清理误删）', usedTables.has('article_drafts'));
   ok('没有多余的来源表（新增表要同步加在这里，避免"以为扫了其实没扫"）',
-    [...usedTables].sort().join(',') === 'articles,links,notes,settings',
+    [...usedTables].sort().join(',') === 'article_drafts,articles,links,notes,settings',
     `实际: ${[...usedTables].sort().join(',')}`);
 
   // 列级：**必须绑定表**。
@@ -755,6 +756,8 @@ console.log('\n【引用扫描的五类来源：漏掉任何一类都会把在�
     ['links', 'avatar', '友链头像', ''],
     ['notes', 'content', '手记正文', '缺 notes.content 会让手记里的图被当孤儿删掉'],
     ['notes', 'images', '手记图集', '缺 notes.images 会让图集里的图被当孤儿删掉'],
+    ['article_drafts', 'cover', '服务端草稿封面', '缺 article_drafts.cover 会让草稿封面被当孤儿删掉'],
+    ['article_drafts', 'content', '服务端草稿正文', '缺 article_drafts.content 会让草稿配图被当孤儿删掉'],
   ]) {
     ok(`扫描 ${table}.${col}（${label}）`,
       new RegExp(`db\\('${table}'\\)[\\s\\S]{0,200}?pluck\\('${col}'\\)`).test(fn), why);
@@ -1657,8 +1660,9 @@ console.log('\n【本地草稿：过期/损坏/空内容都要清掉键】');
   const ld = read('../src/utils/localDraft.js');
   ok('有 24 小时 TTL', /24 \* 3600 \* 1000/.test(ld));
   ok('过期草稿会删键', /localStorage\.removeItem\(key\)/.test(ld));
-  // 关键：catch 分支里也要清理，否则损坏的键永久残留
-  const catchBlock = (ld.match(/\} catch \(e\) \{[\s\S]{0,400}?\n  \}/) || [''])[0];
+  // 关键：loadDraft 的 catch 分支里也要清理，否则损坏的键永久残留
+  const loadFn = (ld.match(/export function loadDraft[\s\S]*?\n\}/) || [''])[0];
+  const catchBlock = (loadFn.match(/\} catch \(e\) \{[\s\S]{0,400}?\n  \}/) || [''])[0];
   ok('catch 分支也清理损坏草稿', /removeItem\(key\)/.test(catchBlock), catchBlock.slice(0, 70));
   // 读写都要 try/catch —— 隐私模式下 localStorage 会直接抛
   ok('写入有 try/catch（隐私模式）', /try \{[\s\S]{0,120}setItem/.test(ld));
@@ -1726,7 +1730,9 @@ console.log('\n【编辑器快捷键：Ctrl+S 存草稿、Ctrl+Enter 发布（�
   // 关键：Ctrl+Enter **不能跳过发布确认** —— 误按一次就直接对访客可见是不可接受的。
   const ae = read('../src/views/admin/ArticleEdit.vue');
   const fn = (ae.match(/function onEditorKeydown[\s\S]{0,500}/) || [''])[0];
-  ok('Ctrl/Cmd+S 触发保存', /toLowerCase\(\) === 's'[\s\S]{0,80}saveDraft\(\)/.test(fn), fn.slice(0, 60));
+  ok('Ctrl/Cmd+S 按当前状态保存（已发布不降级，草稿存草稿）',
+    /toLowerCase\(\) === 's'[\s\S]{0,160}articleStatus\.value === 'published'[\s\S]{0,60}publish\(\)[\s\S]{0,40}saveDraft\(\)/.test(fn),
+    fn.slice(0, 120));
   ok('Ctrl/Cmd+Enter 触发发布', /e\.key === 'Enter'[\s\S]{0,80}publish\(\)/.test(fn));
   // 防重入：正在保存/发布时不再重复触发
   ok('保存/发布中不重复触发', /!savingDraft\.value && !publishing\.value/.test(fn));
@@ -1789,14 +1795,19 @@ console.log('\n【导出的 CSV 必须防公式注入】');
   // 用户提交的昵称/留言/友链简介会原样进 CSV。
   // 若单元格以 = + - @ 开头，Excel / Numbers 会当**公式**执行
   // （=HYPERLINK(...) 之类可以外联、=cmd|... 在旧 Excel 上更糟）。
-  // 六个导出入口分两类：四个在前端拼、两个由服务端拼，都要防。
+  // 六个导出入口分两类：四个在前端拼（已收敛到 utils/csv.js）、两个由服务端拼，都要防。
+  const csvUtil = read('../src/utils/csv.js');
+  const csvGuarded = /\[=\+\\-@\\t\\r\]|=\+\\-@/.test(csvUtil) && /trimStart\(\)/.test(csvUtil);
   const fe = ['CategoryManage', 'LinkManage', 'SecurityManage', 'TagManage'];
   const bad = [];
   for (const f of fe) {
     const src = read(`../src/views/admin/${f}.vue`);
+    if (src.includes('buildCsvBlob(')) {
+      if (!csvGuarded) bad.push(`${f}: utils/csv.js 未防公式`);
+      continue;
+    }
     const i = src.indexOf('new Blob([');
     if (i < 0) { bad.push(`${f}: 没有导出`); continue; }
-    // 往前找该函数里的 esc 定义
     const fnStart = src.lastIndexOf('function ', i);
     const chunk = src.slice(fnStart, i);
     const hasEsc = /const esc = /.test(chunk);
@@ -2439,10 +2450,10 @@ console.log('\n【复制的链接不能带读者进来时的 query】');
     /window\.location\.origin\}\$\{window\.location\.pathname\}\$\{window\.location\.hash/.test(detail)
   );
 
-  // 分享链接走服务端分享页，且不含 query（这条本来就对，钉住防回归）
+  // 分享链接走服务端分享页（跟随 VITE_API_PREFIX，默认 /api/share/<slug>），且不含 query
   ok(
-    'shareUrl 指向 /api/share/<slug>（服务端可抓取的分享页）',
-    /return `\$\{base\}\/api\/share\/\$\{article\.value\.slug\}`/.test(detail)
+    'shareUrl 指向 <apiPrefix>/share/<slug>（服务端可抓取的分享页）',
+    /return `\$\{base\}\$\{apiHref\(`share\/\$\{article\.value\.slug\}`\)\}`/.test(detail)
   );
 }
 

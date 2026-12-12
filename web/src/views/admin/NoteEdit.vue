@@ -5,6 +5,12 @@
         <h3 class="card-title">{{ isEdit ? '编辑手记' : '写手记' }}</h3>
         <span class="char-count" :title="`正文 ${charCount} 字`">{{ charCount }} / 20000</span>
       </div>
+      <StateBanner
+        v-if="loadFailed"
+        message="加载手记原文失败，已禁用保存以防空表单覆盖原内容"
+        :loading="loadingDetail"
+        @retry="loadNoteDetail"
+      />
 
       <div class="md-editor">
         <div class="md-tabs">
@@ -77,9 +83,12 @@
 
       <div class="actions">
         <span v-if="draftSavedAt" class="draft-note" role="status">本地草稿 {{ draftSavedAt }} 已自动保存</span>
+        <span v-else-if="draftSaveFailed" class="draft-note draft-note-warn" role="status">本地草稿写入失败</span>
         <el-button @click="goBack">取消</el-button>
-        <el-button :loading="savingDraft" @click="save('draft')">存草稿</el-button>
-        <el-button type="primary" :loading="publishing" @click="save('published')">
+        <el-button :loading="savingDraft" :disabled="loadFailed" @click="save('draft')">
+          {{ form.status === 'published' ? '转为草稿' : '存草稿' }}
+        </el-button>
+        <el-button type="primary" :loading="publishing" :disabled="loadFailed" @click="save('published')">
           {{ form.status === 'published' ? '更新' : '发布' }}
         </el-button>
       </div>
@@ -92,6 +101,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
+import StateBanner from '@/components/admin/StateBanner.vue';
 import { noteApi, uploadApi } from '@/api';
 import { adminHref } from '@/utils/adminPath';
 import { renderMarkdown, addImgAttrs } from '@/utils/markdown';
@@ -114,6 +124,8 @@ const mode = ref('write');
 const uploading = ref(false);
 const savingDraft = ref(false);
 const publishing = ref(false);
+const loadingDetail = ref(false);
+const loadFailed = ref(false);
 const form = reactive({
   content: '',
   images: [],
@@ -145,6 +157,7 @@ watch(form, () => {
 let draftTimer = null;
 let draftPersistDisabled = false;
 const draftSavedAt = ref('');
+const draftSaveFailed = ref(false);
 function scheduleLocalDraft() {
   if (suppressWatch || draftPersistDisabled) return;
   clearTimeout(draftTimer);
@@ -155,7 +168,7 @@ function flushLocalDraft() {
   if (draftPersistDisabled) return;
   // 手记可能包含图片列表与心情等结构化字段：只存正文会恢复出一份缺图的稿子。
   // 这里存完整表单；正文为空时 saveDraft 自己会清除键。
-  saveLocalDraft(NOTE_DRAFT_KEY(), JSON.stringify({
+  const savedOk = saveLocalDraft(NOTE_DRAFT_KEY(), JSON.stringify({
     content: form.content,
     images: form.images,
     excerpt: form.excerpt,
@@ -165,7 +178,13 @@ function flushLocalDraft() {
     status: form.status,
   }));
   if (form.content.trim()) {
-    draftSavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    if (savedOk) {
+      draftSaveFailed.value = false;
+      draftSavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    } else {
+      draftSavedAt.value = '';
+      draftSaveFailed.value = true;
+    }
   }
 }
 const charCount = computed(() => (form.content || '').length);
@@ -218,7 +237,7 @@ async function restoreLocalDraft() {
   form.status = saved.status === 'published' ? 'published' : 'draft';
   await nextTick();
   suppressWatch = false;
-  dirty.value = false;
+  dirty.value = true;
   ElMessage.success('本地草稿已恢复');
 }
 
@@ -265,9 +284,25 @@ async function onPick(e) {
 }
 
 async function save(status) {
+  if (loadFailed.value) {
+    ElMessage.error('原文尚未加载成功，请先重试加载再保存');
+    return;
+  }
   if (!form.content.trim()) {
     ElMessage.warning('手记内容不能为空');
     return;
+  }
+  const wasPublished = form.status === 'published';
+  if (status === 'draft' && isEdit.value && wasPublished) {
+    try {
+      await ElMessageBox.confirm(
+        '这条手记当前已发布，转为草稿后将从个人主页隐藏，确定转为草稿吗？',
+        '转为草稿确认',
+        { type: 'warning', confirmButtonText: '转为草稿', cancelButtonText: '继续编辑' }
+      );
+    } catch (e) {
+      return;
+    }
   }
   const payload = {
     content: form.content,
@@ -293,7 +328,7 @@ async function save(status) {
     // 实测就是这条：发布明明成功（库里已有记录），却告诉用户「尚未保存」。
     // 用 suppressWatch 包住这次赋值，再清 dirty，顺序才是对的。
     suppressWatch = true;
-    form.status = status === 'published' ? 'published' : form.status;
+    form.status = status === 'published' ? 'published' : 'draft';
     suppressWatch = false;
     dirty.value = false;
     // watch 是**同步**触发的，但 Vue 的 deep watch 走 flush: 'pre'，
@@ -302,7 +337,10 @@ async function save(status) {
     // 因此必须**等一个 tick**、让这次 pending 的回调跑完，再清一次 dirty。
     await nextTick();
     dirty.value = false;
-    ElMessage.success(status === 'published' ? '已发布' : '草稿已保存');
+    const msg = status === 'published'
+      ? (wasPublished ? '已更新' : '已发布')
+      : (wasPublished ? '已转为草稿' : '草稿已保存');
+    ElMessage.success(msg);
     // 服务端已接受这份内容：本地草稿不再需要，清掉避免下次打开误提示「恢复旧稿」。
     draftPersistDisabled = true;
     clearStoredDraft(NOTE_DRAFT_KEY());
@@ -312,6 +350,18 @@ async function save(status) {
   } finally {
     savingDraft.value = false;
     publishing.value = false;
+  }
+}
+
+/** 快捷键：Ctrl+S 按当前状态保存（已发布手记保持发布态，绝不静默下线），Ctrl+Enter 发布/更新 */
+function onNoteKeydown(e) {
+  if (savingDraft.value || publishing.value || loadFailed.value) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    save(form.status === 'published' ? 'published' : 'draft');
+  } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    save('published');
   }
 }
 
@@ -343,14 +393,11 @@ onBeforeRouteLeave(async () => {
   }
 });
 
-onMounted(async () => {
-  window.addEventListener('beforeunload', onBeforeUnload);
-  if (!isEdit.value) {
-    // 新建页没有服务端正文，进来先看看有没有上次崩溃留下的本地草稿。
-    await restoreLocalDraft();
-    return;
-  }
+async function loadNoteDetail() {
+  loadingDetail.value = true;
+  loadFailed.value = false;
   suppressWatch = true;
+  let loaded = false;
   try {
     const data = await noteApi.adminDetail(route.params.id);
     form.content = data.content || '';
@@ -360,22 +407,37 @@ onMounted(async () => {
     form.location = data.location || '';
     form.is_pinned = !!data.is_pinned;
     form.status = data.status || 'draft';
+    loaded = true;
   } catch (e) {
-    // 正文取不到时仍然可以恢复本地草稿，避免服务端抖动把这份稿子一起藏起来
+    // 加载失败必须显式暴露并禁用保存：不能留空表单允许提交把原手记覆盖掉
+    loadFailed.value = true;
+    ElMessage.error('手记加载失败，请重试');
   } finally {
+    loadingDetail.value = false;
     await nextTick();
     suppressWatch = false;
     dirty.value = false;
   }
-  // 服务端正文加载完再检查本地草稿；恢复会替换表单，放在 finally 之后确保 suppress 已复位。
-  await restoreLocalDraft();
+  if (loaded) await restoreLocalDraft();
+}
+
+onMounted(async () => {
+  window.addEventListener('beforeunload', onBeforeUnload);
+  window.addEventListener('keydown', onNoteKeydown);
+  if (!isEdit.value) {
+    // 新建页没有服务端正文，进来先看看有没有上次崩溃留下的本地草稿。
+    await restoreLocalDraft();
+    return;
+  }
+  await loadNoteDetail();
 });
 
 onUnmounted(() => {
   // 离开前立即落盘，防抖窗口内的最后几个字不能丢；
-  // 若是正式保存后跳走（draftPersistDisabled=true），flush 会短路，不会把已保存的稿子写回去。
-  flushLocalDraft();
+  // 若是正式保存后跳走（draftPersistDisabled=true）或原文加载失败，不写回草稿。
+  if (!loadFailed.value) flushLocalDraft();
   window.removeEventListener('beforeunload', onBeforeUnload);
+  window.removeEventListener('keydown', onNoteKeydown);
 });
 </script>
 
@@ -494,6 +556,7 @@ onUnmounted(() => {
 .switch-note { font-size: 12.5px; color: var(--text-3); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .draft-note { margin-right: auto; font-size: 12px; color: var(--text-3); }
+.draft-note-warn { color: var(--warning-text); }
 
 @media (max-width: 700px) {
   .meta-row { grid-template-columns: 1fr; }

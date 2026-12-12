@@ -12,6 +12,9 @@
         <span v-if="autosavedAt" class="ed-autosave">
           <XIcon name="Check" :size="12" /> 已自动保存 {{ autosavedAt }}
         </span>
+        <span v-else-if="localAutosaveFailed" class="ed-autosave ed-autosave-server warn" role="status">
+          <XIcon name="CloudOff" :size="12" /> 本机草稿未保存
+        </span>
         <!-- 服务端草稿状态与本地分开显示：两者都成功才说「已保存」，
              只写进本地时明确写「仅本机」——否则换设备打开才发现没同步。 -->
         <span v-if="serverDraftState" class="ed-autosave ed-autosave-server" :class="serverDraftState.tone">
@@ -26,8 +29,12 @@
         >
           <XIcon :name="focusMode ? 'Minimize2' : 'Maximize2'" :size="16" />
         </button>
-        <el-button :loading="savingDraft" @click="saveDraft">保存草稿</el-button>
-        <el-button type="primary" :loading="publishing" @click="publish">发布</el-button>
+        <el-button :loading="savingDraft" @click="saveDraft">
+          {{ articleStatus === 'published' ? '转为草稿' : '保存草稿' }}
+        </el-button>
+        <el-button type="primary" :loading="publishing" @click="publish">
+          {{ articleStatus === 'published' ? '更新' : '发布' }}
+        </el-button>
       </div>
     </header>
 
@@ -464,6 +471,8 @@ let serverDraftInFlight = false;
 let serverDraftPending = false;
 // 最近一次自动保存时间（编辑头部显示，确认草稿已落盘）
 const autosavedAt = ref('');
+// 本机 sessionStorage 写入失败标志（配额满/隐私模式禁用时不能继续显示「已自动保存」）
+const localAutosaveFailed = ref(false);
 // 服务端草稿状态：idle 不显示，saving/saved/local-only/error 四种
 const serverDraftState = ref(null);
 // 程序赋值（加载/恢复草稿）期间抑制自动保存，避免未编辑也标记为已修改
@@ -474,8 +483,14 @@ function scheduleAutosave() {
   dirty.value = true;
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => {
-    writeSessionValue(DRAFT_KEY(), JSON.stringify(form.value));
-    autosavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    const ok = writeSessionValue(DRAFT_KEY(), JSON.stringify(form.value));
+    if (ok) {
+      localAutosaveFailed.value = false;
+      autosavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    } else {
+      autosavedAt.value = '';
+      localAutosaveFailed.value = true;
+    }
     scheduleServerDraft();
   }, 2000);
 }
@@ -585,6 +600,7 @@ async function restoreDraft(articleUpdatedAt = '') {
           { confirmButtonText: '恢复', cancelButtonText: '丢弃', type: 'info' }
         );
         await assignForm(server);
+        dirty.value = true;
         ElMessage.success('已恢复服务器草稿');
         return;
       } catch (e) {
@@ -605,6 +621,7 @@ async function restoreDraft(articleUpdatedAt = '') {
     })
       .then(async () => {
         await assignForm(saved);
+        dirty.value = true;
         ElMessage.success('草稿已恢复');
       })
       .catch(() => clearDraft());
@@ -800,7 +817,10 @@ async function save(data) {
       await articleApi.create(payload);
     }
     clearDraft();
-    ElMessage.success(data.status === 'published' ? '文章已发布' : '草稿已保存');
+    const successMsg = data.status === 'published'
+      ? (wasPublished ? '文章已更新' : '文章已发布')
+      : (wasPublished ? '已转为草稿' : '草稿已保存');
+    ElMessage.success(successMsg);
     router.push(adminHref('articles'));
     return true;
   } catch (e) {
@@ -809,9 +829,26 @@ async function save(data) {
 }
 
 async function saveDraft() {
+  // 已发布文章转为草稿会直接从前台下线（读者链接 404），必须二次确认，
+  // 防止站长把「保存草稿」当成「保存当前修改」误撤回线上文章。
+  if (articleStatus.value === 'published') {
+    try {
+      await ElMessageBox.confirm(
+        '这篇文章当前已发布，转为草稿后将从前台下线并无法访问，确定转为草稿吗？',
+        '转为草稿确认',
+        {
+          type: 'warning',
+          confirmButtonText: '转为草稿',
+          cancelButtonText: '继续编辑',
+        }
+      );
+    } catch (e) {
+      return false;
+    }
+  }
   savingDraft.value = true;
   try {
-    await save({ status: 'draft' });
+    return await save({ status: 'draft' });
   } finally {
     savingDraft.value = false;
   }
@@ -905,6 +942,7 @@ onUnmounted(() => {
   // 且 DRAFT_KEY() 延迟求值会读到已指向新文章的 editingId，
   // 把旧文章内容写入新文章的草稿键（下次新建/编辑时弹出错误的恢复草稿提示）
   clearTimeout(autosaveTimer);
+  clearTimeout(serverDraftTimer);
   resetAiBridge();
 });
 /* ---------- AI 写作助手桥接 ----------
@@ -1106,11 +1144,14 @@ setAiApplier(async (name, args) => {
   }
 });
 
-/** 编辑器快捷键：Ctrl+S 保存草稿，Ctrl+Enter 发布 */
+/** 编辑器快捷键：Ctrl+S 按当前状态保存（已发布文章保持发布态更新，绝不静默降级为草稿），Ctrl+Enter 发布 */
 function onEditorKeydown(e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    if (!savingDraft.value && !publishing.value) saveDraft();
+    if (!savingDraft.value && !publishing.value) {
+      if (articleStatus.value === 'published') publish();
+      else saveDraft();
+    }
   } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault();
     if (!savingDraft.value && !publishing.value) publish();

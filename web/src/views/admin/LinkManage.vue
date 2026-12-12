@@ -48,7 +48,7 @@
           <template #default="{ row }">
             <div class="site-cell">
               <div class="site-avatar">
-                <img v-if="row.avatar" :src="row.avatar" alt="" width="40" height="40" loading="lazy" decoding="async" />
+                <img v-if="row.avatar" :src="row.avatar" alt="" width="40" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
                 <span v-else>{{ (row.name || '?').charAt(0).toUpperCase() }}</span>
               </div>
               <div class="site-info">
@@ -105,6 +105,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
 import StateBanner from '@/components/admin/StateBanner.vue';
@@ -116,9 +117,11 @@ import { useIsMobile } from '@/composables/useMedia';
 import { useUndo } from '@/composables/useUndo';
 import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
 import { downloadBlob } from '@/utils/download';
+import { buildCsvBlob } from '@/utils/csv';
 
 const adminStore = useAdminStore();
 const isMobile = useIsMobile();
+const route = useRoute();
 
 const list = ref([]);
 const loading = ref(false);
@@ -127,7 +130,9 @@ const VALID_STATUS = ['all', 'pending', 'approved', 'rejected'];
 const PREF_KEY = 'xalor_admin_link_filters';
 const PREF_SCHEMA = { status: VALID_STATUS };
 const savedPrefs = readListPrefs(PREF_KEY, PREF_SCHEMA, { status: 'all' });
-const status = ref(savedPrefs.status);
+const queryStatus = String(route.query.status || '');
+const initialStatus = VALID_STATUS.includes(queryStatus) ? queryStatus : savedPrefs.status;
+const status = ref(initialStatus);
 const keyword = ref('');
 
 function onFilterChange() {
@@ -210,6 +215,7 @@ async function remove(row) {
     });
     await linkApi.remove(row.id);
     ElMessage.success('删除成功');
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 取消 */
@@ -248,18 +254,11 @@ function exportCsv() {
   if (!list.value.length) return ElMessage.info('当前列表没有可导出的友链');
   exporting.value = true;
   try {
-    const esc = (s) => {
-      const str = String(s ?? '');
-      const safe = /^[=+\-@\t\r]/.test(str.trimStart()) ? `'${str}` : str;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
     const rows = [
-      ['ID', '网站名称', '网站地址', '头像地址', '网站简介', '状态', '排序', '创建时间'].map(esc).join(','),
-      ...list.value.map((l) =>
-        [l.id, l.name, l.url, l.avatar || '', l.description || '', l.status, l.sort, l.created_at].map(esc).join(',')
-      ),
+      ['ID', '网站名称', '网站地址', '头像地址', '网站简介', '状态', '排序', '创建时间'],
+      ...list.value.map((l) => [l.id, l.name, l.url, l.avatar || '', l.description || '', l.status, l.sort, l.created_at]),
     ];
-    const blob = new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const blob = buildCsvBlob(rows);
     downloadBlob(blob, `links-${new Date().toISOString().slice(0, 10)}.csv`);
     ElMessage.success(`已导出 ${list.value.length} 条友链`);
   } catch (e) {
@@ -338,7 +337,7 @@ async function batchSetStatus(s) {
   try {
     await linkApi.batchStatus(selection.value.map((r) => r.id), s);
     ElMessage.success(`已${s === 'approved' ? '通过' : '拒绝'} ${selection.value.length} 条友链`);
-    selection.value = [];
+    clearSelection();
     undo.offer({
       label: `已${s === 'approved' ? '通过' : '拒绝'} ${before.length} 条友链`,
       undo: async () => {
@@ -352,6 +351,7 @@ async function batchSetStatus(s) {
         }
       },
     });
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -377,7 +377,8 @@ async function batchRemove() {
   try {
     await linkApi.batchDelete(selection.value.map((r) => r.id));
     ElMessage.success(`已删除 ${selection.value.length} 条友链`);
-    selection.value = [];
+    clearSelection();
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 失败提示 */

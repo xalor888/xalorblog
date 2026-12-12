@@ -19,7 +19,13 @@ const os = require('os');
 const path = require('path');
 
 const { safeUploadRel, safeCover } = require('../src/utils/sanitize');
-const { resolveUploadPath, listUploadFiles } = require('../src/utils/uploads');
+const {
+  resolveUploadPath,
+  listUploadFiles,
+  removeThumb,
+  cleanupOrphanThumbs,
+  validateSvgBuffer,
+} = require('../src/utils/uploads');
 
 let pass = 0;
 let fail = 0;
@@ -93,6 +99,52 @@ ok('合规顶层文件仍然列出（不是把顶层全关掉）', listed.includ
 ok('不列三层文件', !listed.some((r) => r.includes('nested')));
 ok('每项带 size/mtime', listUploadFiles(root).every((f) => Number.isFinite(f.size) && Number.isFinite(f.mtime)));
 ok('目录不存在时返回空数组', listUploadFiles(path.join(root, 'nope')).length === 0);
+
+console.log('\n=== F. validateSvgBuffer：收紧事件/实体/标签拦截 ===');
+const svgBuf = (s) => Buffer.from(s, 'utf8');
+ok('正常矢量 SVG 放行（含 version / font-size / path）',
+  validateSvgBuffer(svgBuf('<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 24 24"><path d="M0 0h24v24H0z" font-size="14"/></svg>')));
+ok('缺少 <svg 拒绝', !validateSvgBuffer(svgBuf('<html><body>hi</body></html>')));
+ok('空 Buffer / 非 Buffer 拒绝', !validateSvgBuffer(Buffer.alloc(0)) && !validateSvgBuffer('<svg/>'));
+for (const [label, payload] of [
+  ['script 标签', '<svg><script>alert(1)</script></svg>'],
+  ['onclick 事件（旧版遗漏）', '<svg><rect onclick="alert(1)" width="10" height="10"/></svg>'],
+  ['onmouseover 事件（旧版遗漏）', '<svg onmouseover="alert(1)"></svg>'],
+  ['onfocus + 空格等号（旧版遗漏）', '<svg onfocus = "alert(1)"></svg>'],
+  ['斜杠分隔事件 <svg/onload=1>', '<svg/onload=alert(1)>'],
+  ['object 标签', '<svg><object data="x"></object></svg>'],
+  ['foreignObject 标签', '<svg><foreignObject><body/></foreignObject></svg>'],
+  ['SMIL attributeName=onmouseover', '<svg><set attributeName="onmouseover" to="alert(1)"/></svg>'],
+  ['SMIL attributeName=href', '<svg><set attributeName="href" to="javascript:alert(1)"/></svg>'],
+  ['xml-stylesheet 处理指令', '<?xml-stylesheet type="text/xsl" href="evil.xsl"?><svg/>'],
+  ['数字实体编码 javascript:', '<svg><a href="jav&#x61;script:alert(1)"><rect/></a></svg>'],
+  ['数字实体编码 onclick=', '<svg><rect &#111;nclick="alert(1)"/></svg>'],
+  ['data:text/html 负载', '<svg><a xlink:href="data:text/html,<script>alert(1)</script>">x</a></svg>'],
+  ['XXE ENTITY', '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg>&xxe;</svg>'],
+]) {
+  ok(`SVG 拦截：${label}`, !validateSvgBuffer(svgBuf(payload)));
+}
+
+console.log('\n=== G. removeThumb / cleanupOrphanThumbs：缩略图联动清理 ===');
+{
+  const thumbRoot = path.join(root, 'thumbs');
+  fs.mkdirSync(path.join(thumbRoot, 'ai'), { recursive: true });
+  fs.writeFileSync(path.join(thumbRoot, 'top.webp'), 't1');
+  fs.writeFileSync(path.join(thumbRoot, 'ai', 'deep.webp'), 't2');
+  fs.writeFileSync(path.join(thumbRoot, 'orphan-top.webp'), 'o1');
+  fs.writeFileSync(path.join(thumbRoot, 'ai', 'orphan-ai.webp'), 'o2');
+
+  ok('removeThumb 删除顶层原图对应的缩略图', removeThumb(root, 'top.png') === true && !fs.existsSync(path.join(thumbRoot, 'top.webp')));
+  ok('removeThumb 对已删除/不存在的缩略图返回 false', removeThumb(root, 'top.png') === false);
+  ok('removeThumb 拒绝路径穿越', removeThumb(root, '../etc/passwd.png') === false);
+
+  const swept = cleanupOrphanThumbs(root).sort();
+  ok('cleanupOrphanThumbs 清理原图已删的顶层与子目录孤儿缩略图',
+    swept.includes('thumbs/orphan-top.webp') && swept.includes('thumbs/ai/orphan-ai.webp'),
+    JSON.stringify(swept));
+  ok('cleanupOrphanThumbs 保留原图仍在的缩略图（ai/deep.webp）',
+    fs.existsSync(path.join(thumbRoot, 'ai', 'deep.webp')));
+}
 
 // 清理临时目录（失败不影响断言结果）
 try {

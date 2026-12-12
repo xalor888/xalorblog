@@ -74,7 +74,7 @@
       <div v-for="(item, i) in socialExtra" :key="i" class="social-row">
         <el-input v-model="item.label" placeholder="名称（如 Bilibili）" maxlength="30" style="max-width: 180px" />
         <el-input v-model="item.url" placeholder="https://…" maxlength="300" />
-        <el-button link type="danger" @click="socialExtra.splice(i, 1)">
+        <el-button link type="danger" title="删除此社交链接" aria-label="删除此社交链接" @click="socialExtra.splice(i, 1)">
           <XIcon name="Trash2" :size="14" />
         </el-button>
       </div>

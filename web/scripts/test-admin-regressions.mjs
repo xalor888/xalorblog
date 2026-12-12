@@ -15,7 +15,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mapLimit } from '../src/utils/concurrency.js';
-import { normalizeApiPrefix, rssHref } from '../src/utils/siteLinks.js';
+import { apiHref, normalizeApiPrefix, rssHref } from '../src/utils/siteLinks.js';
+import { escapeCsvCell, buildCsvBlob } from '../src/utils/csv.js';
 import { parseTotpChallenge } from '../src/utils/totpChallenge.js';
 import { stripCommentLines } from './lib/sourceText.mjs';
 
@@ -79,6 +80,34 @@ console.log('\n【批量 AI 复核：确认、限并发、部分失败不假成�
   ok('并发上限是正数常量', /const BATCH_AI_CONCURRENCY\s*=\s*\d+/.test(cm));
   ok('部分失败会报告失败数', /失败 \$\{failedRows\.length\} 条/.test(fn) || /failedRows\.length/.test(fn));
   ok('失败项保留选中可重试（不误报全部成功）', /selection\.value = failedRows/.test(fn));
+
+  const mm = code('views/admin/MessageManage.vue');
+  const mfn = (mm.match(/async function batchReAi\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('留言批量 AI 复核同样限并发，不用裸 Promise.all',
+    /mapLimit\(/.test(mfn) && !/Promise\.all\(/.test(mfn));
+  ok('留言批量 AI 复核部分失败保留失败项选中',
+    /selection\.value = failedRows/.test(mfn) && /failedRows\.length/.test(mfn));
+}
+
+console.log('\n【审核/删除同步待审角标 + 手记删除确认引述摘要】');
+{
+  for (const [file, label] of [
+    ['views/admin/CommentManage.vue', '评论'],
+    ['views/admin/MessageManage.vue', '留言'],
+    ['views/admin/LinkManage.vue', '友链'],
+  ]) {
+    const src = code(file);
+    const rmFn = (src.match(/async function remove\(row\)[\s\S]*?\n\}/) || [''])[0];
+    const bStFn = (src.match(/async function batchSetStatus\([\s\S]*?\n\}/) || [''])[0];
+    const bRmFn = (src.match(/async function batchRemove\(\)[\s\S]*?\n\}/) || [''])[0];
+    ok(`${label}单条删除后刷新侧栏待审角标`, /adminStore\.fetchPending\(\)/.test(rmFn));
+    ok(`${label}批量改状态后刷新侧栏待审角标`, /adminStore\.fetchPending\(\)/.test(bStFn));
+    ok(`${label}批量删除后刷新侧栏待审角标`, /adminStore\.fetchPending\(\)/.test(bRmFn));
+  }
+  const nm = code('views/admin/NoteManage.vue');
+  const nmRm = (nm.match(/async function remove\(row\)[\s\S]*?\n\}/) || [''])[0];
+  ok('手记删除确认优先取 row.excerpt（列表不返 content）',
+    /row\.excerpt/.test(nmRm) && !/String\(row\.content \|\| ''\)/.test(nmRm));
 }
 
 console.log('\n【评论「全部通过」：与留言同样跳过 AI 标记】');
@@ -144,6 +173,8 @@ console.log('\n【分类编辑对话框：Esc/遮罩/X 都走同一确认】');
     && /requestClose\(\)[\s\S]{0,900}ElMessageBox\.confirm/.test(cat));
   ok('不再用 v-model 直写 dialogVisible 的模板绑定',
     !/v-model="dialogVisible"/.test(cat));
+  ok('focusTrap 的 onClose 走 requestClose（Esc 不绕过未保存确认）',
+    /onClose:\s*requestClose/.test(cat) && !/onClose:\s*\(\)\s*=>\s*\{\s*dialogVisible\.value\s*=\s*false/.test(cat));
 }
 
 console.log('\n【手记：本地草稿恢复/清理 + 超名额不静默】');
@@ -158,8 +189,34 @@ console.log('\n【手记：本地草稿恢复/清理 + 超名额不静默】');
     && /saved\.images/.test(ne));
   ok('超名额明确提示（不静默 slice）',
     /本次已选择 \$\{files\.length\} 张/.test(ne) || /超出部分不会上传/.test(ne));
-  ok('恢复后不把恢复本身标成脏修改',
-    /suppressWatch = true[\s\S]{0,300}form\.content = saved\.content[\s\S]{0,600}dirty\.value = false/.test(ne));
+  ok('恢复后标记为未保存（草稿尚未落库，离开需确认）',
+    /suppressWatch = true[\s\S]{0,300}form\.content = saved\.content[\s\S]{0,600}dirty\.value = true/.test(ne));
+  ok('编辑加载失败置 loadFailed 并禁用保存防空表单覆盖',
+    /loadFailed\.value = true/.test(ne) && /:disabled="loadFailed"/.test(read('views/admin/NoteEdit.vue')));
+  ok('已发布手记转为草稿需二次确认',
+    /status === 'draft' && isEdit\.value && wasPublished[\s\S]{0,200}ElMessageBox\.confirm/.test(ne));
+  ok('手记支持 Ctrl+S 按当前状态保存（不静默下线）与 Ctrl+Enter 发布',
+    /function onNoteKeydown/.test(ne)
+    && /form\.status === 'published' \? 'published' : 'draft'/.test(ne)
+    && /removeEventListener\('keydown', onNoteKeydown\)/.test(ne));
+}
+
+console.log('\n【文章编辑器：已发布保护、本机草稿诚实反馈与定时清理】');
+{
+  const ae = code('views/admin/ArticleEdit.vue');
+  const aeRaw = read('views/admin/ArticleEdit.vue');
+  ok('编辑已发布文章时按钮文案区分「转为草稿 / 更新」',
+    /articleStatus === 'published' \? '转为草稿' : '保存草稿'/.test(aeRaw)
+    && /articleStatus === 'published' \? '更新' : '发布'/.test(aeRaw));
+  const sdFn = (ae.match(/async function saveDraft\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('已发布文章点转为草稿必须先确认',
+    /articleStatus\.value === 'published'[\s\S]{0,120}ElMessageBox\.confirm/.test(sdFn));
+  ok('卸载时同步清理 serverDraftTimer 防止离开后补发 PUT',
+    /onUnmounted\([\s\S]{0,400}clearTimeout\(serverDraftTimer\)/.test(ae));
+  ok('writeSessionValue 失败时不再显示「已自动保存」',
+    /const ok = writeSessionValue\(/.test(ae) && /localAutosaveFailed\.value = true/.test(ae));
+  ok('自检：旧实现无条件写 autosavedAt 会被上述判据抓出',
+    !/const ok = writeSessionValue\(/.test('writeSessionValue(k, v); autosavedAt.value = "12:00";'));
 }
 
 console.log('\n【主页设置：服务端拒绝字段后不报全成功，并回读】');
@@ -225,6 +282,74 @@ console.log('\n【友链/留言：重复提交与 referrer 泄漏】');
   const links = read('views/site/Links.vue');
   ok('友链头像带 referrerpolicy=no-referrer', /referrerpolicy="no-referrer"/.test(links));
   ok('友链申请仍是原生 form（Enter/校验可用）', /<form[^>]*@submit\.prevent="submit"/.test(links));
+  const linkAdmin = read('views/admin/LinkManage.vue');
+  ok('后台友链管理头像同样带 referrerpolicy=no-referrer', /referrerpolicy="no-referrer"/.test(linkAdmin));
+}
+
+console.log('\n【CSV 导出公式注入防护 + 统一导出 API 前缀 + 审计着色 + 图片筛选】');
+{
+  ok('escapeCsvCell 正常文本加双引号', escapeCsvCell('hello') === '"hello"');
+  ok('escapeCsvCell 转义双引号', escapeCsvCell('a"b') === '"a""b"');
+  ok('escapeCsvCell 拦截裸公式前缀', escapeCsvCell('=CMD()') === '"\'=CMD()"');
+  ok('escapeCsvCell 拦截带前导空格的公式绕过', escapeCsvCell('  =1+1') === '"\'  =1+1"');
+  ok('escapeCsvCell 拦截 + / - / @ / tab / CR',
+    ['+1', '-1', '@SUM(A1)', '\t=1', '\r=1'].every((s) => escapeCsvCell(s).startsWith('"\'')));
+  const blob = buildCsvBlob([['A', '=B']]);
+  ok('buildCsvBlob 返回 UTF-8 CSV Blob', blob instanceof Blob && /text\/csv/.test(blob.type));
+
+  ok('apiHref 跟随自定义 API 前缀', apiHref('admin/audit/export', '/api-v2/') === '/api-v2/admin/audit/export');
+  for (const file of [
+    'views/admin/ArticleManage.vue',
+    'views/admin/CommentManage.vue',
+    'views/admin/MessageManage.vue',
+    'views/admin/AuditManage.vue',
+  ]) {
+    const src = code(file);
+    ok(`${file} 导出接口走 apiHref（不硬编码 /api/）`,
+      /signedFetch\(apiHref\(/.test(src) && !/signedFetch\(`\/api\//.test(src));
+  }
+
+  const audit = code('views/admin/AuditManage.vue');
+  const mFn = (audit.match(/function methodClass\(action\)[\s\S]*?\n\}/) || [''])[0];
+  ok('AuditManage.methodClass 返回有效类名字符串而非布尔值',
+    /return 'post'/.test(mFn) && /return 'del'/.test(mFn) && !/\}\[m\]/.test(mFn));
+
+  const img = code('views/admin/ImageManage.vue');
+  ok('ImageManage 搜索关键词变化重置页码', /watch\(searchKey[\s\S]{0,60}imgPage\.value = 1/.test(img));
+  ok('ImageManage 复用共用 copyText 而非手写 execCommand',
+    /copyText\(/.test(img) && !/execCommand/.test(img));
+  ok('ImageManage 筛选无结果时渲染空态',
+    /!filteredFiles\.length/.test(read('views/admin/ImageManage.vue')));
+}
+
+console.log('\n【主页入口兜底对齐 + 前台防双击与切文章状态清理】');
+{
+  const homeHtml = readFileSync(resolve(here, '../home.html'), 'utf8');
+  ok('home.html 骨架带 class="boot-skeleton"（boot-guard.js 真正生效）',
+    /class="boot-skeleton"/.test(homeHtml));
+
+  const mainHome = code('main-home.js');
+  ok('main-home.js 具备全局错误提示 notifyUnexpected',
+    /function notifyUnexpected\(reason\)/.test(mainHome) && /ElMessage\.error\(/.test(mainHome));
+  ok('main-home.js 监听 window error 与 unhandledrejection',
+    /addEventListener\('error'/.test(mainHome) && /addEventListener\('unhandledrejection'/.test(mainHome));
+  ok('main-home.js 的 app.mount 包裹 try/catch 并有 role=alert 兜底',
+    /try\s*\{\s*app\.mount\('#app'\)/.test(mainHome) && /setAttribute\('role', 'alert'\)/.test(mainHome));
+
+  const detail = code('views/site/ArticleDetail.vue');
+  ok('ArticleDetail.shareUrl 走 apiHref（跟随 VITE_API_PREFIX）',
+    /apiHref\(`share\/\$\{article\.value\.slug\}`\)/.test(detail));
+
+  const cmt = code('components/site/CommentSection.vue');
+  const cmtSubmit = (cmt.match(/async function submit\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('CommentSection.submit 有同步重入保护（防 Ctrl+Enter 连发）',
+    /if \(submitting\.value\) return;/.test(cmtSubmit));
+  ok('CommentSection 切换文章时清空 replyingTo 并落盘旧草稿',
+    /prevArticleId !== nextArticleId[\s\S]{0,240}replyingTo\.value = null/.test(cmt));
+
+  const links = code('views/site/Links.vue');
+  const linkSubmit = (links.match(/async function submit\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('Links.submit 有同步重入保护', /if \(submitting\.value\) return;/.test(linkSubmit));
 }
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);

@@ -105,6 +105,8 @@ const ACTIONS = [
   { id: 'act-new-note', title: '写手记', hint: '个人主页短记', icon: 'Feather', run: () => emit('new-note') },
   { id: 'act-upload-image', title: '上传图片', hint: '进入图片管理', icon: 'Upload', run: () => router.push(adminHref('images')) },
   { id: 'act-review-comments', title: '审待审评论', hint: '只看 pending', icon: 'MessagesSquare', run: () => router.push({ path: adminHref('comments'), query: { status: 'pending' } }) },
+  { id: 'act-review-messages', title: '审待审留言', hint: '只看 pending', icon: 'MailOpen', run: () => router.push({ path: adminHref('messages'), query: { status: 'pending' } }) },
+  { id: 'act-review-links', title: '审待审友链', hint: '只看 pending', icon: 'Link2', run: () => router.push({ path: adminHref('links'), query: { status: 'pending' } }) },
 ];
 
 /** 简单包含匹配：中文没有词边界，拼音首字母要额外数据，这里不假装支持 */

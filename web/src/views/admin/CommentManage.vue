@@ -172,6 +172,7 @@ import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { commentApi, articleApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { getCachedAdminPath } from '@/utils/adminPath';
+import { apiHref } from '@/utils/siteLinks';
 import { ensurePass } from '@/utils/pass';
 import { signedFetch } from '@/utils/signedFetch';
 import { formatDateTime } from '@/utils/format';
@@ -361,7 +362,7 @@ async function exportCsv() {
     if (aiOnly.value) params.set('ai_only', '1');
     if (articleId.value) params.set('article_id', articleId.value);
     const qs = params.toString();
-    const resp = await signedFetch(`/api/${key}/comments/admin/export${qs ? `?${qs}` : ''}`);
+    const resp = await signedFetch(apiHref(`${key}/comments/admin/export${qs ? `?${qs}` : ''}`));
     if (!resp.ok) {
       ElMessage.error('导出失败，请重试');
       return;
@@ -389,6 +390,8 @@ async function remove(row) {
     });
     await commentApi.remove(row.id);
     ElMessage.success('删除成功');
+    if (list.value.length === 1 && page.value > 1) page.value -= 1;
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 取消 */
@@ -441,8 +444,8 @@ const mobileActions = [
 ];
 
 function toggleOne(id) {
-  if (selection.value.includes(id)) {
-    selection.value = selection.value.filter((x) => x !== id);
+  if (selection.value.some((r) => r.id === id)) {
+    selection.value = selection.value.filter((r) => r.id !== id);
   } else {
     const row = list.value.find((r) => r.id === id);
     if (row) selection.value = [...selection.value, row];
@@ -470,7 +473,7 @@ async function batchSetStatus(s) {
   try {
     await commentApi.batchStatus(selection.value.map((r) => r.id), s);
     ElMessage.success(`已${s === 'approved' ? '通过' : '拒绝'} ${selection.value.length} 条评论`);
-    selection.value = [];
+    clearSelection();
     undo.offer({
       label: `已${s === 'approved' ? '通过' : '拒绝'} ${before.length} 条评论`,
       undo: async () => {
@@ -538,7 +541,7 @@ async function batchReAi() {
       });
     } else {
       ElMessage.success(`复核完成：通过 ${tally.approved} 条，转人工 ${tally.pending} 条，拒绝 ${tally.rejected} 条`);
-      selection.value = [];
+      clearSelection();
     }
     adminStore.fetchPending();
     load();
@@ -570,7 +573,8 @@ async function batchRemove() {
     ElMessage.success(`已删除 ${selection.value.length} 条评论`);
     // 当前页被删空后回退一页
     if (list.value.length === selection.value.length && page.value > 1) page.value -= 1;
-    selection.value = [];
+    clearSelection();
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 拦截器已提示 */

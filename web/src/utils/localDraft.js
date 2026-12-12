@@ -14,7 +14,11 @@ export function saveDraft(key, content) {
     } else {
       localStorage.removeItem(key);
     }
-  } catch (e) { /* 隐私模式/配额满忽略 */ }
+    return true;
+  } catch (e) {
+    /* 隐私模式/配额满返回 false，让调用方不再显示「已自动保存」 */
+    return false;
+  }
 }
 
 /**

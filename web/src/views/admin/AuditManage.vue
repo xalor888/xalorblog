@@ -90,6 +90,7 @@ import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { auditApi } from '@/api';
 import { formatDateTime } from '@/utils/format';
 import { getCachedAdminPath } from '@/utils/adminPath';
+import { apiHref } from '@/utils/siteLinks';
 import { ensurePass } from '@/utils/pass';
 import { signedFetch } from '@/utils/signedFetch';
 import { useIsMobile } from '@/composables/useMedia';
@@ -130,16 +131,15 @@ async function load(p = page.value) {
   }
 }
 
-/** 方法着色：GET=绿 / POST=蓝 / PUT=橙 / DELETE=红 */
+/** 方法着色：GET=绿 / POST=蓝 / PUT=橙 / DELETE=红 / AUTH=紫 */
 function methodClass(action) {
   const m = String(action || '').split(' ')[0].toLowerCase();
-  return {
-    get: m === 'get',
-    post: m === 'post',
-    put: m === 'put',
-    del: m === 'delete',
-    auth: m === 'auth' || m === 'audit_clear',
-  }[m] || '';
+  if (m === 'get') return 'get';
+  if (m === 'post') return 'post';
+  if (m === 'put') return 'put';
+  if (m === 'delete') return 'del';
+  if (m === 'auth' || m === 'audit_clear') return 'auth';
+  return '';
 }
 
 async function clearLogs() {
@@ -175,7 +175,7 @@ async function exportCsv() {
     const params = new URLSearchParams();
     if (keyword.value.trim()) params.set('keyword', keyword.value.trim());
     const qs = params.toString();
-    const resp = await signedFetch(`/api/${key}/audit/export${qs ? `?${qs}` : ''}`);
+    const resp = await signedFetch(apiHref(`${key}/audit/export${qs ? `?${qs}` : ''}`));
     if (!resp.ok) {
       ElMessage.error('导出失败，请重试');
       return;

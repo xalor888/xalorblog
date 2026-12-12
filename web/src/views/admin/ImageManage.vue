@@ -27,6 +27,7 @@
     <TableSkeleton v-if="loading && !files.length" :rows="6" />
 
     <el-empty v-else-if="!loadFailed && !files.length" description="暂未上传图片" />
+    <el-empty v-else-if="!loadFailed && !filteredFiles.length" description="没有匹配的图片" />
 
     <div v-else-if="!loadFailed" class="image-grid">
       <div v-for="f in visibleFiles" :key="f.name" class="image-cell">
@@ -44,10 +45,19 @@
           <p class="fmeta">{{ formatSize(f.size) }} · {{ formatTime(f.mtime) }}</p>
         </div>
         <div class="cell-actions">
-          <el-button size="small" plain title="复制图片 URL" @click="copyUrl(f.name)">
+          <el-button size="small" plain title="复制图片 Markdown" aria-label="复制图片 Markdown" @click="copyUrl(f.name)">
             <XIcon name="Copy" :size="13" />
           </el-button>
-          <el-button class="del-btn" size="small" type="danger" plain :disabled="f.used" @click="remove(f.name)">
+          <el-button
+            class="del-btn"
+            size="small"
+            type="danger"
+            plain
+            :disabled="f.used"
+            :title="f.used ? '图片正在被引用，无法删除' : '删除图片'"
+            :aria-label="f.used ? '图片正在被引用，无法删除' : '删除图片'"
+            @click="remove(f.name)"
+          >
             <XIcon name="Trash2" :size="13" />
           </el-button>
         </div>
@@ -82,7 +92,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
@@ -90,6 +100,7 @@ import StateBanner from '@/components/admin/StateBanner.vue';
 import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import { imagesApi, uploadApi } from '@/api';
 import { formatDateTime } from '@/utils/format';
+import { copyText } from '@/utils/clipboard';
 
 const files = ref([]);
 const searchKey = ref('');
@@ -110,6 +121,10 @@ const filteredFiles = computed(() => {
 // 本地分页（每页 60，超出才显示分页器）
 const PAGE_SIZE = 60;
 const imgPage = ref(1);
+// 搜索词变化时回到第 1 页，避免停在第 2 页搜出 5 条结果却显示空白
+watch(searchKey, () => {
+  imgPage.value = 1;
+});
 const visibleFiles = computed(() => filteredFiles.value.slice((imgPage.value - 1) * PAGE_SIZE, imgPage.value * PAGE_SIZE));
 
 /** 页面上传：上传成功后刷新列表（服务端随机重命名 + magic bytes/EXIF 校验） */
@@ -163,29 +178,12 @@ function preview(name) {
   previewOpen.value = true;
 }
 
-/** 复制图片 URL（markdown 友好：![]() 可直接粘贴进编辑器） */
+/** 复制图片 Markdown（![]() 可直接粘贴进编辑器） */
 async function copyUrl(name) {
-  const url = `/uploads/${name}`;
-  const markdown = `![图片](${url})`;
-  const done = () => ElMessage.success('图片 Markdown 已复制');
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(markdown);
-      done();
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = markdown;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      done();
-    }
-  } catch (e) {
-    ElMessage.error('复制失败');
-  }
+  const markdown = `![图片](/uploads/${name})`;
+  const copied = await copyText(markdown);
+  if (copied) ElMessage.success('图片 Markdown 已复制');
+  else ElMessage.error('复制失败');
 }
 
 function remove(name) {

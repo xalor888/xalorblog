@@ -128,6 +128,7 @@ import { categoryApi } from '@/api';
 import { THEME_COLORS } from '@/stores/theme';
 import { useIsMobile } from '@/composables/useMedia';
 import { downloadBlob } from '@/utils/download';
+import { buildCsvBlob } from '@/utils/csv';
 
 const isMobile = useIsMobile();
 
@@ -149,7 +150,7 @@ const dialogRef = ref(null);
 const trap = useFocusTrap(
   computed(() => (dialogRef.value && dialogRef.value.$el) || null),
   computed(() => false),          // 自动接管关掉，改由 @opened 手动 engage
-  { onClose: () => { dialogVisible.value = false; } }
+  { onClose: requestClose }
 );
 const saveLoading = ref(false);
 
@@ -330,16 +331,14 @@ async function remove(row) {
 }
 
 function exportCsv() {
-  if (!list.value.length) return ElMessage.info('暂无分类可导出');
+  if (!filteredList.value.length) return ElMessage.info('暂无分类可导出');
   exporting.value = true;
   try {
-    const esc = (s) => `"${String(s ?? '').replace(/"/g, '""').replace(/^[=+\-@\t\r]/, "'$&")}"`;
     const rows = [
       ['ID', '分类名称', 'Slug', '主题色', '文章数', '描述'],
-      ...filteredList.value.map((c) => [c.id, c.name, c.slug, c.color, c.article_count || 0, c.description || ''])
+      ...filteredList.value.map((c) => [c.id, c.name, c.slug, c.color, c.article_count || 0, c.description || '']),
     ];
-    const csv = '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = buildCsvBlob(rows);
     downloadBlob(blob, `categories-${new Date().toISOString().slice(0, 10)}.csv`);
     ElMessage.success('分类列表已导出');
   } finally {

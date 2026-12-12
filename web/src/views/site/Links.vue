@@ -153,6 +153,7 @@ async function load() {
 }
 
 async function submit() {
+  if (submitting.value) return;
   if (!form.value.name.trim()) return ElMessage.warning('请填写网站名称');
   if (!form.value.url.trim()) return ElMessage.warning('请填写网站地址');
   submitting.value = true;
