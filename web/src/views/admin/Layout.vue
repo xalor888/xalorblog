@@ -222,6 +222,15 @@ function onGlobalKeydown(e) {
     e.preventDefault();
     cmdMounted.value = true;
     cmdOpen.value = true;
+    return;
+  }
+  // 「N」快捷键写文章：与仪表盘 tooltip 及命令面板标注的 `N` 对齐，仅在非输入态且无修饰键时生效
+  if (!typing && !cmdOpen.value && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+    const target = adminHref('articles/new');
+    if (route.path !== target) {
+      e.preventDefault();
+      router.push(target);
+    }
   }
 }
 onMounted(() => window.addEventListener('keydown', onGlobalKeydown));

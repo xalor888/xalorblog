@@ -44,7 +44,14 @@ export function normalizeApiPrefix(raw) {
   return value.replace(/\/+$/, '') || DEFAULT_API_PREFIX;
 }
 
+/** 拼同源 API 路径：统一走归一化后的 VITE_API_PREFIX，避免硬编码 /api */
+export function apiHref(subPath = '', rawPrefix = ENV.VITE_API_PREFIX) {
+  const clean = String(subPath || '').replace(/^\/+/, '');
+  const prefix = normalizeApiPrefix(rawPrefix);
+  return clean ? `${prefix}/${clean}` : prefix;
+}
+
 /** RSS 地址：始终与配置的 API 前缀同源。 */
 export function rssHref(rawPrefix = ENV.VITE_API_PREFIX) {
-  return `${normalizeApiPrefix(rawPrefix)}/rss.xml`;
+  return apiHref('rss.xml', rawPrefix);
 }

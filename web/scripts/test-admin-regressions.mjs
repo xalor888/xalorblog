@@ -15,7 +15,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mapLimit } from '../src/utils/concurrency.js';
-import { normalizeApiPrefix, rssHref } from '../src/utils/siteLinks.js';
+import { apiHref, normalizeApiPrefix, rssHref } from '../src/utils/siteLinks.js';
+import { escapeCsvCell, buildCsvBlob } from '../src/utils/csv.js';
 import { parseTotpChallenge } from '../src/utils/totpChallenge.js';
 import { stripCommentLines } from './lib/sourceText.mjs';
 
@@ -172,6 +173,8 @@ console.log('\n【分类编辑对话框：Esc/遮罩/X 都走同一确认】');
     && /requestClose\(\)[\s\S]{0,900}ElMessageBox\.confirm/.test(cat));
   ok('不再用 v-model 直写 dialogVisible 的模板绑定',
     !/v-model="dialogVisible"/.test(cat));
+  ok('focusTrap 的 onClose 走 requestClose（Esc 不绕过未保存确认）',
+    /onClose:\s*requestClose/.test(cat) && !/onClose:\s*\(\)\s*=>\s*\{\s*dialogVisible\.value\s*=\s*false/.test(cat));
 }
 
 console.log('\n【手记：本地草稿恢复/清理 + 超名额不静默】');
@@ -279,6 +282,44 @@ console.log('\n【友链/留言：重复提交与 referrer 泄漏】');
   const links = read('views/site/Links.vue');
   ok('友链头像带 referrerpolicy=no-referrer', /referrerpolicy="no-referrer"/.test(links));
   ok('友链申请仍是原生 form（Enter/校验可用）', /<form[^>]*@submit\.prevent="submit"/.test(links));
+  const linkAdmin = read('views/admin/LinkManage.vue');
+  ok('后台友链管理头像同样带 referrerpolicy=no-referrer', /referrerpolicy="no-referrer"/.test(linkAdmin));
+}
+
+console.log('\n【CSV 导出公式注入防护 + 统一导出 API 前缀 + 审计着色 + 图片筛选】');
+{
+  ok('escapeCsvCell 正常文本加双引号', escapeCsvCell('hello') === '"hello"');
+  ok('escapeCsvCell 转义双引号', escapeCsvCell('a"b') === '"a""b"');
+  ok('escapeCsvCell 拦截裸公式前缀', escapeCsvCell('=CMD()') === '"\'=CMD()"');
+  ok('escapeCsvCell 拦截带前导空格的公式绕过', escapeCsvCell('  =1+1') === '"\'  =1+1"');
+  ok('escapeCsvCell 拦截 + / - / @ / tab / CR',
+    ['+1', '-1', '@SUM(A1)', '\t=1', '\r=1'].every((s) => escapeCsvCell(s).startsWith('"\'')));
+  const blob = buildCsvBlob([['A', '=B']]);
+  ok('buildCsvBlob 返回 UTF-8 CSV Blob', blob instanceof Blob && /text\/csv/.test(blob.type));
+
+  ok('apiHref 跟随自定义 API 前缀', apiHref('admin/audit/export', '/api-v2/') === '/api-v2/admin/audit/export');
+  for (const file of [
+    'views/admin/ArticleManage.vue',
+    'views/admin/CommentManage.vue',
+    'views/admin/MessageManage.vue',
+    'views/admin/AuditManage.vue',
+  ]) {
+    const src = code(file);
+    ok(`${file} 导出接口走 apiHref（不硬编码 /api/）`,
+      /signedFetch\(apiHref\(/.test(src) && !/signedFetch\(`\/api\//.test(src));
+  }
+
+  const audit = code('views/admin/AuditManage.vue');
+  const mFn = (audit.match(/function methodClass\(action\)[\s\S]*?\n\}/) || [''])[0];
+  ok('AuditManage.methodClass 返回有效类名字符串而非布尔值',
+    /return 'post'/.test(mFn) && /return 'del'/.test(mFn) && !/\}\[m\]/.test(mFn));
+
+  const img = code('views/admin/ImageManage.vue');
+  ok('ImageManage 搜索关键词变化重置页码', /watch\(searchKey[\s\S]{0,60}imgPage\.value = 1/.test(img));
+  ok('ImageManage 复用共用 copyText 而非手写 execCommand',
+    /copyText\(/.test(img) && !/execCommand/.test(img));
+  ok('ImageManage 筛选无结果时渲染空态',
+    /!filteredFiles\.length/.test(read('views/admin/ImageManage.vue')));
 }
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`);

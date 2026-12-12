@@ -172,6 +172,7 @@ import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { commentApi, articleApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { getCachedAdminPath } from '@/utils/adminPath';
+import { apiHref } from '@/utils/siteLinks';
 import { ensurePass } from '@/utils/pass';
 import { signedFetch } from '@/utils/signedFetch';
 import { formatDateTime } from '@/utils/format';
@@ -361,7 +362,7 @@ async function exportCsv() {
     if (aiOnly.value) params.set('ai_only', '1');
     if (articleId.value) params.set('article_id', articleId.value);
     const qs = params.toString();
-    const resp = await signedFetch(`/api/${key}/comments/admin/export${qs ? `?${qs}` : ''}`);
+    const resp = await signedFetch(apiHref(`${key}/comments/admin/export${qs ? `?${qs}` : ''}`));
     if (!resp.ok) {
       ElMessage.error('导出失败，请重试');
       return;

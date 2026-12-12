@@ -78,6 +78,7 @@ import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { tagApi } from '@/api';
 import { useIsMobile } from '@/composables/useMedia';
 import { downloadBlob } from '@/utils/download';
+import { buildCsvBlob } from '@/utils/csv';
 
 const isMobile = useIsMobile();
 
@@ -194,16 +195,14 @@ async function mergeTag(row) {
 }
 
 function exportCsv() {
-  if (!list.value.length) return ElMessage.info('暂无标签可导出');
+  if (!filteredList.value.length) return ElMessage.info('暂无标签可导出');
   exporting.value = true;
   try {
-    const esc = (s) => `"${String(s ?? '').replace(/"/g, '""').replace(/^[=+\-@\t\r]/, "'$&")}"`;
     const rows = [
       ['ID', '标签名称', 'Slug', '关联文章数'],
-      ...filteredList.value.map((t) => [t.id, t.name, t.slug, t.article_count || 0])
+      ...filteredList.value.map((t) => [t.id, t.name, t.slug, t.article_count || 0]),
     ];
-    const csv = '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = buildCsvBlob(rows);
     downloadBlob(blob, `tags-${new Date().toISOString().slice(0, 10)}.csv`);
     ElMessage.success('标签列表已导出');
   } finally {

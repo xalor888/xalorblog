@@ -70,21 +70,21 @@
       </div>
       <div class="pending-row">
       <!-- 取数失败时计数显示「—」而不是 0：0 的意思是「没有待审的」，与「没取到」相反 -->
-      <router-link :to="adminHref('comments')" class="pending-card card">
+      <router-link :to="{ path: adminHref('comments'), query: { status: 'pending' } }" class="pending-card card">
         <div class="pending-left">
           <span class="pending-dot" :class="{ done: !loadError && pending.comments === 0 }"></span>
           <span class="pending-label">待审核评论</span>
         </div>
         <span class="pending-count" :class="{ zero: !loadError && pending.comments === 0 }">{{ loadError ? '—' : pending.comments }}</span>
       </router-link>
-      <router-link :to="adminHref('links')" class="pending-card card">
+      <router-link :to="{ path: adminHref('links'), query: { status: 'pending' } }" class="pending-card card">
         <div class="pending-left">
           <span class="pending-dot" :class="{ done: !loadError && pending.links === 0 }"></span>
           <span class="pending-label">待审核友链</span>
         </div>
         <span class="pending-count" :class="{ zero: !loadError && pending.links === 0 }">{{ loadError ? '—' : pending.links }}</span>
       </router-link>
-      <router-link :to="adminHref('messages')" class="pending-card card">
+      <router-link :to="{ path: adminHref('messages'), query: { status: 'pending' } }" class="pending-card card">
         <div class="pending-left">
           <span class="pending-dot" :class="{ done: !loadError && pending.messages === 0 }"></span>
           <span class="pending-label">待审核留言</span>
@@ -399,7 +399,7 @@ const trendLabels = computed(() => {
   return [...idx].sort((a, b) => a - b).map((i) => String(rows[i].day || '').slice(5));
 });
 
-const today = computed(() => trend.value[trend.value.length - 1] || { pv: 0, uv: 0 });
+const today = computed(() => dashboard.value.today_visit || trend.value[trend.value.length - 1] || { pv: 0, uv: 0 });
 
 const counts = computed(() => dashboard.value.counts || {});
 
@@ -413,7 +413,7 @@ function formatNum(n) {
 
 const statCards = computed(() => [
   { label: '文章总数', value: dashboard.value.total_articles ?? 0, icon: 'FileText', color: 'var(--accent)', link: adminHref('articles') },
-  { label: '草稿', value: counts.value.drafts ?? 0, icon: 'FileClock', color: 'var(--draft)', link: adminHref('articles') },
+  { label: '草稿', value: counts.value.drafts ?? 0, icon: 'FileClock', color: 'var(--draft)', link: { path: adminHref('articles'), query: { status: 'draft' } } },
   { label: '总浏览量', value: formatNum(counts.value.views ?? 0), icon: 'BarChart3', color: 'var(--amber)' },
   { label: '今日 PV', value: today.value.pv ?? 0, icon: 'Eye', color: 'var(--teal)' },
   { label: '今日 UV', value: today.value.uv ?? 0, icon: 'Users', color: 'var(--blue)' },

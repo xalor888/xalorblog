@@ -189,7 +189,7 @@
 
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search } from '@element-plus/icons-vue';
 import XIcon from '@/components/ui/XIcon.vue';
@@ -198,8 +198,8 @@ import TableSkeleton from '@/components/admin/TableSkeleton.vue';
 import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { articleApi, categoryApi } from '@/api';
 import { formatDate } from '@/utils/format';
-import { adminHref } from '@/utils/adminPath';
-import { getCachedAdminPath } from '@/utils/adminPath';
+import { adminHref, getCachedAdminPath } from '@/utils/adminPath';
+import { apiHref } from '@/utils/siteLinks';
 import { ensurePass } from '@/utils/pass';
 import { signedFetch } from '@/utils/signedFetch';
 import { useIsMobile } from '@/composables/useMedia';
@@ -207,6 +207,7 @@ import { downloadBlob } from '@/utils/download';
 import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
 import { useUndo } from '@/composables/useUndo';
 
+const route = useRoute();
 const router = useRouter();
 const isMobile = useIsMobile();
 
@@ -247,13 +248,16 @@ const keyword = ref('');
  * 会让人以为文章丢了。分类/状态/排序是「工作视图」，才值得记住。
  */
 const PREFS_KEY = 'xalor_admin_article_filters';
+const VALID_STATUS = ['all', 'published', 'draft'];
 const PREFS_SCHEMA = {
-  status: ['all', 'published', 'draft'],
+  status: VALID_STATUS,
   categoryId: 'number',
   sortBy: ['latest', 'updated', 'views'],
 };
 const prefs = readListPrefs(PREFS_KEY, PREFS_SCHEMA, { status: 'all', categoryId: null, sortBy: 'latest' });
-const status = ref(prefs.status);
+const queryStatus = String(route.query.status || '');
+const initialStatus = VALID_STATUS.includes(queryStatus) ? queryStatus : prefs.status;
+const status = ref(initialStatus);
 const categoryId = ref(prefs.categoryId);
 const sortBy = ref(prefs.sortBy);
 const categories = ref([]);
@@ -366,7 +370,7 @@ async function exportBackup() {
   try {
     await ensurePass();
     const key = getCachedAdminPath();
-    const resp = await signedFetch(`/api/${key}/articles/admin/export`);
+    const resp = await signedFetch(apiHref(`${key}/articles/admin/export`));
     if (!resp.ok) {
       ElMessage.error('导出失败，请重试');
       return;
@@ -445,7 +449,9 @@ async function onImportFile(e) {
 /** 点击封面跳转前台文章 */
 function gotoArticle(row) {
   if (row.status === 'published' && row.slug) {
-    window.open(`${location.origin}${location.pathname}#/article/${row.slug}`, '_blank');
+    window.open(`${location.origin}${location.pathname}#/article/${row.slug}`, '_blank', 'noopener,noreferrer');
+  } else {
+    ElMessage.info('草稿尚未发布，请点「编辑」预览');
   }
 }
 

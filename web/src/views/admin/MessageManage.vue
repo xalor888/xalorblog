@@ -153,6 +153,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { useFocusTrap } from '@/composables/useFocusTrap';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import XIcon from '@/components/ui/XIcon.vue';
@@ -162,6 +163,7 @@ import MobileCardList from '@/components/admin/MobileCardList.vue';
 import { messageApi, securityApi } from '@/api';
 import { useAdminStore } from '@/stores/admin';
 import { getCachedAdminPath } from '@/utils/adminPath';
+import { apiHref } from '@/utils/siteLinks';
 import { ensurePass } from '@/utils/pass';
 import { signedFetch } from '@/utils/signedFetch';
 import { formatDateTime } from '@/utils/format';
@@ -173,6 +175,7 @@ import { mapLimit } from '@/utils/concurrency';
 
 const adminStore = useAdminStore();
 const isMobile = useIsMobile();
+const route = useRoute();
 
 const list = ref([]);
 const loading = ref(false);
@@ -181,7 +184,9 @@ const VALID_STATUS = ['all', 'pending', 'approved', 'rejected'];
 const PREF_KEY = 'xalor_admin_message_filters';
 const PREF_SCHEMA = { status: VALID_STATUS, aiOnly: 'boolean' };
 const savedPrefs = readListPrefs(PREF_KEY, PREF_SCHEMA, { status: 'all', aiOnly: false });
-const status = ref(savedPrefs.status);
+const queryStatus = String(route.query.status || '');
+const initialStatus = VALID_STATUS.includes(queryStatus) ? queryStatus : savedPrefs.status;
+const status = ref(initialStatus);
 const aiOnly = ref(savedPrefs.aiOnly);
 const keyword = ref('');
 
@@ -328,7 +333,7 @@ async function exportCsv() {
     if (aiOnly.value) params.set('ai_only', '1');
     if (keyword.value.trim()) params.set('keyword', keyword.value.trim());
     const qs = params.toString();
-    const resp = await signedFetch(`/api/${key}/messages/admin/export${qs ? `?${qs}` : ''}`);
+    const resp = await signedFetch(apiHref(`${key}/messages/admin/export${qs ? `?${qs}` : ''}`));
     if (!resp.ok) {
       ElMessage.error('导出失败，请重试');
       return;

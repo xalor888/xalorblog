@@ -155,10 +155,14 @@ console.log('\n【命令面板：快捷动作直达】');
   ok('命令面板定义了「写手记」动作', /title: '写手记'/.test(palette));
   ok('命令面板定义了「上传图片」动作', /title: '上传图片'/.test(palette));
   ok('命令面板定义了「审待审评论」动作', /title: '审待审评论'/.test(palette));
+  ok('命令面板定义了「审待审留言」与「审待审友链」动作',
+    /title: '审待审留言'/.test(palette) && /title: '审待审友链'/.test(palette));
   ok('「审待审评论」带 status=pending 深链（落地即筛选）',
     /query: \{ status: 'pending' \}/.test(palette));
 
   ok('Layout 绑定 ⌘K / Ctrl+K', /metaKey \|\| e\.ctrlKey/.test(layout) && /'k'/.test(layout));
+  ok('Layout 实现了非输入态快捷键 N 跳转写文章',
+    /!typing[\s\S]{0,120}toLowerCase\(\) === 'n'[\s\S]{0,120}articles\/new/.test(layout));
   ok('Layout 头部有命令面板按钮（窄屏无物理键盘也能开）',
     /class="theme-btn cmd-trigger"/.test(layout) && /打开命令面板/.test(layout));
   ok('命令面板按需挂载（不进后台首屏）',
@@ -175,6 +179,26 @@ console.log('\n【深链落地：URL 筛选被真正读取】');
   ok('CommentManage 对 status 做枚举白名单（不把 URL 直接拼进请求）',
     /VALID_STATUS/.test(comments) && /VALID_STATUS\.includes/.test(comments));
   ok('CommentManage 的初始状态来自该深链', /const status = ref\(initialStatus\)/.test(comments));
+
+  for (const [file, name] of [
+    ['views/admin/MessageManage.vue', 'MessageManage'],
+    ['views/admin/LinkManage.vue', 'LinkManage'],
+    ['views/admin/ArticleManage.vue', 'ArticleManage'],
+  ]) {
+    const src = read(file);
+    ok(`${name} 读取 route.query.status 并做白名单校验`,
+      /route\.query\.status/.test(src) && /VALID_STATUS\.includes/.test(src));
+  }
+
+  const dash = read('views/admin/Dashboard.vue');
+  ok('仪表盘待审卡片带 status=pending 深链',
+    /adminHref\('comments'\), query: \{ status: 'pending' \}/.test(dash)
+    && /adminHref\('links'\), query: \{ status: 'pending' \}/.test(dash)
+    && /adminHref\('messages'\), query: \{ status: 'pending' \}/.test(dash));
+  ok('仪表盘草稿卡片带 status=draft 深链',
+    /adminHref\('articles'\), query: \{ status: 'draft' \}/.test(dash));
+  ok('仪表盘今日访问优先取服务端 today_visit',
+    /dashboard\.value\.today_visit/.test(dash));
 
   const articles = read('views/admin/ArticleManage.vue');
   ok('ArticleManage 有「写文章」按钮（列表页 1 次点击即可新建）',

@@ -1789,14 +1789,19 @@ console.log('\n【导出的 CSV 必须防公式注入】');
   // 用户提交的昵称/留言/友链简介会原样进 CSV。
   // 若单元格以 = + - @ 开头，Excel / Numbers 会当**公式**执行
   // （=HYPERLINK(...) 之类可以外联、=cmd|... 在旧 Excel 上更糟）。
-  // 六个导出入口分两类：四个在前端拼、两个由服务端拼，都要防。
+  // 六个导出入口分两类：四个在前端拼（已收敛到 utils/csv.js）、两个由服务端拼，都要防。
+  const csvUtil = read('../src/utils/csv.js');
+  const csvGuarded = /\[=\+\\-@\\t\\r\]|=\+\\-@/.test(csvUtil) && /trimStart\(\)/.test(csvUtil);
   const fe = ['CategoryManage', 'LinkManage', 'SecurityManage', 'TagManage'];
   const bad = [];
   for (const f of fe) {
     const src = read(`../src/views/admin/${f}.vue`);
+    if (src.includes('buildCsvBlob(')) {
+      if (!csvGuarded) bad.push(`${f}: utils/csv.js 未防公式`);
+      continue;
+    }
     const i = src.indexOf('new Blob([');
     if (i < 0) { bad.push(`${f}: 没有导出`); continue; }
-    // 往前找该函数里的 esc 定义
     const fnStart = src.lastIndexOf('function ', i);
     const chunk = src.slice(fnStart, i);
     const hasEsc = /const esc = /.test(chunk);
