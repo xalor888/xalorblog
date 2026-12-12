@@ -2,7 +2,14 @@
   <aside class="ai-panel" :class="{ open: props.open }">
     <header class="ai-head">
       <span class="ai-title">AI 助手</span>
-      <span v-if="modelName" class="ai-model">{{ modelName }}</span>
+      <span
+        v-if="modelName"
+        class="ai-model"
+        :class="{ legacy: isLegacyModel }"
+        :title="modelBadgeTitle"
+      >
+        {{ modelBadgeText }}
+      </span>
       <button
         class="ai-icon-btn session-btn"
         :class="{ active: showSessions }"
@@ -88,14 +95,27 @@
               <div v-else-if="m.content" class="ai-md" v-html="renderMarkdown(m.content)"></div>
               <span v-if="m.streaming && !m.content" class="ai-typing"></span>
 
-              <!-- 图片卡片 -->
+              <!-- 图片卡片（含许可、作者、来源页） -->
               <div v-if="m.images" class="ai-imgs">
+                <div v-if="m.images.fallbackReason" class="ai-imgs-note">{{ m.images.fallbackReason }}</div>
                 <div v-if="!m.images.items.length" class="ai-imgs-empty">未找到匹配图片，请更换关键词后重试</div>
                 <div v-for="(img, j) in m.images.items" :key="j" class="ai-img-card" :class="{ saving: img.saving }">
                   <img :src="img.thumb" :alt="img.title" width="240" height="180" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
                   <div class="ai-img-meta">
                     <span class="ai-img-title" :title="img.title">{{ img.title }}</span>
-                    <span class="ai-img-license">{{ img.license }} · {{ img.creator }}</span>
+                    <span class="ai-img-license" :title="`${img.license} · ${img.creator}`">
+                      {{ img.license }} · {{ img.creator }}
+                    </span>
+                    <div class="ai-img-source-row">
+                      <span v-if="img.source" class="ai-img-source">{{ img.source }}</span>
+                      <a
+                        v-if="img.page"
+                        class="ai-img-link"
+                        :href="img.page"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >来源页</a>
+                    </div>
                   </div>
                   <div class="ai-img-acts">
                     <button class="ai-img-btn" :disabled="img.saving || pending" @click="useAsCover(m, img)">封面</button>
@@ -198,6 +218,33 @@
                     <p v-else-if="p.preview && p.preview.kind === 'selection'" class="ai-diff-note">
                       没有可用的选中文本：请先在编辑器里选中要替换的段落，再重新发送指令。
                     </p>
+
+                    <!-- 封面预览：展示图片缩略图与许可/作者/来源页 -->
+                    <div v-else-if="p.name === 'set_cover' && p.args && p.args.url" class="ai-diff-body">
+                      <div class="ai-cover-preview">
+                        <img
+                          :src="p.args.url"
+                          alt="封面预览"
+                          width="240"
+                          height="135"
+                          loading="lazy"
+                          decoding="async"
+                          referrerpolicy="no-referrer"
+                        />
+                        <div v-if="coverMeta(p.args.url)" class="ai-cover-meta">
+                          <span>{{ coverMeta(p.args.url).license }} · {{ coverMeta(p.args.url).creator }}</span>
+                          <a
+                            v-if="coverMeta(p.args.url).page"
+                            class="ai-img-link"
+                            :href="coverMeta(p.args.url).page"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >来源（{{ coverMeta(p.args.url).source || '查看' }}）</a>
+                        </div>
+                      </div>
+                      <p class="ai-diff-value del">{{ p.preview?.before || '（空）' }}</p>
+                      <p class="ai-diff-value add">{{ p.args.url }}</p>
+                    </div>
 
                     <!-- 单值 diff -->
                     <div v-else-if="p.preview && p.preview.kind === 'value'" class="ai-diff-body">
@@ -308,6 +355,17 @@ const aiState = ref(null); // null | 'ready' | 'unconfigured' | 'error'
 const aiError = ref('');
 const aiChecking = ref(false);
 const modelName = ref('');
+const reasoningEffort = ref('');
+const isLegacyModel = ref(false);
+const modelBadgeText = computed(() => (
+  reasoningEffort.value ? `${modelName.value} · ${reasoningEffort.value}` : modelName.value
+));
+const modelBadgeTitle = computed(() => {
+  const parts = [`当前模型：${modelName.value}`];
+  if (reasoningEffort.value) parts.push(`推理强度：${reasoningEffort.value}`);
+  if (isLegacyModel.value) parts.push('旧版模型（仍可用，建议在站点设置升级）');
+  return parts.join(' | ');
+});
 const listEl = ref(null);
 let controller = null;
 /** 单次用户指令内最多几个「工具→继续」回合，防止死循环烧 token */
@@ -357,7 +415,7 @@ const quickActions = computed(() => {
     },
     { key: 'summary', label: '摘要', prompt: '给这篇文章写一段 80-120 字的摘要，调用 set_summary 应用。' },
     { key: 'tags', label: '标签', prompt: '优先从已有标签里选，给这篇文章设 2-5 个标签，调用 set_tags 应用。' },
-    { key: 'cover', label: '搜索封面', prompt: '根据文章主题选合适的英文关键词，调用 search_images 帮我搜封面图。' },
+    { key: 'cover', label: '搜索封面', prompt: '根据文章主题提炼 1-3 个核心关键词（中文或英文均可），调用 search_images 帮我搜封面图。' },
   ];
 });
 
@@ -411,6 +469,8 @@ async function checkReady() {
     if (!json || json.code !== 0) throw new Error('状态接口返回失败');
     const d = json.data || {};
     modelName.value = d.model || '';
+    reasoningEffort.value = d.reasoningEffort || '';
+    isLegacyModel.value = d.legacyModel === true;
     aiState.value = d.ready === true ? 'ready' : 'unconfigured';
     aiError.value = '';
     readyRetried = false;
@@ -553,13 +613,30 @@ async function handleTool(ev, reply) {
   }
 
   if (name === 'search_images') {
-    const q = String(args.query || '').trim().slice(0, 80);
+    const q = String(args.query || '').trim().slice(0, 100);
     const json = q ? await apiJson(`${adminUrl('/ai/images')}?q=${encodeURIComponent(q)}`) : {};
     const items = Array.isArray(json.data?.images) ? json.data.images : [];
-    reply.images = { query: q, items: items.map((x) => ({ ...x, saving: false })) };
+    const source = String(json.data?.source || '');
+    const fallbackReason = String(json.data?.fallbackReason || '');
+    reply.images = {
+      query: q,
+      source,
+      fallbackReason,
+      items: items.map((x) => ({ ...x, saving: false })),
+    };
     result = items.length
-      ? { images: items.slice(0, 6).map((i) => ({ url: i.url, title: i.title, license: i.license })) }
-      : { images: [], note: '未搜索到结果，建议更换更简单的英文关键词' };
+      ? {
+          source,
+          images: items.slice(0, 6).map((i) => ({
+            url: i.url,
+            title: i.title,
+            creator: i.creator,
+            license: i.license,
+            page: i.page,
+            source: i.source || source,
+          })),
+        }
+      : { images: [], note: '未搜索到结果，建议换更简短或更通用的中英文关键词' };
   } else if (name === 'search_web') {
     const q = String(args.query || '').trim();
     const json = q ? await apiJson(`${adminUrl('/ai/web-search')}?q=${encodeURIComponent(q)}`) : {};
@@ -977,12 +1054,25 @@ function stop() {
 
 /* ---------- 图片卡片操作 ---------- */
 
-/** 设为封面：先把缩略图转存到本站（外链封面会随源站失效，且 Wikimedia 原图常超 5MB），再写进表单 */
+/** 从会话已搜出的图片中反查许可/作者/来源页，供 set_cover 待确认预览展示 */
+function coverMeta(url) {
+  const target = String(url || '').trim();
+  if (!target) return null;
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const items = messages.value[i]?.images?.items;
+    if (!Array.isArray(items)) continue;
+    const hit = items.find((img) => img.url === target || img.thumb === target);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** 设为封面：先把图片转存到本站 /uploads/ai/（防外链失效），再写进表单 */
 async function useAsCover(msg, img) {
   if (img.saving) return;
   img.saving = true;
   try {
-    const json = await apiJson(adminUrl('/ai/save-image'), { method: 'POST', body: { url: img.thumb || img.url } });
+    const json = await apiJson(adminUrl('/ai/save-image'), { method: 'POST', body: { url: img.url || img.thumb } });
     const local = json?.data?.path;
     if (json?.code !== 0 || !local) {
       ElMessage.error(json?.message || '转存失败');
@@ -1098,6 +1188,11 @@ defineExpose({
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--bg-soft);
+}
+
+.ai-model.legacy {
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .ai-icon-btn {
@@ -1291,9 +1386,56 @@ defineExpose({
   gap: 8px;
 }
 
-.ai-imgs-empty {
+.ai-imgs-empty,
+.ai-imgs-note {
   grid-column: 1 / -1;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+  color: var(--text-3);
+}
+
+.ai-img-source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ai-img-source {
+  font-size: 0.64rem;
+  color: var(--text-3);
+  background: var(--bg-soft);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.ai-img-link {
+  font-size: 0.66rem;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.ai-cover-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.ai-cover-preview img {
+  width: 100%;
+  max-height: 140px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--bg-soft);
+}
+
+.ai-cover-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.7rem;
   color: var(--text-3);
 }
 

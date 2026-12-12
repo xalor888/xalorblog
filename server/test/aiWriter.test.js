@@ -17,6 +17,7 @@ process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'unit-test-placeholder-pass
 
 const {
   AI_TOOLS,
+  writerToolDefsFor,
   TOOL_NAMES,
   TOOL_ARGS,
   TOOL_POLICY,
@@ -69,6 +70,10 @@ function ok(name, cond, detail = '') {
         const allowed = TOOL_ARGS[t.function.name] || [];
         return declared.length === allowed.length && declared.every((k) => allowed.includes(k));
       }));
+    ok('未就绪联网搜索时 writerToolDefsFor 隐藏 search_web',
+      !writerToolDefsFor({ webSearch: false }).some((t) => t.function.name === 'search_web'));
+    ok('就绪联网搜索时 writerToolDefsFor 暴露 search_web',
+      writerToolDefsFor({ webSearch: true }).some((t) => t.function.name === 'search_web'));
   }
 
   console.log('\n【B. 写操作只落草稿；发布必须人工确认】');
@@ -168,6 +173,21 @@ function ok(name, cond, detail = '') {
     ok('提示词包含工具纪律', sys.includes('request_publish') && sys.includes('save_draft'));
     ok('提示词明确发布必须人工确认', /人工确认|站长点确认/.test(sys));
     ok('提示词不带密钥字段名', !sys.includes('api_key'));
+    ok('提示词不再强迫英文搜图或绑定 Wikimedia',
+      !/query\s*用英文|Wikimedia/i.test(sys) && /中文/.test(sys));
+    const imgTool = AI_TOOLS.find((t) => t.function.name === 'search_images');
+    const webTool = AI_TOOLS.find((t) => t.function.name === 'search_web');
+    ok('search_images 描述支持中文且明确返回许可/作者/来源页与限制',
+      !/Wikimedia|query\s*用英文/i.test(imgTool.function.description)
+      && /中文/.test(imgTool.function.description)
+      && /许可/.test(imgTool.function.description)
+      && /作者/.test(imgTool.function.description)
+      && /来源页/.test(imgTool.function.description)
+      && /限制/.test(imgTool.function.description));
+    ok('search_web 描述明确适用时机、返回结构与限制',
+      /标题/.test(webTool.function.description)
+      && /链接/.test(webTool.function.description)
+      && /限制/.test(webTool.function.description));
     ok('正文超长被截断', buildWriterSystemPrompt({ content: 'x'.repeat(5000) }, {}, '', 100).includes('（已截断）'));
 
     const history = [];

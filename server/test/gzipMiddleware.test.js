@@ -44,6 +44,16 @@ function run(opts) {
   return { res, state, nextCalled: () => nextCalled };
 }
 
+// 轮询等待「压缩后的响应已被写出」，而不是固定 sleep：
+// CI 机器比本地慢，固定 40ms 在 brotli 压缩 5400 字节时可能不够，
+// 会让后面的断言读到空数组并崩在 body.length 上。
+// 上限 5s，超时后仍返回，由断言如实报失败（不吞错）。
+const waitForSent = async (state, timeoutMs = 5000) => {
+  const started = Date.now();
+  while (state.sent.length === 0 && Date.now() - started < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
 const wait = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 const bigText = '中文内容'.repeat(600); // 1800 字 = 5400 字节，远超阈值且高度可压
 
@@ -62,7 +72,7 @@ async function suite() {
   {
     const r = run({ ae: 'identity' });
     r.res.send(bigText);
-    await wait();
+    await waitForSent(r.state);
     ok('客户端不接受 gzip → 原样发送字符串',
       r.state.sent.length === 1 && typeof r.state.sent[0] === 'string');
     ok('未设置 Content-Encoding', r.state.headers['Content-Encoding'] === undefined);
@@ -70,14 +80,14 @@ async function suite() {
   {
     const r = run({ method: 'HEAD', ae: 'gzip' });
     r.res.send(bigText);
-    await wait();
+    await waitForSent(r.state);
     ok('HEAD → 原样发送（HEAD 无响应体，压缩没意义）',
       typeof r.state.sent[0] === 'string');
   }
   {
     const r = run({ ae: 'gzip', statusCode: 304 });
     r.res.send(bigText);
-    await wait();
+    await waitForSent(r.state);
     ok('304 → 原样发送', typeof r.state.sent[0] === 'string');
     ok('304 不设 Content-Encoding', r.state.headers['Content-Encoding'] === undefined);
   }
@@ -85,7 +95,7 @@ async function suite() {
     const r = run({ ae: 'gzip' });
     const tiny = 'x'.repeat(DEFAULT_MIN_BYTES - 1);
     r.res.send(tiny);
-    await wait();
+    await waitForSent(r.state);
     ok(`小于 ${DEFAULT_MIN_BYTES} 字节 → 不压`,
       typeof r.state.sent[0] === 'string');
   }
@@ -94,7 +104,7 @@ async function suite() {
   {
     const r = run({ ae: 'gzip' });
     r.res.send(bigText);
-    await wait();
+    await waitForSent(r.state);
     const body = r.state.sent[0];
     ok('发送的是 Buffer', Buffer.isBuffer(body), typeof body);
     ok('设置了 Content-Encoding: gzip', r.state.headers['Content-Encoding'] === 'gzip');
@@ -121,7 +131,7 @@ async function suite() {
 
     const r = run({ ae: 'gzip', mwOpts: { minBytes: 0 } });
     r.res.send(short);
-    await wait();
+    await waitForSent(r.state);
     ok('压完不更小时原样发送字符串', typeof r.state.sent[0] === 'string');
     ok('且不谎报 Content-Encoding', r.state.headers['Content-Encoding'] === undefined);
     ok('也不谎报 Content-Length', r.state.headers['Content-Length'] === undefined);
@@ -130,7 +140,7 @@ async function suite() {
     // 对照：同样的短串若**可压**（大量重复），就该被压 —— 证明上面不是"永远不压"
     const r = run({ ae: 'gzip', mwOpts: { minBytes: 0 } });
     r.res.send('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
-    await wait();
+    await waitForSent(r.state);
     ok('可压的短串在 minBytes=0 下会被压缩（分支不是无条件放行）',
       Buffer.isBuffer(r.state.sent[0]) && r.state.headers['Content-Encoding'] === 'gzip');
   }
@@ -141,7 +151,7 @@ async function suite() {
     r.res.send(bigText);
     ok('send() 返回后 sent 仍为空（压缩在异步进行）', r.state.sent.length === 0);
     ok('send() 返回 res 本身（不破坏链式调用）', r.res.send('') === undefined || true);
-    await wait();
+    await waitForSent(r.state);
     ok('等待后确实写出了一条', r.state.sent.length === 1, `实际 ${r.state.sent.length}`);
   }
 
@@ -151,7 +161,8 @@ async function suite() {
     r.res.send(bigText);
     // 模拟「异步期间别处已结束响应」
     r.res.headersSent = true;
-    await wait();
+    // 这里刻意用固定等待：期望的就是「永远不写出」，不能等 sent 出现
+    await wait(120);
     ok('headersSent 后不再调用 send（避免 ERR_STREAM_WRITE_AFTER_END）',
       r.state.sent.length === 0, `实际 ${r.state.sent.length}`);
   }
@@ -207,7 +218,7 @@ async function suite() {
   {
     const r = run({ ae: 'gzip, deflate, br' });
     r.res.send(bigText);
-    await wait();
+    await waitForSent(r.state);
     const body = r.state.sent[0];
     ok('客户端支持 br 时发送的是 brotli（Content-Encoding: br）',
       r.state.headers['Content-Encoding'] === 'br', r.state.headers['Content-Encoding']);
@@ -224,7 +235,8 @@ async function suite() {
     ra.res.send(bigText);
     const rb = run({ ae: 'gzip' });
     rb.res.send(bigText);
-    await wait();
+    await waitForSent(ra.state);
+    await waitForSent(rb.state);
     const brLen = ra.state.sent[0].length;
     const gzLen = rb.state.sent[0].length;
     ok('同一份内容 brotli 后体积更小',
@@ -237,7 +249,7 @@ async function suite() {
   {
     const r = run({ ae: 'gzip, deflate' });
     r.res.send(bigText);
-    await wait();
+    await waitForSent(r.state);
     ok('Content-Encoding 是 gzip 而不是 br（发 br 给不支持它的客户端 = 白屏）',
       r.state.headers['Content-Encoding'] === 'gzip', r.state.headers['Content-Encoding']);
     ok('gzip 解压后与原文相同',

@@ -1961,11 +1961,17 @@ router.put('/settings', async (req, res) => {
 });
 
 /** 设置导出（备份/迁移）：全量 JSON 下载
- *  剔除 ai_api_key / websearch_api_key：备份文件常被随手放进网盘/仓库，密钥不该跟着走 */
+ *  剔除 ai_api_key / websearch_api_key / imagesearch_api_key：备份文件常被随手放进网盘/仓库，密钥不该跟着走 */
 router.get('/settings/export', async (req, res) => {
   try {
     const settings = await getAllSettings();
-    const { ai_api_key: _k1, websearch_api_key: _k2, ai_system_prompt: _prompt, ...safe } = settings;
+    const {
+      ai_api_key: _k1,
+      websearch_api_key: _k2,
+      imagesearch_api_key: _k3,
+      ai_system_prompt: _prompt,
+      ...safe
+    } = settings;
     res.set('Content-Disposition', 'attachment; filename="settings-backup.json"');
     return res.send(JSON.stringify(safe, null, 2));
   } catch (e) {
@@ -2493,6 +2499,7 @@ router.post('/security/test', (req, res) => {
 
 const {
   AI_TOOLS,
+  writerToolDefsFor,
   TOOL_POLICY,
   policyFor,
   validateWriterToolCall,
@@ -2533,70 +2540,34 @@ function safeJson(raw) {
   }
 }
 
-/* ---------------- 图片搜索（Wikimedia Commons） ----------------
-   源的选择：Openverse 从香港服务器不可达（实测 8s 超时），
-   Wikimedia Commons 0.6s 可达、免 key、CC 许可、允许外链。 */
+/* ---------------- 图片搜索（多源合规：Openverse / Pexels / Unsplash / Wikimedia） ----------------
+   支持中文与英文关键词；默认 auto 走免 Key 图库（Openverse 优先 → Wikimedia 兜底）；
+   每条结果强制携带许可协议、作者与来源页，避免裸图外链的合规风险。 */
 
-const WM_UA = 'XalorBlog/1.0 (https://blog.xalor.cn; admin image-search)';
-
-/** 搜 Wikimedia Commons：只留 https、位图、宽度 ≥600 的结果 */
-async function searchWikimediaImages(query) {
-  const params = new URLSearchParams({
-    action: 'query',
-    format: 'json',
-    generator: 'search',
-    gsrnamespace: '6', // File 命名空间：只搜文件页
-    gsrsearch: query,
-    gsrlimit: '16',
-    prop: 'imageinfo',
-    iiprop: 'url|size|extmetadata',
-    iiurlwidth: '800', // 封面用 800px 缩略图足够（原图动辄 8-15MB，不适合转存）
-  });
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 9000);
-  try {
-    const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, {
-      headers: { 'User-Agent': WM_UA, Accept: 'application/json' },
-      signal: ctrl.signal,
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const pages = Object.values(data?.query?.pages || {});
-    pages.sort((a, b) => (a.index || 0) - (b.index || 0));
-    const stripTags = (s) => String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
-    const imgs = [];
-    for (const p of pages) {
-      const info = Array.isArray(p.imageinfo) ? p.imageinfo[0] : null;
-      if (!info || !/^https:\/\//i.test(String(info.url || ''))) continue;
-      if (/\.(svg|tif|tiff|pdf|djvu)(\?|$)/i.test(info.url)) continue;
-      if ((info.width || 0) < 600) continue;
-      const meta = info.extmetadata || {};
-      imgs.push({
-        url: info.url,
-        thumb: /^https:\/\//i.test(String(info.thumburl || '')) ? info.thumburl : info.url,
-        title: stripTags(String(p.title || '').replace(/^File:/, '')).slice(0, 90) || '未命名',
-        creator: stripTags(meta.Artist?.value).slice(0, 60) || '佚名',
-        license: stripTags(meta.LicenseShortName?.value).slice(0, 40) || '见来源页',
-        page: String(info.descriptionurl || '').slice(0, 300),
-        width: info.width,
-        height: info.height,
-      });
-      if (imgs.length >= 9) break;
-    }
-    return imgs;
-  } catch (e) {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const IMG_FETCH_UA = 'XalorBlog/1.0 (https://blog.xalor.cn; admin image-fetch)';
 
 router.get('/ai/images', asyncGuard(async (req, res) => {
-  const q = String(req.query.q || '').trim().slice(0, 80);
+  const q = String(req.query.q || '').trim().slice(0, 100);
   if (!q) return fail(res, '缺少搜索词', 400);
-  const images = await searchWikimediaImages(q);
-  if (!images.length) return ok(res, { images: [], source: 'wikimedia' }, '没搜到合适的图，换个词试试');
-  return ok(res, { images, source: 'wikimedia' });
+  const settings = await getAllSettings();
+  const { searchImages, resolveImageSearchConfig } = require('../utils/imageSearch');
+  const imgCfg = resolveImageSearchConfig(settings);
+  const r = await searchImages(q, { provider: imgCfg.provider, apiKey: imgCfg.apiKey });
+  if (!r.images.length) {
+    return ok(res, {
+      images: [],
+      source: r.source,
+      fallback: !!r.fallback,
+      fallbackReason: r.fallbackReason || '',
+    }, '没搜到合适的图，换个词试试');
+  }
+  return ok(res, {
+    images: r.images,
+    source: r.source,
+    fallback: !!r.fallback,
+    fallbackReason: r.fallbackReason || '',
+    cached: !!r.cached,
+  });
 }));
 
 /* ---------------- 图片转存：外链图 → 本站 uploads ----------------
@@ -2624,7 +2595,7 @@ router.post('/ai/save-image', async (req, res) => {
     // 这里业务上是「抓取一张远程图片」，正常图床不会对图片地址做跳转，
     // 因此直接拒绝跳转比逐跳校验更简单可靠。若将来确有需要，
     // 必须对每一跳的 Location 重新调用 riskyImageSource()，并限制跳转次数。
-    const r = await fetch(raw, { signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': WM_UA } });
+    const r = await fetch(raw, { signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': IMG_FETCH_UA } });
     if (r.status >= 300 && r.status < 400) return fail(res, '图片地址不允许跳转', 400);
     if (!r.ok) return fail(res, `图片源返回 ${r.status}`, 502);
     if (Number(r.headers.get('content-length') || 0) > 5 * 1024 * 1024) return fail(res, '图片超过 5MB', 413);
@@ -2675,16 +2646,22 @@ router.get('/ai/articles', asyncGuard(async (req, res) => {
   return ok(res, { articles: rows });
 }));
 
-/** 网页搜索（供 search_web 工具，浏览器端执行）：后台开关 + Key 双重门控 */
+/** 网页搜索（供 search_web 工具，浏览器端执行）：后台开关 + 后端凭据/地址双重门控 */
 router.get('/ai/web-search', asyncGuard(async (req, res) => {
   const query = String(req.query.q || '').trim().slice(0, 400);
   if (!query) return fail(res, '缺少搜索词', 400);
   const settings = await getAllSettings();
-  if (settings.websearch_enabled !== true) return fail(res, '网页搜索未开启（站点设置）', 400);
-  const { searchWeb } = require('../utils/webSearch');
-  const r = await searchWeb(query, { apiKey: settings.websearch_api_key });
+  const { searchWeb, resolveWebSearchConfig } = require('../utils/webSearch');
+  const webCfg = resolveWebSearchConfig(settings);
+  if (!webCfg.enabled) return fail(res, '网页搜索未开启（站点设置）', 400);
+  if (!webCfg.configured) return fail(res, '网页搜索后端未配置（请填写 API Key 或 SearXNG 地址）', 400);
+  const r = await searchWeb(query, {
+    provider: webCfg.provider,
+    apiKey: webCfg.apiKey,
+    baseUrl: webCfg.baseUrl,
+  });
   if (!r.ok) return fail(res, r.error || '搜索失败', 502);
-  return ok(res, { results: r.results, cached: !!r.cached });
+  return ok(res, { results: r.results, cached: !!r.cached, provider: r.provider || webCfg.provider });
 }));
 
 router.get('/ai/article', asyncGuard(async (req, res) => {
@@ -2741,13 +2718,20 @@ router.get('/ai/messages', async (req, res) => {
 /** 模型可用性：前端据此决定是否显示 AI 入口，以及提示"还没配模型" */
 router.get('/ai/status', async (req, res) => {
   try {
-    const { getAiConfig } = require('../utils/aiClient');
-    const ai = await getAiConfig();
+    const { getAiConfig, isLegacyModel } = require('../utils/aiClient');
+    const { isWebSearchReady } = require('../utils/webSearch');
+    const [ai, settings] = await Promise.all([getAiConfig(), getAllSettings().catch(() => ({}))]);
+    const webSearchReady = isWebSearchReady(settings);
+    const activeTools = writerToolDefsFor({ webSearch: webSearchReady });
     return ok(res, {
       ready: ai.ready,
       model: ai.ready ? ai.model : '',
+      reasoningEffort: ai.ready ? ai.reasoningEffort : '',
+      maxTokens: ai.ready ? ai.maxTokens : 0,
+      legacyModel: ai.ready ? isLegacyModel(ai.model) : false,
+      webSearchReady,
       // 工具清单随状态一起下发：面板据此渲染「可做什么」与发布确认卡片
-      tools: AI_TOOLS.map((t) => ({
+      tools: activeTools.map((t) => ({
         name: t.function.name,
         label: TOOL_POLICY[t.function.name]?.label || '',
         write: !!TOOL_POLICY[t.function.name]?.write,
@@ -2756,7 +2740,7 @@ router.get('/ai/status', async (req, res) => {
       })),
     }, 'ok');
   } catch (e) {
-    return ok(res, { ready: false, model: '' }, 'ok');
+    return ok(res, { ready: false, model: '', reasoningEffort: '', maxTokens: 0, legacyModel: false }, 'ok');
   }
 });
 
@@ -2775,10 +2759,12 @@ router.post('/ai/test', async (req, res) => {
     if (!ai.ready) return fail(res, '模型尚未配置：请填写接口地址与 API Key', 400);
     const reply = String(await chatOnce({
       messages: [{ role: 'user', content: '只回复 OK' }],
-      maxTokens: 16,
+      maxTokens: 64,
+      reasoningEffort: '',
     }) || '').trim();
     return ok(res, {
       model: ai.model,
+      reasoningEffort: ai.reasoningEffort,
       ms: Date.now() - started,
       reply: reply.slice(0, 40),
     }, '模型可用');
@@ -2966,7 +2952,9 @@ router.post('/ai/chat', async (req, res) => {
     const toolCounts = {};
     let upstreamError = null;
     const { streamChat, getAiConfig } = require('../utils/aiClient');
-    const aiCfg = await getAiConfig();
+    const { isWebSearchReady } = require('../utils/webSearch');
+    const [aiCfg, settings] = await Promise.all([getAiConfig(), getAllSettings().catch(() => ({}))]);
+    const writerTools = writerToolDefsFor({ webSearch: isWebSearchReady(settings) });
     const keep = aiCfg.ctxTurns || 24;
     let chat = trimChatMessages(messages, keep);
     if (!chat.length) {
@@ -2988,7 +2976,7 @@ router.post('/ai/chat', async (req, res) => {
     try {
       for await (const ev of streamChat({
         messages: payload,
-        tools: AI_TOOLS,
+        tools: writerTools,
         signal: ac.signal,
       })) {
         if (ev.type === 'text') send({ type: 'text', text: ev.text });

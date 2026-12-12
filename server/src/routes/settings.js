@@ -1,8 +1,10 @@
 const express = require('express');
 const { ok, fail } = require('../utils/response');
 const { getAllSettings } = require('../utils/settings');
+const { resolveAiConfig } = require('../utils/aiClient');
+const { resolveWebSearchConfig } = require('../utils/webSearch');
+const { resolveImageSearchConfig } = require('../utils/imageSearch');
 const { smtpReady } = require('../utils/notifyMail');
-const config = require('../config');
 
 const router = express.Router();
 
@@ -26,9 +28,8 @@ const SECRET_KEY_RE = /(api_key|apikey|secret_key|access_key|private_key|secret|
 router.get('/', async (req, res) => {
   try {
     const settings = await getAllSettings();
-    // 模型配置优先级与 aiModeration 保持一致：后台设置 > 服务器 .env
-    const aiKey = settings.ai_api_key || config.ai?.apiKey || '';
-    const aiBase = settings.ai_base_url || config.ai?.baseUrl || '';
+    // 统一经 aiClient.resolveAiConfig 判定模型就绪态（含 isUsableBase SSRF 防线）
+    const aiCfg = resolveAiConfig(settings);
     // 安全：含密钥的键必须在展开前剔除，否则会随公开接口下发。
     //
     // ⚠ 这里从「硬编码两个键名」改成「按名字模式过滤」。原因是硬编码的写法会**静默失效**：
@@ -43,12 +44,14 @@ router.get('/', async (req, res) => {
       if (SECRET_KEY_RE.test(k)) continue;
       safe[k] = v;
     }
-    const webKey = settings.websearch_api_key || config.websearch?.apiKey || '';
+    const webCfg = resolveWebSearchConfig(settings);
+    const imgCfg = resolveImageSearchConfig(settings);
     return ok(res, {
       ...safe,
       mail_notify: smtpReady(),
-      ai_llm_ready: !!(aiKey && /^https:\/\//i.test(String(aiBase || ''))),
-      websearch_ready: !!webKey,
+      ai_llm_ready: aiCfg.ready,
+      websearch_ready: webCfg.configured,
+      imagesearch_key_configured: imgCfg.keyConfigured,
       server_tz_offset_min: new Date().getTimezoneOffset(),
     });
   } catch (e) {

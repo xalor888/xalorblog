@@ -157,6 +157,23 @@ async function run() {
       (await run1({ ai_base_url: 'https://[::ffff:192.168.1.1]/v1' })).length === 0);
     check('ai_base_url 接受正常公网 https',
       (await run1({ ai_base_url: 'https://api.openai.com/v1' })).length === 1);
+    check('websearch_provider 支持 tavily/brave/exa/searxng 并拒绝未知值',
+      (await run1({ websearch_provider: 'brave' })).length === 1
+      && (await run1({ websearch_provider: 'exa' })).length === 1
+      && (await run1({ websearch_provider: 'searxng' })).length === 1
+      && (await run1({ websearch_provider: 'google' })).length === 0);
+    check('websearch_base_url 拒绝 http 与内网 IP，接受公网 https',
+      (await run1({ websearch_base_url: 'http://search.example.com' })).length === 0
+      && (await run1({ websearch_base_url: 'https://192.168.1.10' })).length === 0
+      && (await run1({ websearch_base_url: 'https://169.254.169.254' })).length === 0
+      && (await run1({ websearch_base_url: 'https://search.example.com' })).length === 1);
+    check('imagesearch_provider 支持 5 个值并拒绝未知值',
+      (await run1({ imagesearch_provider: 'auto' })).length === 1
+      && (await run1({ imagesearch_provider: 'openverse' })).length === 1
+      && (await run1({ imagesearch_provider: 'pexels' })).length === 1
+      && (await run1({ imagesearch_provider: 'unsplash' })).length === 1
+      && (await run1({ imagesearch_provider: 'wikimedia' })).length === 1
+      && (await run1({ imagesearch_provider: 'baidu' })).length === 0);
   }
 
   console.log('\n=== D. saveSettings：枚举与日期钳制 ===');
@@ -176,6 +193,12 @@ async function run() {
       (await run1({ home_since_date: '2026/01/01' })).length === 0);
     check('home_since_date 合法值被接受',
       (await run1({ home_since_date: '2026-01-01' })).length === 1);
+    check('ai_reasoning_effort 非法值被拒',
+      (await run1({ ai_reasoning_effort: 'ultra' })).length === 0);
+    check('ai_reasoning_effort 合法值被接受',
+      (await run1({ ai_reasoning_effort: 'medium' })).length === 1);
+    check('ai_max_tokens 扩展到 32768',
+      (await run1({ ai_max_tokens: '16384' })).length === 1 && (await run1({ ai_max_tokens: '32769' })).length === 0);
   }
 
   console.log('\n=== E0. 结构化键必须单编码落库（这次修的真缺陷） ===');

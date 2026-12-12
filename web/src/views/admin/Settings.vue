@@ -102,15 +102,23 @@
               </el-select>
               <el-input v-model="form.ai_api_key" type="password" show-password placeholder="API Key" />
             </div>
-            <el-input v-model="form.ai_base_url" placeholder="接口地址，如 https://api.deepseek.com/v1" />
-            <el-input v-model="form.ai_model" placeholder="模型名，如 deepseek-chat" />
-            <div class="ai-config-row">
+            <el-input v-model="form.ai_base_url" placeholder="接口地址，如 https://api.openai.com/v1" />
+            <el-input v-model="form.ai_model" placeholder="模型名，默认 gpt-5-mini（也支持 deepseek-reasoner / qwen-plus 等）" />
+            <p v-if="isLegacyAiModel" class="ai-legacy-hint">
+              检测到旧版模型「{{ form.ai_model }}」：现有配置仍可继续正常使用，建议在上方快捷预设中升级到主流推理模型。
+            </p>
+            <div class="ai-config-row three">
+              <el-select v-model="form.ai_reasoning_effort" placeholder="推理强度（默认不传）" clearable class="ai-temp">
+                <el-option label="轻度 · low（更快更省）" value="low" />
+                <el-option label="均衡 · medium（推荐）" value="medium" />
+                <el-option label="深度 · high（复杂任务）" value="high" />
+              </el-select>
               <el-select v-model="form.ai_temperature" placeholder="创意程度" clearable class="ai-temp">
                 <el-option label="保守 · 稳定可预测" value="0.3" />
                 <el-option label="平衡 · 推荐" value="0.7" />
                 <el-option label="发散 · 更有创意" value="1.2" />
               </el-select>
-              <el-input v-model="form.ai_max_tokens" placeholder="单次回复上限 256-8192，默认 4096" />
+              <el-input v-model="form.ai_max_tokens" placeholder="输出上限 256-32768，默认 4096" />
             </div>
             <div class="ai-config-row">
               <el-input v-model="form.ai_ctx_chars" placeholder="正文字数上限 1000-100000，默认 20000" />
@@ -148,13 +156,53 @@
                 {{ websearchReady ? '已配置搜索服务' : '未配置搜索服务' }}
               </span>
             </div>
+            <el-select v-model="form.websearch_provider" placeholder="选择搜索后端" class="ai-preset">
+              <el-option
+                v-for="p in WEBSEARCH_PROVIDERS"
+                :key="p.value"
+                :label="p.label"
+                :value="p.value"
+              />
+            </el-select>
+            <el-input
+              v-if="form.websearch_provider === 'searxng'"
+              v-model="form.websearch_base_url"
+              placeholder="自建 SearXNG 地址，如 https://search.example.com（需开启 format=json，仅支持 https）"
+            />
             <el-input
               v-model="form.websearch_api_key"
               type="password"
               show-password
-              placeholder="Tavily API Key（tavily.com 免费申请，留空表示不修改）"
+              :placeholder="websearchKeyPlaceholder"
             />
-            <p class="field-hint">开启后，前台「问这篇」与后台写作助手可在需要时联网搜索（消耗 Tavily 配额）</p>
+            <p class="field-hint">{{ websearchHint }}</p>
+          </div>
+        </el-form-item>
+        <el-form-item label="搜图图库">
+          <div class="ai-config">
+            <div class="ai-config-row">
+              <el-select v-model="form.imagesearch_provider" placeholder="选择搜图来源" class="ai-preset">
+                <el-option
+                  v-for="p in IMAGESEARCH_PROVIDERS"
+                  :key="p.value"
+                  :label="p.label"
+                  :value="p.value"
+                />
+              </el-select>
+              <span class="ai-status" :class="{ on: imagesearchReady }">
+                {{ imagesearchStatusText }}
+              </span>
+            </div>
+            <el-input
+              v-if="imagesearchNeedsKey"
+              v-model="form.imagesearch_api_key"
+              type="password"
+              show-password
+              :placeholder="imagesearchKeyPlaceholder"
+            />
+            <p class="field-hint">
+              支持中文与英文搜图，结果强制附带许可协议、作者与来源页；若 Pexels / Unsplash 未填 Key 将自动降级至免 Key 图库（Openverse → Wikimedia）
+            </p>
           </div>
         </el-form-item>
         <el-form-item label="友链审核">
@@ -458,16 +506,65 @@ onMounted(() => window.addEventListener('beforeunload', onBeforeUnload));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload));
 const isMobile = useIsMobile();
 
-/** 网页搜索是否可用：后台 settings 接口下发 websearch_ready（含 env 回落判定），
- *  本次会话刚填过 Key 时也算就绪（Key 不回显，保存前无法从服务端确认） */
-const websearchReady = computed(() => !!(form.value.websearch_ready || form.value.websearch_api_key));
+/** 网页搜索后端选项 */
+const WEBSEARCH_PROVIDERS = [
+  { value: 'tavily', label: 'Tavily（AI 搜索 API）', keyPlaceholder: 'Tavily API Key（tavily.com 申请，留空表示不修改）', hint: '开启后前台「问这篇」与写作助手可联网查证；未配置 Key 时模型不会看到搜索工具' },
+  { value: 'brave', label: 'Brave Search API', keyPlaceholder: 'Brave Search API Key（X-Subscription-Token，留空表示不修改）', hint: '使用 Brave Search 官方 Web Search API；未配置 Key 时模型不会看到搜索工具' },
+  { value: 'exa', label: 'Exa Search API', keyPlaceholder: 'Exa API Key（exa.ai 申请，留空表示不修改）', hint: '使用 Exa 语义检索 API；未配置 Key 时模型不会看到搜索工具' },
+  { value: 'searxng', label: '自建 SearXNG（免第三方账号）', keyPlaceholder: '可选：Bearer 鉴权 Token（无鉴权可留空）', hint: '指向自建 SearXNG 实例（需 https 且非内网 IP，并开启 format=json）；无需注册第三方搜索账号' },
+];
 
-/** 快捷预设：选服务商 → 自动填接口地址和模型名（API Key 仍需自己填） */
+/** 搜图图库选项 */
+const IMAGESEARCH_PROVIDERS = [
+  { value: 'auto', label: '自动 · Openverse 优先，Wikimedia 兜底（免 Key 推荐）' },
+  { value: 'openverse', label: 'Openverse（免 Key，CC 许可图库）' },
+  { value: 'pexels', label: 'Pexels（免费 Key，缺 Key 自动降级免 Key）' },
+  { value: 'unsplash', label: 'Unsplash（免费 Key，缺 Key 自动降级免 Key）' },
+  { value: 'wikimedia', label: 'Wikimedia Commons（免 Key，CC 许可）' },
+];
+
+const LEGACY_MODEL_NAMES = ['gpt-4o-mini', 'gpt-3.5-turbo', 'gpt-4-turbo', 'gpt-4', 'moonshot-v1-8k', 'moonshot-v1-32k'];
+const isLegacyAiModel = computed(() => {
+  const m = String(form.value.ai_model || '').trim().toLowerCase();
+  if (!m) return false;
+  return LEGACY_MODEL_NAMES.some((old) => m === old || m.startsWith(`${old}-`));
+});
+
+const currentWebsearchMeta = computed(() => (
+  WEBSEARCH_PROVIDERS.find((p) => p.value === (form.value.websearch_provider || 'tavily')) || WEBSEARCH_PROVIDERS[0]
+));
+const websearchKeyPlaceholder = computed(() => currentWebsearchMeta.value.keyPlaceholder);
+const websearchHint = computed(() => currentWebsearchMeta.value.hint);
+
+/** 网页搜索是否可用：SearXNG 看 https 地址；API 类看服务端下发 websearch_ready 或本次新填的 Key */
+const websearchReady = computed(() => {
+  if (form.value.websearch_provider === 'searxng') {
+    return /^https:\/\/[^\s]+$/i.test(String(form.value.websearch_base_url || '').trim());
+  }
+  return !!(form.value.websearch_ready || form.value.websearch_api_key);
+});
+
+const imagesearchNeedsKey = computed(() => ['pexels', 'unsplash'].includes(form.value.imagesearch_provider));
+const imagesearchHasKey = computed(() => !!(form.value.imagesearch_key_configured || form.value.imagesearch_api_key));
+const imagesearchReady = computed(() => !imagesearchNeedsKey.value || imagesearchHasKey.value);
+const imagesearchStatusText = computed(() => {
+  if (!imagesearchNeedsKey.value) return '免 Key 可用';
+  return imagesearchHasKey.value ? '已配置 Key' : '未配 Key（自动降级）';
+});
+const imagesearchKeyPlaceholder = computed(() => (
+  form.value.imagesearch_provider === 'unsplash'
+    ? 'Unsplash Access Key（留空表示不修改；缺 Key 将降级到免 Key 图库）'
+    : 'Pexels API Key（留空表示不修改；缺 Key 将降级到免 Key 图库）'
+));
+
+/** 快捷预设：选服务商 → 自动填接口地址、主流模型名与推荐推理参数（API Key 仍需自己填） */
 const AI_PRESETS = [
-  { name: 'DeepSeek（推荐）', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  { name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-  { name: '通义千问', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  { name: 'Moonshot Kimi', base: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+  { name: 'OpenAI（默认推理 · gpt-5-mini）', base: 'https://api.openai.com/v1', model: 'gpt-5-mini', reasoning: 'medium' },
+  { name: 'DeepSeek 推理（deepseek-reasoner）', base: 'https://api.deepseek.com/v1', model: 'deepseek-reasoner', reasoning: '' },
+  { name: 'DeepSeek 对话（deepseek-chat）', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat', reasoning: '' },
+  { name: 'Google Gemini（gemini-2.5-flash）', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', reasoning: 'medium' },
+  { name: '通义千问（qwen-plus）', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', reasoning: '' },
+  { name: 'OpenRouter（openai/gpt-5-mini）', base: 'https://openrouter.ai/api/v1', model: 'openai/gpt-5-mini', reasoning: 'medium' },
 ];
 const presetPick = ref('');
 
@@ -476,6 +573,7 @@ function applyPreset(name) {
   if (!p) return;
   form.value.ai_base_url = p.base;
   form.value.ai_model = p.model;
+  form.value.ai_reasoning_effort = p.reasoning || '';
   presetPick.value = name;
 }
 
@@ -806,6 +904,7 @@ async function save() {
     // 密钥不回显：保存后立刻清掉表单里的明文，避免残留在内存里被再次提交
     if (form.value.ai_api_key) form.value.ai_api_key = '';
     if (form.value.websearch_api_key) form.value.websearch_api_key = '';
+    if (form.value.imagesearch_api_key) form.value.imagesearch_api_key = '';
     // 前台站点数据有 60s 缓存：保存后主动失效并刷新，前台立即生效
     const site = useSiteStore();
     site.loaded = false;
@@ -1202,6 +1301,16 @@ onMounted(async () => {
   margin: 0 0 2px;
   font-size: 0.78rem;
   color: var(--text-3);
+}
+
+.ai-legacy-hint {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .ai-config-row {

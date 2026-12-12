@@ -43,10 +43,12 @@ const DEFAULT_SETTINGS = {
   ai_base_url: '',
   ai_model: '',
   ai_api_key: '',
-  // AI 生成参数：留空用内置默认（temperature 0.7 / max_tokens 4096）。
-  // 与主流 Agent 产品一致的可调项：温度越低越稳、越高越发散；max_tokens 封顶单次输出。
+  // AI 生成参数：留空用内置默认（temperature 0.7 / max_tokens 4096 / reasoning_effort 不传）。
+  // 与主流 Agent 产品一致的可调项：温度越低越稳、越高越发散；max_tokens 封顶单次输出；
+  // reasoning_effort 供推理模型（如 gpt-5-mini / o4-mini）控制思考强度（low / medium / high）。
   ai_temperature: '',
   ai_max_tokens: '',
+  ai_reasoning_effort: '',
   // 自定义写作助手人设：留空用内置提示词；填了则替换「角色与文风」层，
   // 工具说明与文章上下文始终保留（那是功能正确性的底线，自定义不动它）。
   ai_system_prompt: '',
@@ -60,11 +62,17 @@ const DEFAULT_SETTINGS = {
   ai_price_input_per_m: '',
   ai_price_output_per_m: '',
   ai_price_currency: 'USD',
-  // 网页搜索（Tavily）：AI 助手的 search_web 工具数据源。
+  // 网页搜索（可插拔：tavily / brave / exa / searxng）：AI 助手的 search_web 工具数据源。
   // websearch_api_key 是敏感字段：公开接口不下发、设置导出剔除，后台只显示「是否已配置」。
+  // websearch_base_url 供自建 SearXNG 使用（必须 https 且拒绝内网 IP）。
   websearch_enabled: false,
   websearch_provider: 'tavily',
   websearch_api_key: '',
+  websearch_base_url: '',
+  // 图片搜索（支持 auto / openverse / pexels / unsplash / wikimedia）：
+  // 默认 auto 走免 Key 图库；imagesearch_api_key 仅 Pexels / Unsplash 可选填写（敏感字段，不下发/不导出）。
+  imagesearch_provider: 'auto',
+  imagesearch_api_key: '',
   // 全站是否允许复制正文/选中文字。默认允许（单篇可用 articles.allow_copy 覆盖）
   allow_copy: true,
   // RSS 默认仅摘要。全文会绕过文章详情的传输加密，须站长显式打开。
@@ -276,14 +284,22 @@ async function saveSettings(entries) {
       }
       if (raw.length < 8 || raw.length > 300) continue;
     }
-    // AI 生成参数：数值范围钳制（温度 0-2，输出上限 256-8192）
+    // AI 生成参数：数值范围钳制（温度 0-2，输出上限 256-32768，推理强度 low/medium/high）
     if (key === 'ai_temperature' && raw) {
       const t = Number(raw);
       if (!Number.isFinite(t) || t < 0 || t > 2) { reject(key, 'temperature 需要在 0–2 之间'); continue; }
     }
     if (key === 'ai_max_tokens' && raw) {
       const n = parseInt(raw, 10);
-      if (!Number.isFinite(n) || n < 256 || n > 8192) { reject(key, 'max tokens 需要在 256–8192 之间'); continue; }
+      if (!Number.isFinite(n) || n < 256 || n > 32768) { reject(key, 'max tokens 需要在 256–32768 之间'); continue; }
+    }
+    if (key === 'ai_reasoning_effort' && raw) {
+      const eff = String(raw).trim().toLowerCase();
+      if (!['low', 'medium', 'high'].includes(eff)) {
+        reject(key, 'reasoning effort 只能留空或填 low / medium / high');
+        continue;
+      }
+      value = eff;
     }
     if (key === 'ai_system_prompt' && raw.length > 3000) { reject(key, '人设最多 3000 字'); continue; }
     // 网页搜索密钥：与 ai_api_key 同一套「空值=不修改、__CLEAR__=删除」的约定
@@ -295,9 +311,38 @@ async function saveSettings(entries) {
       }
       if (raw.length < 8 || raw.length > 300) continue;
     }
-    if (key === 'websearch_provider' && !['tavily'].includes(String(raw).trim())) {
-      reject(key, '搜索服务商目前只支持 tavily');
-      continue;
+    if (key === 'websearch_provider') {
+      const p = String(raw).trim().toLowerCase();
+      if (!['tavily', 'brave', 'exa', 'searxng'].includes(p)) {
+        reject(key, '搜索服务商只能是 tavily / brave / exa / searxng');
+        continue;
+      }
+      value = p;
+    }
+    // SearXNG 实例地址：与 ai_base_url 同一条 SSRF 防线（强制 https + 拒绝私有/保留 IP）
+    if (key === 'websearch_base_url' && raw) {
+      if (!/^https:\/\/[^\s]+$/i.test(raw)) { reject(key, 'SearXNG 地址必须是 https'); continue; }
+      if (isPrivateUrl(raw)) {
+        reject(key, 'SearXNG 地址不能指向内网/保留地址');
+        continue;
+      }
+    }
+    // 图片搜索后端与可选密钥（与 websearch_api_key 同一套密钥清除约定）
+    if (key === 'imagesearch_provider') {
+      const p = String(raw).trim().toLowerCase();
+      if (!['auto', 'openverse', 'pexels', 'unsplash', 'wikimedia'].includes(p)) {
+        reject(key, '搜图来源只能是 auto / openverse / pexels / unsplash / wikimedia');
+        continue;
+      }
+      value = p;
+    }
+    if (key === 'imagesearch_api_key') {
+      if (!raw || /^\*+$/.test(raw)) continue;
+      if (raw === '__CLEAR__') {
+        clears.push(key);
+        continue;
+      }
+      if (raw.length < 8 || raw.length > 300) continue;
     }
     // AI 上下文参数：正文 1000-100000 字、历史 6-200 轮。
     // 上限对齐现代长上下文模型（百万 token 级）：10 万中文字 ≈ 5-10 万 token，占比个位数。

@@ -653,11 +653,14 @@ console.log('\n【设置的脏状态判定：改回原值要自动变干净，�
   // 卸载时要摘掉监听，否则离开页面后还挂着
   ok('卸载时摘掉 beforeunload', /removeEventListener\('beforeunload'/.test(st));
 
-  // 设置项与界面控件的对应关系：websearch_provider 后端只允许 tavily 一种值，
-  // 所以不给选择器是合理的 —— 但它必须仍在后端白名单里被校验着
+  // 设置项与界面控件的对应关系：websearch_provider / imagesearch_provider 均须在后端白名单里校验
   const se = read('../../server/src/utils/settings.js');
-  ok('websearch_provider 有白名单校验', /websearch_provider[\s\S]{0,80}\[\s*'tavily'\s*\]/.test(se),
-     (se.match(/websearch_provider[^\n]*/) || [''])[0].slice(0, 50));
+  ok('websearch_provider 有白名单校验',
+    /websearch_provider[\s\S]{0,120}\[\s*'tavily'\s*,\s*'brave'\s*,\s*'exa'\s*,\s*'searxng'\s*\]/.test(se),
+    (se.match(/websearch_provider[^\n]*/) || [''])[0].slice(0, 50));
+  ok('imagesearch_provider 有白名单校验',
+    /imagesearch_provider[\s\S]{0,120}\[\s*'auto'\s*,\s*'openverse'\s*,\s*'pexels'\s*,\s*'unsplash'\s*,\s*'wikimedia'\s*\]/.test(se),
+    (se.match(/imagesearch_provider[^\n]*/) || [''])[0].slice(0, 50));
 }
 
 console.log('\n【站点设置：33 个字段，改坏了要有一键回到上次保存的出口】');

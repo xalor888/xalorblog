@@ -140,19 +140,30 @@ module.exports = {
       return salt || 'xalor-content-v1';
     })(),
   },
-  // AI 评论审核（可选）：本地规则引擎默认开启；
-  // 配置 AI_API_KEY / AI_BASE_URL / AI_MODEL 后启用 LLM 深度二判（兼容 OpenAI Chat Completions）
+  // AI 模型与评论审核（可选）：本地规则引擎默认开启；
+  // 配置 AI_API_KEY / AI_BASE_URL / AI_MODEL 后启用 LLM（兼容 OpenAI Chat Completions）
   ai: {
     enabled: process.env.AI_MODERATION !== 'false',
     apiKey: process.env.AI_API_KEY || '',
     baseUrl: process.env.AI_BASE_URL || 'https://api.openai.com/v1',
-    model: process.env.AI_MODEL || 'gpt-4o-mini',
+    model: process.env.AI_MODEL || 'gpt-5-mini',
+    reasoningEffort: String(process.env.AI_REASONING_EFFORT || '').trim().toLowerCase(),
+    maxTokens: process.env.AI_MAX_TOKENS || '',
+    temperature: process.env.AI_TEMPERATURE || '',
     // 本地规则评分阈值：≥ rejectScore 直接拒绝；≥ pendingScore 强制待审
     rejectScore: Number(process.env.AI_REJECT_SCORE || 60),
     pendingScore: Number(process.env.AI_PENDING_SCORE || 30),
   },
-  // 网页搜索（Tavily，可选）：后台设置的 websearch_api_key 留空时回落此值
+  // 网页搜索（可选，支持 tavily / brave / exa / searxng）：后台留空时回落此值
   websearch: {
+    provider: String(process.env.WEBSEARCH_PROVIDER || 'tavily').trim().toLowerCase(),
     apiKey: process.env.WEBSEARCH_API_KEY || '',
+    baseUrl: String(process.env.WEBSEARCH_BASE_URL || '').trim(),
+  },
+  // 图片搜索（可选，支持 auto / openverse / pexels / unsplash / wikimedia）：
+  // 默认 auto 走免 Key 的 Openverse → Wikimedia；Pexels/Unsplash 缺 Key 时自动降级
+  imagesearch: {
+    provider: String(process.env.IMAGESEARCH_PROVIDER || 'auto').trim().toLowerCase(),
+    apiKey: process.env.IMAGESEARCH_API_KEY || '',
   },
 };

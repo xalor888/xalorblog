@@ -134,8 +134,8 @@ async function run() {
   check('路由里有 SECRET_KEY_RE 常量', !!m);
   const re = new RegExp(m[1], 'i');
   const filtered = Object.keys(DEFAULT_SETTINGS).filter((k) => re.test(k)).sort();
-  check('默认设置里恰好只有 ai_api_key 与 websearch_api_key 被过滤（零误伤）',
-    JSON.stringify(filtered) === JSON.stringify(['ai_api_key', 'websearch_api_key']),
+  check('默认设置里恰好只有 ai_api_key / imagesearch_api_key / websearch_api_key 被过滤（零误伤）',
+    JSON.stringify(filtered) === JSON.stringify(['ai_api_key', 'imagesearch_api_key', 'websearch_api_key']),
     filtered.join(', '));
   check('且确实是按模式过滤而不是逐键解构（防回退）',
     /SECRET_KEY_RE\.test\(k\)/.test(src) && !/ai_api_key: _k1/.test(src));
@@ -166,6 +166,14 @@ console.log('\n=== C. 就绪标记：只表达"配好没"，不含密钥 ===');
     const d4 = (await callRoute()).body.data;
     check('什么都没配 → 两个 ready 都是 false',
       d4.ai_llm_ready === false && d4.websearch_ready === false);
+
+    fakeSettings = { websearch_provider: 'searxng', websearch_base_url: 'https://search.example.com' };
+    const d5 = (await callRoute()).body.data;
+    check('SearXNG 配公网 https 地址 → 免 key 即 websearch_ready 为 true', d5.websearch_ready === true);
+
+    fakeSettings = { websearch_provider: 'searxng', websearch_base_url: 'https://192.168.1.5' };
+    const d6 = (await callRoute()).body.data;
+    check('SearXNG 填私网 IP → websearch_ready 为 false', d6.websearch_ready === false);
   }
 
   console.log('\n=== D. 其他系统字段 ===');
