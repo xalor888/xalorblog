@@ -18,12 +18,23 @@
     <link rel="manifest" href="/manifest.json" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Xalor的小站" />
-    <!-- 页面级 CSP：仅允许同源脚本（无 unsafe-inline —— 主题初始化已移至外部文件）。
-         注意：frame-ancestors 不能通过 meta CSP 生效；生产反向代理必须在 HTTP 响应头中
-         下发 `Content-Security-Policy: frame-ancestors 'none'`（并建议同时下发 X-Frame-Options: DENY）。 -->
+    <!-- 页面级 CSP：只允许同源脚本 + 阿里云 ESA 回源时注入的 RUM 脚本（无 unsafe-inline，
+         主题初始化已移至外部文件）。ESA 会在回源 HTML 的 head 最前面插入一个指向
+         rjsprbi.myalicdn.com 的 rum_common.js 标签，该脚本再向
+         rumtc.myalicdn.com 发 POST；两者都必须按**域名**放行，
+         否则浏览器控制台报 CSP 拦截（脚本不执行，RUM 数据全丢）。ESA 的注入是边缘改写的，
+         源站无法给它加 nonce，也没有可用的 integrity，所以这里只能放行这两个具体域名。
+         注意：注释里**不要**写出完整的外链 script 标签 —— ESA 的注入器会据此判定
+         「页面已经引用了它」而跳过注入（实测写进去之后 60+ 次采样 0 次注入）。
+         connect-src 用 *.myalicdn.com / *.ialicdn.com 而不是单个 rumtc 主机：manage
+         接口每次会话会下发**动态**的 report 主机（如 rumdc-hz.myalicdn.com）与探测图
+         （rumprbjs-sp.ialicdn.com），写死一个主机必然漏。script-src 仍是精确主机。 -->
+    <!-- 注意：frame-ancestors 不能通过 meta CSP 生效；生产反向代理必须在 HTTP 响应头中
+         下发 `Content-Security-Policy: frame-ancestors 'none'`（并建议同时下发 X-Frame-Options: DENY）。
+         响应头与这里必须保持一致，门禁见 server/test/deployScripts.test.js。 -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' https://rjsprbi.myalicdn.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn https://*.myalicdn.com https://*.ialicdn.com; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <!-- Open Graph：首页社交分享 -->
     <meta property="og:type" content="website" />

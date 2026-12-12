@@ -17,6 +17,7 @@
 | `xalor-blog.service` | Linux systemd 服务单元：Node 常驻 + 崩溃自动重启 + 最小权限用户 |
 | `backup.sh` | 数据备份脚本：数据库（mysqldump）+ 上传文件 + 配置模板，保留最近 14 份 |
 | `nginx.conf.example` | Nginx 静态站点、安全响应头与本机 API 反代示例 |
+| `deploy.sh` | 本机一键部署（构建 → 快照 → rsync → migrate → restart → 漂移校验） |
 
 ## backup.sh 用法
 
@@ -140,6 +141,36 @@ curl -s  https://blog.xalor.cn/sitemap.xml | grep -c '#/notes'  # 应为 0
 ```
 
 
+## CI 部署（GitHub Actions）
+
+`.github/workflows/deploy.yml`：push 到 `main` → 构建 → SSH 部署；每天 01:17 UTC 再跑一次
+**只读**的线上漂移检查（`server/scripts/check-deploy-drift.js`）。
+
+需要先在仓库配好 secrets（`gh secret list -R xalor888/xalorblog` 确认，当前为空）：
+
+| secret | 说明 |
+|---|---|
+| `DEPLOY_HOST` | 服务器地址 |
+| `DEPLOY_USER` | SSH 用户（需要能 `sudo`） |
+| `DEPLOY_SSH_KEY` | 私钥全文（ed25519），对应服务器 `authorized_keys` |
+| `DEPLOY_PORT` | 可选，默认 22 |
+| `DEPLOY_PATH` | 可选，默认 `/opt/xalorblog` |
+| `DEPLOY_KNOWN_HOSTS` | 可选；缺省时用 `ssh-keyscan` 现场取 |
+
+缺 secret 时 deploy job **不会失败**：它输出 `::notice` 并跳过 —— 避免「CI 看起来全绿，
+其实什么都没部署」。部署 job 只在 `push main` 或手动勾选 `deploy` 时进入，PR 永远拿不到私钥。
+
+没有 CI 凭据时用本地脚本，它复用 `~/.ssh/config` 里已有的 Host：
+
+```bash
+./deploy/deploy.sh                 # 构建 + 部署 + 漂移校验
+./deploy/deploy.sh --skip-build    # 直接用现有 web/dist
+node server/scripts/check-deploy-drift.js --assert   # 只查「线上是否落后」，有差异 exit 1
+```
+
+漂移判据是**内容**不是时间：入口资源清单、同名资源 sha256、线上 CSP 覆盖仓库策略，三项全等
+才算「线上 == dist」。只发 GET，不打印任何密钥。
+
 ## 前置 CDN / 边缘加速（以阿里云 ESA 为例）
 
 站点安全（PoW 通行证、请求签名、限流、IP 信誉封禁）全部在应用层自建，不依赖任何厂商；
@@ -172,6 +203,44 @@ Cloudflare、阿里云 ESA/DCDN、腾讯 EdgeOne 都可替换。接入前请先�
 安全中心 → WAF 防护设置（或 `.env` 的 `TRUSTED_IPS`，支持 CIDR）。白名单 IP **不记信誉分、
 不会被自动封禁** —— ESA 自身的健康检查与漏洞扫描也会回源，不加白名单有可能把边缘节点
 打成封禁，进而整片 403。
+
+**4. ESA 的 RUM 注入与 CSP 必须互相放行**
+
+ESA 会在回源 HTML 的 `<head>` 最前面插入一段监控脚本（不是源站代码，`curl` 看不到稳定复现，
+取决于边缘节点与 UA）：
+
+```html
+<script src="https://rjsprbi.myalicdn.com/rum_common.js"></script>
+```
+
+该脚本再向 `https://rumtc.myalicdn.com/v1/common/manage` 发 POST。站点 CSP 若仍是
+`script-src 'self'`，浏览器会拒绝执行它 —— 表现为控制台一条 CSP 拦截、RUM 数据全丢，
+而**页面本身看起来完全正常**，所以很难发现。
+
+为什么不用 nonce / hash：注入发生在**边缘、在源站响应之后**，源站既拿不到也改不了那段 HTML，
+nonce 无从下发；脚本内容由厂商更新，hash 会漂移。所以只能按域名放行这两个具体来源：
+
+```
+script-src  'self' https://rjsprbi.myalicdn.com
+connect-src 'self' https://v1.hitokoto.cn https://*.myalicdn.com https://*.ialicdn.com
+```
+
+`connect-src` 为什么用子域通配而不是写死 `rumtc.myalicdn.com`：RUM 脚本启动后先 POST
+`rumtc.myalicdn.com/v1/common/manage`，该接口**每次会话返回不同的**上报主机
+（实测 `rumdc-hz.myalicdn.com`）与探测图地址（`rumprbjs-sp.ialicdn.com`）。写死一个主机
+必然漏掉其余，表现是「脚本跑了、数据仍丢一部分」。`script-src` 保持精确主机：
+只有那一个脚本文件需要被执行，没有理由放宽。
+
+> 另外注意：入口 HTML 的**注释里不要写出完整的外链 `<script src="...">`**。ESA 的注入器
+> 看到页面已含该标签就会跳过注入（实测写进注释后 60+ 次采样 0 次注入）。注释用域名 + 文件名
+> 描述即可，`server/test/cspRum.test.js` 有对应断言。
+
+`web/index.html`、`web/home.html` 的 meta CSP 与 `nginx.conf.example` 的六条响应头已经改成这个值；
+`server/test/cspRum.test.js` 锁住「两站一致、只放行这两个域名、没有 unsafe-inline/eval/通配」，
+`server/scripts/check-deploy-drift.js` 会在部署后比对线上响应头是否与仓库一致。
+
+> 不想放行第三方脚本时，另一条路是在 ESA 控制台关掉该 RUM 注入；只改 CSP 一处不够，
+> 反代和 meta 是两份配置，必须同时改（上面的门禁就是为了防止只改一份）。
 
 ### B. ESA 控制台配置清单
 

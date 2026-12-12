@@ -28,6 +28,9 @@ const backup = fs.readFileSync(path.join(DEPLOY, 'backup.sh'), 'utf8');
 const unit = fs.readFileSync(path.join(DEPLOY, 'xalor-blog.service'), 'utf8');
 const nginxExample = fs.readFileSync(path.join(DEPLOY, 'nginx.conf.example'), 'utf8');
 const { isImmutableAsset, isNoStore, hitRatio } = require('../scripts/lib/cacheRules');
+const {
+  assetsFromHtml, assetDrift, contentDrift, cspCovers, sha256,
+} = require('../scripts/lib/deployDrift');
 
 console.log('=== A. backup.sh 的防护 ===');
 ok('有 set -euo pipefail（任一命令失败就停）', /set -euo pipefail/.test(backup));
@@ -148,6 +151,107 @@ console.log('\n=== G. 部署流程必须跑 migrate（server.js 不会自动跑�
     '若以后改成自动迁移，这条断言要跟着改，并确认迁移失败会阻止启动');
   ok('自检：把 migrate 行删掉，判据会红',
     !/node src\/migrate\.js/.test(deployBlock.replace(/node src\/migrate\.js/g, '')));
+}
+
+console.log('\n=== H. 部署自动化：workflow 与漂移检查脚本 ===');
+{
+  const WORKFLOWS = path.join(__dirname, '..', '..', '.github', 'workflows');
+  const deployYml = fs.readFileSync(path.join(WORKFLOWS, 'deploy.yml'), 'utf8');
+  const driftScript = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'check-deploy-drift.js'), 'utf8');
+
+  ok('deploy.yml 存在且在 push main 时触发', /branches:\s*\[main\]/.test(deployYml));
+  ok('deploy job 只在 push main 或手动确认时跑（PR 拿不到私钥）',
+    /github\.event_name == 'push'/.test(deployYml)
+    && /github\.event_name == 'workflow_dispatch'/.test(deployYml));
+  ok('有定时 drift 检查（没人部署时也能报线上落后）',
+    /schedule:/.test(deployYml) && /cron:/.test(deployYml));
+  ok('缺少 secrets 时跳过而不是假装成功',
+    /ready=false/.test(deployYml) && /::notice/.test(deployYml));
+  ok('rsync 带 --rsync-path="sudo rsync"（目标目录 root:www-data 0750）',
+    /--rsync-path="sudo rsync"/.test(deployYml));
+  ok('rsync 排除 .env / node_modules / uploads（不覆盖生产凭据与用户数据）',
+    /--exclude node_modules --exclude \.env --exclude uploads/.test(deployYml));
+  ok('迁移排在 restart 之前（server.js 不会自动 migrate）',
+    deployYml.indexOf('src/migrate.js') > -1
+    && deployYml.indexOf('src/migrate.js') < deployYml.indexOf('systemctl restart xalor-blog'));
+  ok('部署后有漂移断言（--assert）', /check-deploy-drift\.js --assert/.test(deployYml));
+  ok('部署前打快照到 /var/backups/xalor/releases', /releases\/pre-/.test(deployYml));
+  ok('CI 也安装 nginx 站点配置（rsync 到 /opt 覆盖不到 /etc/nginx）',
+    /nginx-site\.conf/.test(deployYml) && /nginx -s reload/.test(deployYml));
+  ok('SSH 私钥写在 step 里而不是仓库（用 secrets.DEPLOY_SSH_KEY）',
+    /secrets\.DEPLOY_SSH_KEY/.test(deployYml) && !/BEGIN OPENSSH PRIVATE KEY/.test(deployYml));
+  ok('健康检查走本机 127.0.0.1:3000（源站直连 443 会被 444）',
+    /http:\/\/127\.0\.0\.1:3000\/api\/health\/ready/.test(deployYml));
+
+  ok('drift 脚本默认只读、--assert 才非零退出',
+    /--assert/.test(driftScript) && /ASSERT/.test(driftScript));
+  ok('drift 脚本对资源做字节比对（不是看 mtime）', /sha256/.test(driftScript));
+  ok('drift 脚本校验线上 CSP 覆盖仓库策略', /cspCovers/.test(driftScript));
+  ok('drift 脚本用浏览器 UA（ESA 只对浏览器注入 RUM）', /Mozilla\/5\.0/.test(driftScript));
+  ok('drift 脚本不打印任何密钥', !/DEPLOY_SSH_KEY|\.env\b/.test(driftScript.replace(/\.env\.example/g, '')));
+
+  const localDeploy = fs.readFileSync(path.join(DEPLOY, 'deploy.sh'), 'utf8');
+  let deploySyntaxOk = true, deployMsg = '';
+  try {
+    execFileSync('bash', ['-n', path.join(DEPLOY, 'deploy.sh')], { stdio: 'pipe' });
+  } catch (e) {
+    deploySyntaxOk = false;
+    deployMsg = String(e.stderr || e.message).slice(0, 120);
+  }
+  ok('deploy/deploy.sh 通过 bash -n', deploySyntaxOk, deployMsg);
+  ok('本地部署脚本有 set -euo pipefail', /set -euo pipefail/.test(localDeploy));
+  // 用 "log \"0/6" 这个执行位置判断：注释里也出现了「构建 web」字样，
+  // 按子串找会误判（第一版就踩了）。
+  const sshStep = localDeploy.search(/log "0\/6/);
+  const buildStep = localDeploy.search(/log "1\/6/);
+  ok('本地部署脚本先验证 SSH 再构建（失败顺序不误导）',
+    sshStep > -1 && buildStep > -1 && sshStep < buildStep);
+  ok('本地部署脚本迁移在 restart 之前',
+    localDeploy.indexOf('src/migrate.js') < localDeploy.indexOf('systemctl restart xalor-blog'));
+  ok('本地部署脚本排除 .env / node_modules / uploads',
+    /--exclude node_modules --exclude \.env --exclude uploads/.test(localDeploy));
+  ok('本地部署脚本不把密码写进命令行', !/DB_PASSWORD=\S/.test(localDeploy));
+  ok('本地部署脚本最后跑漂移断言', /check-deploy-drift\.js --assert/.test(localDeploy));
+  // 反代配置在 /etc/nginx，rsync 到 /opt 覆盖不到 —— 这是「dist 换了、CSP 头还是旧的」
+  // 的真实来源，所以部署脚本必须显式安装它。
+  ok('本地部署脚本安装 nginx 站点配置并 reload',
+    /nginx-site\.conf/.test(localDeploy) && /nginx -s reload/.test(localDeploy));
+  ok('nginx 配置语法失败时不 reload（不把站点打挂）',
+    /nginx -t"\s*\|\|\s*die/.test(localDeploy));
+
+  const siteConf = fs.readFileSync(path.join(DEPLOY, 'nginx-site.conf'), 'utf8');
+  const metaCsp = require('../scripts/lib/deployDrift')
+    .cspFromHtml(fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'index.html'), 'utf8'));
+  const siteHeaders = [...siteConf.matchAll(/add_header Content-Security-Policy "([^"]+)"/g)].map((m) => m[1]);
+  ok(`nginx-site.conf 有 ${siteHeaders.length} 条 CSP（两个 server × 2 处）`, siteHeaders.length === 4,
+    `实际 ${siteHeaders.length}`);
+  ok('nginx-site.conf 的每条 CSP = 入口 meta + frame-ancestors',
+    siteHeaders.every((h) => h === `${metaCsp}; frame-ancestors 'none'`));
+  ok('nginx-site.conf 不含源站校验密钥（它在 snippets 里，不入库）',
+    !/X-Origin-Verify != "[0-9a-f]{16,}"/.test(siteConf));
+
+  // 自检：判据对「落后 / 一致 / 资源改名」三种情况都要判对
+  const local = assetsFromHtml('<script src="/assets/index-AAA.js"></script><link href="/assets/x-BBB.css">');
+  ok('自检：能解析入口资源', local.join(',') === '/assets/index-AAA.js,/assets/x-BBB.css');
+  ok('自检：资源一致时无差异',
+    assetDrift(local, local).missingInLive.length === 0);
+  const renamed = assetDrift(local, ['/assets/index-CCC.js', '/assets/x-BBB.css']);
+  ok('自检：线上还是旧 hash 会被判为落后',
+    renamed.missingInLive.join() === '/assets/index-AAA.js'
+    && renamed.extraInLive.join() === '/assets/index-CCC.js');
+  ok('自检：同名资源字节不同会被判为落后',
+    contentDrift([{ path: '/assets/a.js', sha256: sha256('new') }],
+      [{ path: '/assets/a.js', sha256: sha256('old') }]).changed.length === 1);
+  ok('自检：线上缺资源会被判为落后',
+    contentDrift([{ path: '/assets/a.js', sha256: sha256('new') }], []).missing.length === 1);
+
+  const base = "default-src 'self'; script-src 'self' https://rjsprbi.myalicdn.com";
+  ok('自检：CSP 覆盖判定允许反代补 frame-ancestors',
+    cspCovers(`${base}; frame-ancestors 'none'`, base).ok);
+  ok('自检：CSP 少放行 RUM 域名会被判为不覆盖',
+    !cspCovers("default-src 'self'; script-src 'self'; frame-ancestors 'none'", base).ok);
+  ok('自检：CSP 多放行来源也会被判为不一致',
+    !cspCovers(`${base} https://evil.example; frame-ancestors 'none'`, base).ok);
 }
 
 console.log(`\ndeployScripts 套件结果: ${pass} 通过, ${fail} 失败`);

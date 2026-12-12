@@ -20,10 +20,13 @@
     <link rel="manifest" href="/manifest-home.json" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Xalor" />
-    <!-- 页面级 CSP：与博客入口同一策略（仅同源脚本，无 unsafe-inline） -->
+    <!-- 页面级 CSP：与博客入口同一策略（同源脚本 + ESA 注入的 RUM 域名，无 unsafe-inline）。
+         原因见 web/index.html 顶部注释：ESA 回源会插入 rjsprbi.myalicdn.com 的 rum_common.js，
+         该脚本再请求 rumtc.myalicdn.com；只按域名放行这两处，其余策略不变。
+         注释里不要写完整的外链 script 标签，否则 ESA 会认为页面已引用而跳过注入。 -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'self'; script-src 'self' https://rjsprbi.myalicdn.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn https://*.myalicdn.com https://*.ialicdn.com; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Xalor 的个人主页" />
