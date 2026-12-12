@@ -1654,8 +1654,9 @@ console.log('\n【本地草稿：过期/损坏/空内容都要清掉键】');
   const ld = read('../src/utils/localDraft.js');
   ok('有 24 小时 TTL', /24 \* 3600 \* 1000/.test(ld));
   ok('过期草稿会删键', /localStorage\.removeItem\(key\)/.test(ld));
-  // 关键：catch 分支里也要清理，否则损坏的键永久残留
-  const catchBlock = (ld.match(/\} catch \(e\) \{[\s\S]{0,400}?\n  \}/) || [''])[0];
+  // 关键：loadDraft 的 catch 分支里也要清理，否则损坏的键永久残留
+  const loadFn = (ld.match(/export function loadDraft[\s\S]*?\n\}/) || [''])[0];
+  const catchBlock = (loadFn.match(/\} catch \(e\) \{[\s\S]{0,400}?\n  \}/) || [''])[0];
   ok('catch 分支也清理损坏草稿', /removeItem\(key\)/.test(catchBlock), catchBlock.slice(0, 70));
   // 读写都要 try/catch —— 隐私模式下 localStorage 会直接抛
   ok('写入有 try/catch（隐私模式）', /try \{[\s\S]{0,120}setItem/.test(ld));
@@ -1723,7 +1724,9 @@ console.log('\n【编辑器快捷键：Ctrl+S 存草稿、Ctrl+Enter 发布（�
   // 关键：Ctrl+Enter **不能跳过发布确认** —— 误按一次就直接对访客可见是不可接受的。
   const ae = read('../src/views/admin/ArticleEdit.vue');
   const fn = (ae.match(/function onEditorKeydown[\s\S]{0,500}/) || [''])[0];
-  ok('Ctrl/Cmd+S 触发保存', /toLowerCase\(\) === 's'[\s\S]{0,80}saveDraft\(\)/.test(fn), fn.slice(0, 60));
+  ok('Ctrl/Cmd+S 按当前状态保存（已发布不降级，草稿存草稿）',
+    /toLowerCase\(\) === 's'[\s\S]{0,160}articleStatus\.value === 'published'[\s\S]{0,60}publish\(\)[\s\S]{0,40}saveDraft\(\)/.test(fn),
+    fn.slice(0, 120));
   ok('Ctrl/Cmd+Enter 触发发布', /e\.key === 'Enter'[\s\S]{0,80}publish\(\)/.test(fn));
   // 防重入：正在保存/发布时不再重复触发
   ok('保存/发布中不重复触发', /!savingDraft\.value && !publishing\.value/.test(fn));

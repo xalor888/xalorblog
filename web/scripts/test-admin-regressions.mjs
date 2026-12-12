@@ -158,8 +158,34 @@ console.log('\n【手记：本地草稿恢复/清理 + 超名额不静默】');
     && /saved\.images/.test(ne));
   ok('超名额明确提示（不静默 slice）',
     /本次已选择 \$\{files\.length\} 张/.test(ne) || /超出部分不会上传/.test(ne));
-  ok('恢复后不把恢复本身标成脏修改',
-    /suppressWatch = true[\s\S]{0,300}form\.content = saved\.content[\s\S]{0,600}dirty\.value = false/.test(ne));
+  ok('恢复后标记为未保存（草稿尚未落库，离开需确认）',
+    /suppressWatch = true[\s\S]{0,300}form\.content = saved\.content[\s\S]{0,600}dirty\.value = true/.test(ne));
+  ok('编辑加载失败置 loadFailed 并禁用保存防空表单覆盖',
+    /loadFailed\.value = true/.test(ne) && /:disabled="loadFailed"/.test(read('views/admin/NoteEdit.vue')));
+  ok('已发布手记转为草稿需二次确认',
+    /status === 'draft' && isEdit\.value && wasPublished[\s\S]{0,200}ElMessageBox\.confirm/.test(ne));
+  ok('手记支持 Ctrl+S 按当前状态保存（不静默下线）与 Ctrl+Enter 发布',
+    /function onNoteKeydown/.test(ne)
+    && /form\.status === 'published' \? 'published' : 'draft'/.test(ne)
+    && /removeEventListener\('keydown', onNoteKeydown\)/.test(ne));
+}
+
+console.log('\n【文章编辑器：已发布保护、本机草稿诚实反馈与定时清理】');
+{
+  const ae = code('views/admin/ArticleEdit.vue');
+  const aeRaw = read('views/admin/ArticleEdit.vue');
+  ok('编辑已发布文章时按钮文案区分「转为草稿 / 更新」',
+    /articleStatus === 'published' \? '转为草稿' : '保存草稿'/.test(aeRaw)
+    && /articleStatus === 'published' \? '更新' : '发布'/.test(aeRaw));
+  const sdFn = (ae.match(/async function saveDraft\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('已发布文章点转为草稿必须先确认',
+    /articleStatus\.value === 'published'[\s\S]{0,120}ElMessageBox\.confirm/.test(sdFn));
+  ok('卸载时同步清理 serverDraftTimer 防止离开后补发 PUT',
+    /onUnmounted\([\s\S]{0,400}clearTimeout\(serverDraftTimer\)/.test(ae));
+  ok('writeSessionValue 失败时不再显示「已自动保存」',
+    /const ok = writeSessionValue\(/.test(ae) && /localAutosaveFailed\.value = true/.test(ae));
+  ok('自检：旧实现无条件写 autosavedAt 会被上述判据抓出',
+    !/const ok = writeSessionValue\(/.test('writeSessionValue(k, v); autosavedAt.value = "12:00";'));
 }
 
 console.log('\n【主页设置：服务端拒绝字段后不报全成功，并回读】');
