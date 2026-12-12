@@ -83,11 +83,13 @@ const TOOL_DEFS = [
     type: 'function',
     function: {
       name: 'search_web',
-      description: '联网搜索公开网页。仅当读者明确询问文章之外的事实、资讯或较新的信息，且站内无法回答时使用。',
+      description:
+        '联网检索公开网页。仅当读者询问文章与站内内容之外的事实、版本资讯或较新信息时调用；' +
+        '返回最多 5 条含标题、链接与摘要片段的公开结果，受后台开关与单次超时限制，仅作参考资料。',
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: '搜索关键词，1-100 字' },
+          query: { type: 'string', description: '中英文搜索关键词，1-100 字' },
         },
         required: ['query'],
         additionalProperties: false,

@@ -102,7 +102,10 @@ async function run(opts) {
     ok('未开启联网搜索时 search_web 不出现', !noWeb.some((d) => d.function.name === 'search_web'), noWeb.map((d) => d.function.name).join(','));
     ok('每个工具都声明 object 参数并禁止额外字段',
       defs.every((d) => d.function.parameters.type === 'object' && d.function.parameters.additionalProperties === false));
-    ok('search_web 描述里没有写操作动词', !/删除|发布|修改|写入/.test(defs.find((d) => d.function.name === 'search_web').function.description));
+    const webDesc = defs.find((d) => d.function.name === 'search_web').function.description;
+    ok('search_web 描述里没有写操作动词', !/删除|发布|修改|写入/.test(webDesc));
+    ok('search_web 描述明确何时使用、返回内容与限制',
+      /返回/.test(webDesc) && /限制/.test(webDesc) && /参考资料/.test(webDesc));
 
     // 关键契约：未配置任何 key/地址时，即使 websearch_enabled=true，search_web 也不出现在模型可见清单里
     let seenToolsNoKey = null;
