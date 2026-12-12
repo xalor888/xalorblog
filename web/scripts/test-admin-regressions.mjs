@@ -79,6 +79,34 @@ console.log('\n【批量 AI 复核：确认、限并发、部分失败不假成�
   ok('并发上限是正数常量', /const BATCH_AI_CONCURRENCY\s*=\s*\d+/.test(cm));
   ok('部分失败会报告失败数', /失败 \$\{failedRows\.length\} 条/.test(fn) || /failedRows\.length/.test(fn));
   ok('失败项保留选中可重试（不误报全部成功）', /selection\.value = failedRows/.test(fn));
+
+  const mm = code('views/admin/MessageManage.vue');
+  const mfn = (mm.match(/async function batchReAi\(\)[\s\S]*?\n\}/) || [''])[0];
+  ok('留言批量 AI 复核同样限并发，不用裸 Promise.all',
+    /mapLimit\(/.test(mfn) && !/Promise\.all\(/.test(mfn));
+  ok('留言批量 AI 复核部分失败保留失败项选中',
+    /selection\.value = failedRows/.test(mfn) && /failedRows\.length/.test(mfn));
+}
+
+console.log('\n【审核/删除同步待审角标 + 手记删除确认引述摘要】');
+{
+  for (const [file, label] of [
+    ['views/admin/CommentManage.vue', '评论'],
+    ['views/admin/MessageManage.vue', '留言'],
+    ['views/admin/LinkManage.vue', '友链'],
+  ]) {
+    const src = code(file);
+    const rmFn = (src.match(/async function remove\(row\)[\s\S]*?\n\}/) || [''])[0];
+    const bStFn = (src.match(/async function batchSetStatus\([\s\S]*?\n\}/) || [''])[0];
+    const bRmFn = (src.match(/async function batchRemove\(\)[\s\S]*?\n\}/) || [''])[0];
+    ok(`${label}单条删除后刷新侧栏待审角标`, /adminStore\.fetchPending\(\)/.test(rmFn));
+    ok(`${label}批量改状态后刷新侧栏待审角标`, /adminStore\.fetchPending\(\)/.test(bStFn));
+    ok(`${label}批量删除后刷新侧栏待审角标`, /adminStore\.fetchPending\(\)/.test(bRmFn));
+  }
+  const nm = code('views/admin/NoteManage.vue');
+  const nmRm = (nm.match(/async function remove\(row\)[\s\S]*?\n\}/) || [''])[0];
+  ok('手记删除确认优先取 row.excerpt（列表不返 content）',
+    /row\.excerpt/.test(nmRm) && !/String\(row\.content \|\| ''\)/.test(nmRm));
 }
 
 console.log('\n【评论「全部通过」：与留言同样跳过 AI 标记】');

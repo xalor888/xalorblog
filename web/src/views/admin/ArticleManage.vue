@@ -223,7 +223,7 @@ async function doUndo() {
   try {
     await undo.run();
     ElMessage.success('已撤销');
-    selection.value = [];
+    clearSelection();
     load();
   } catch (e) {
     ElMessage.error('撤销失败，请手动核对');
@@ -555,8 +555,8 @@ const mobileActions = [
 ];
 
 function toggleOne(id) {
-  if (selection.value.includes(id)) {
-    selection.value = selection.value.filter((x) => x !== id);
+  if (selection.value.some((r) => r.id === id)) {
+    selection.value = selection.value.filter((r) => r.id !== id);
   } else {
     const row = list.value.find((r) => r.id === id);
     if (row) selection.value = [...selection.value, row];
@@ -580,7 +580,7 @@ async function batchPublish() {
   try {
     await articleApi.batchUpdate(drafts.map((r) => r.id), 'publish');
     ElMessage.success(`已发布 ${drafts.length} 篇文章`);
-    selection.value = [];
+    clearSelection();
     undo.offer({
       label: `已发布 ${before.length} 篇文章`,
       undo: () => articleApi.batchUpdate(before.map((b) => b.id), 'draft'),
@@ -603,7 +603,7 @@ async function batchTop() {
   try {
     await articleApi.batchUpdate(selection.value.map((r) => r.id), 'top');
     ElMessage.success(`已置顶 ${count} 篇文章`);
-    selection.value = [];
+    clearSelection();
     if (toUntop.length) {
       undo.offer({
         label: `已置顶 ${count} 篇文章`,
@@ -627,7 +627,7 @@ async function batchUntop() {
   try {
     await articleApi.batchUpdate(selection.value.map((r) => r.id), 'untop');
     ElMessage.success(`已取消置顶 ${count} 篇文章`);
-    selection.value = [];
+    clearSelection();
     if (toTop.length) {
       undo.offer({
         label: `已取消置顶 ${count} 篇文章`,
@@ -664,7 +664,7 @@ async function batchSetCategory() {
       { categoryId: cat.id }
     );
     ElMessage.success(`已将 ${count} 篇文章设置为「${cat.name}」`);
-    selection.value = [];
+    clearSelection();
     load();
   } catch (e) {
     /* 取消 */
@@ -690,7 +690,7 @@ async function batchRemoveCategory() {
       { categoryId: 0 }
     );
     ElMessage.success(`已将 ${count} 篇文章移出分类`);
-    selection.value = [];
+    clearSelection();
     load();
   } catch (e) {
     /* 取消 */
@@ -718,7 +718,7 @@ async function batchAddTag() {
       { tagName: name }
     );
     ElMessage.success(`已为 ${count} 篇文章添加标签「${name}」`);
-    selection.value = [];
+    clearSelection();
     load();
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(e?.message || '操作失败');
@@ -745,7 +745,7 @@ async function batchRemove() {
   try {
     await articleApi.batchDelete(selection.value.map((r) => r.id));
     ElMessage.success(`已删除 ${count} 篇文章`);
-    selection.value = [];
+    clearSelection();
     // 边界场景：当前页被删空后回退一页，避免停留在空页
     if (list.value.length === count && page.value > 1) page.value -= 1;
     load();

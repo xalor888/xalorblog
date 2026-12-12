@@ -169,6 +169,7 @@ import { useIsMobile } from '@/composables/useMedia';
 import { useUndo } from '@/composables/useUndo';
 import { readListPrefs, writeListPrefs } from '@/utils/listPrefs';
 import { downloadBlob } from '@/utils/download';
+import { mapLimit } from '@/utils/concurrency';
 
 const adminStore = useAdminStore();
 const isMobile = useIsMobile();
@@ -354,6 +355,8 @@ async function remove(row) {
     });
     await messageApi.remove(row.id);
     ElMessage.success('删除成功');
+    if (list.value.length === 1 && page.value > 1) page.value -= 1;
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 取消 */
@@ -430,6 +433,7 @@ function clearSelection() {
   tableRef.value?.clearSelection?.();
 }
 const batchLoading = ref(false);
+const BATCH_AI_CONCURRENCY = 3;
 
 function onSelectionChange(rows) {
   selection.value = rows;
@@ -482,7 +486,7 @@ async function batchSetStatus(s) {
   try {
     await messageApi.batchStatus(selection.value.map((r) => r.id), s);
     ElMessage.success(`已${s === 'approved' ? '通过' : '拒绝'} ${selection.value.length} 条留言`);
-    selection.value = [];
+    clearSelection();
     undo.offer({
       label: `已${s === 'approved' ? '通过' : '拒绝'} ${before.length} 条留言`,
       undo: async () => {
@@ -496,6 +500,7 @@ async function batchSetStatus(s) {
         }
       },
     });
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -507,11 +512,13 @@ async function batchSetStatus(s) {
 /** 批量 AI 复核：对选中留言逐条重跑审核引擎。
  *  复核按 AI 结论直接更新状态——待审中的留言若被判通过会立即公开展示，需显式确认 */
 async function batchReAi() {
-  const pendingCount = selection.value.filter((r) => r.status === 'pending').length;
-  const rejectedCount = selection.value.filter((r) => r.status === 'rejected').length;
+  if (!selection.value.length) return ElMessage.warning('请先选择留言');
+  const rows = [...selection.value];
+  const pendingCount = rows.filter((r) => r.status === 'pending').length;
+  const rejectedCount = rows.filter((r) => r.status === 'rejected').length;
   try {
     await ElMessageBox.confirm(
-      `将对选中的 ${selection.value.length} 条留言执行 AI 复核（待审 ${pendingCount} 条、已拒 ${rejectedCount} 条），并按 AI 结论直接更新状态：判定通过的留言会立即公开展示。确定继续吗？`,
+      `将对选中的 ${rows.length} 条留言执行 AI 复核（待审 ${pendingCount} 条、已拒 ${rejectedCount} 条），并按 AI 结论直接更新状态：判定通过的留言会立即公开展示。确定继续吗？`,
       '批量 AI 复核',
       { type: 'warning', confirmButtonText: '开始复核', cancelButtonText: '取消' }
     );
@@ -520,17 +527,29 @@ async function batchReAi() {
   }
   batchLoading.value = true;
   try {
-    const results = await Promise.all(selection.value.map((row) => messageApi.reAi(row.id)));
+    const results = await mapLimit(rows, BATCH_AI_CONCURRENCY, (row) => messageApi.reAi(row.id));
+    const succeeded = results.filter((r) => r.ok);
+    const failedRows = rows.filter((row, i) => !results[i].ok);
     const tally = { approved: 0, pending: 0, rejected: 0 };
-    for (const r of results) {
-      if (r?.status && tally[r.status] !== undefined) tally[r.status] += 1;
+    for (const r of succeeded) {
+      const st = r.value?.status;
+      if (st && tally[st] !== undefined) tally[st] += 1;
     }
-    ElMessage.success(`复核完成：通过 ${tally.approved} 条，转人工 ${tally.pending} 条，拒绝 ${tally.rejected} 条`);
+    if (failedRows.length) {
+      selection.value = failedRows;
+      ElMessage.warning({
+        message: `复核部分完成：成功 ${succeeded.length} 条（通过 ${tally.approved}、转人工 ${tally.pending}、拒绝 ${tally.rejected}），失败 ${failedRows.length} 条。失败项已保留选中，可再次复核重试。`,
+        duration: 8000,
+        showClose: true,
+      });
+    } else {
+      ElMessage.success(`复核完成：通过 ${tally.approved} 条，转人工 ${tally.pending} 条，拒绝 ${tally.rejected} 条`);
+      clearSelection();
+    }
     adminStore.fetchPending();
-    selection.value = [];
     load();
   } catch (e) {
-    /* 拦截器已提示 */
+    ElMessage.error('批量复核失败，未确认任何结果，请重试');
   } finally {
     batchLoading.value = false;
   }
@@ -578,7 +597,8 @@ async function batchRemove() {
     ElMessage.success(`已删除 ${selection.value.length} 条留言`);
     // 当前页被删空后回退一页
     if (list.value.length === selection.value.length && page.value > 1) page.value -= 1;
-    selection.value = [];
+    clearSelection();
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 拦截器已提示 */

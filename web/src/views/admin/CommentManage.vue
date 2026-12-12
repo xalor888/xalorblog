@@ -389,6 +389,8 @@ async function remove(row) {
     });
     await commentApi.remove(row.id);
     ElMessage.success('删除成功');
+    if (list.value.length === 1 && page.value > 1) page.value -= 1;
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 取消 */
@@ -441,8 +443,8 @@ const mobileActions = [
 ];
 
 function toggleOne(id) {
-  if (selection.value.includes(id)) {
-    selection.value = selection.value.filter((x) => x !== id);
+  if (selection.value.some((r) => r.id === id)) {
+    selection.value = selection.value.filter((r) => r.id !== id);
   } else {
     const row = list.value.find((r) => r.id === id);
     if (row) selection.value = [...selection.value, row];
@@ -470,7 +472,7 @@ async function batchSetStatus(s) {
   try {
     await commentApi.batchStatus(selection.value.map((r) => r.id), s);
     ElMessage.success(`已${s === 'approved' ? '通过' : '拒绝'} ${selection.value.length} 条评论`);
-    selection.value = [];
+    clearSelection();
     undo.offer({
       label: `已${s === 'approved' ? '通过' : '拒绝'} ${before.length} 条评论`,
       undo: async () => {
@@ -538,7 +540,7 @@ async function batchReAi() {
       });
     } else {
       ElMessage.success(`复核完成：通过 ${tally.approved} 条，转人工 ${tally.pending} 条，拒绝 ${tally.rejected} 条`);
-      selection.value = [];
+      clearSelection();
     }
     adminStore.fetchPending();
     load();
@@ -570,7 +572,8 @@ async function batchRemove() {
     ElMessage.success(`已删除 ${selection.value.length} 条评论`);
     // 当前页被删空后回退一页
     if (list.value.length === selection.value.length && page.value > 1) page.value -= 1;
-    selection.value = [];
+    clearSelection();
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 拦截器已提示 */

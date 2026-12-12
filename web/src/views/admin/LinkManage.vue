@@ -210,6 +210,7 @@ async function remove(row) {
     });
     await linkApi.remove(row.id);
     ElMessage.success('删除成功');
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 取消 */
@@ -338,7 +339,7 @@ async function batchSetStatus(s) {
   try {
     await linkApi.batchStatus(selection.value.map((r) => r.id), s);
     ElMessage.success(`已${s === 'approved' ? '通过' : '拒绝'} ${selection.value.length} 条友链`);
-    selection.value = [];
+    clearSelection();
     undo.offer({
       label: `已${s === 'approved' ? '通过' : '拒绝'} ${before.length} 条友链`,
       undo: async () => {
@@ -352,6 +353,7 @@ async function batchSetStatus(s) {
         }
       },
     });
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 拦截器已提示 */
@@ -377,7 +379,8 @@ async function batchRemove() {
   try {
     await linkApi.batchDelete(selection.value.map((r) => r.id));
     ElMessage.success(`已删除 ${selection.value.length} 条友链`);
-    selection.value = [];
+    clearSelection();
+    adminStore.fetchPending();
     load();
   } catch (e) {
     /* 失败提示 */
