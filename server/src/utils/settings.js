@@ -43,10 +43,12 @@ const DEFAULT_SETTINGS = {
   ai_base_url: '',
   ai_model: '',
   ai_api_key: '',
-  // AI 生成参数：留空用内置默认（temperature 0.7 / max_tokens 4096）。
-  // 与主流 Agent 产品一致的可调项：温度越低越稳、越高越发散；max_tokens 封顶单次输出。
+  // AI 生成参数：留空用内置默认（temperature 0.7 / max_tokens 4096 / reasoning_effort 不传）。
+  // 与主流 Agent 产品一致的可调项：温度越低越稳、越高越发散；max_tokens 封顶单次输出；
+  // reasoning_effort 供推理模型（如 gpt-5-mini / o4-mini）控制思考强度（low / medium / high）。
   ai_temperature: '',
   ai_max_tokens: '',
+  ai_reasoning_effort: '',
   // 自定义写作助手人设：留空用内置提示词；填了则替换「角色与文风」层，
   // 工具说明与文章上下文始终保留（那是功能正确性的底线，自定义不动它）。
   ai_system_prompt: '',
@@ -276,14 +278,22 @@ async function saveSettings(entries) {
       }
       if (raw.length < 8 || raw.length > 300) continue;
     }
-    // AI 生成参数：数值范围钳制（温度 0-2，输出上限 256-8192）
+    // AI 生成参数：数值范围钳制（温度 0-2，输出上限 256-32768，推理强度 low/medium/high）
     if (key === 'ai_temperature' && raw) {
       const t = Number(raw);
       if (!Number.isFinite(t) || t < 0 || t > 2) { reject(key, 'temperature 需要在 0–2 之间'); continue; }
     }
     if (key === 'ai_max_tokens' && raw) {
       const n = parseInt(raw, 10);
-      if (!Number.isFinite(n) || n < 256 || n > 8192) { reject(key, 'max tokens 需要在 256–8192 之间'); continue; }
+      if (!Number.isFinite(n) || n < 256 || n > 32768) { reject(key, 'max tokens 需要在 256–32768 之间'); continue; }
+    }
+    if (key === 'ai_reasoning_effort' && raw) {
+      const eff = String(raw).trim().toLowerCase();
+      if (!['low', 'medium', 'high'].includes(eff)) {
+        reject(key, 'reasoning effort 只能留空或填 low / medium / high');
+        continue;
+      }
+      value = eff;
     }
     if (key === 'ai_system_prompt' && raw.length > 3000) { reject(key, '人设最多 3000 字'); continue; }
     // 网页搜索密钥：与 ai_api_key 同一套「空值=不修改、__CLEAR__=删除」的约定

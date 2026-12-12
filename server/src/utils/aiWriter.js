@@ -615,6 +615,8 @@ async function compressHistory(messages, keep, cfg, { chatOnce } = {}) {
       { role: 'user', content: oldText },
     ],
     maxTokens: 300,
+    temperature: 0.3,
+    reasoningEffort: '',
   }).catch(() => '');
   return String(summary || '').trim();
 }

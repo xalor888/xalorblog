@@ -2741,11 +2741,14 @@ router.get('/ai/messages', async (req, res) => {
 /** 模型可用性：前端据此决定是否显示 AI 入口，以及提示"还没配模型" */
 router.get('/ai/status', async (req, res) => {
   try {
-    const { getAiConfig } = require('../utils/aiClient');
+    const { getAiConfig, isLegacyModel } = require('../utils/aiClient');
     const ai = await getAiConfig();
     return ok(res, {
       ready: ai.ready,
       model: ai.ready ? ai.model : '',
+      reasoningEffort: ai.ready ? ai.reasoningEffort : '',
+      maxTokens: ai.ready ? ai.maxTokens : 0,
+      legacyModel: ai.ready ? isLegacyModel(ai.model) : false,
       // 工具清单随状态一起下发：面板据此渲染「可做什么」与发布确认卡片
       tools: AI_TOOLS.map((t) => ({
         name: t.function.name,
@@ -2756,7 +2759,7 @@ router.get('/ai/status', async (req, res) => {
       })),
     }, 'ok');
   } catch (e) {
-    return ok(res, { ready: false, model: '' }, 'ok');
+    return ok(res, { ready: false, model: '', reasoningEffort: '', maxTokens: 0, legacyModel: false }, 'ok');
   }
 });
 
@@ -2775,10 +2778,12 @@ router.post('/ai/test', async (req, res) => {
     if (!ai.ready) return fail(res, '模型尚未配置：请填写接口地址与 API Key', 400);
     const reply = String(await chatOnce({
       messages: [{ role: 'user', content: '只回复 OK' }],
-      maxTokens: 16,
+      maxTokens: 64,
+      reasoningEffort: '',
     }) || '').trim();
     return ok(res, {
       model: ai.model,
+      reasoningEffort: ai.reasoningEffort,
       ms: Date.now() - started,
       reply: reply.slice(0, 40),
     }, '模型可用');

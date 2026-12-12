@@ -38,7 +38,18 @@ require.cache[settingsPath] = {
   },
 };
 delete require.cache[require.resolve('../src/utils/aiClient')];
-const { getAiConfig } = require('../src/utils/aiClient');
+const {
+  getAiConfig,
+  resolveAiConfig,
+  buildChatPayload,
+  isLegacyModel,
+  normalizeReasoningEffort,
+  DEFAULT_AI_PROVIDER,
+  MAX_TOKENS_MIN,
+  MAX_TOKENS_MAX,
+  REASONING_EFFORTS,
+  LEGACY_MODELS,
+} = require('../src/utils/aiClient');
 
 const withSettings = async (s) => { fakeSettings = s; return getAiConfig(); };
 
@@ -61,14 +72,15 @@ async function run() {
     }
   }
 
-  console.log('\n=== B. maxTokens 钳制在 256–8192 ===');
+  console.log('\n=== B. maxTokens 钳制在 256–32768 ===');
   {
     const cases = [
       ['留空 → 4096', {}, 4096],
       ['256 → 256（下界含）', { ai_max_tokens: 256 }, 256],
-      ['8192 → 8192（上界含）', { ai_max_tokens: 8192 }, 8192],
+      ['8192 → 8192（旧上界兼容）', { ai_max_tokens: 8192 }, 8192],
+      ['32768 → 32768（新上界含，适应推理模型）', { ai_max_tokens: 32768 }, 32768],
       ['255 → 默认（下界外）', { ai_max_tokens: 255 }, 4096],
-      ['8193 → 默认（上界外）', { ai_max_tokens: 8193 }, 4096],
+      ['32769 → 默认（上界外）', { ai_max_tokens: 32769 }, 4096],
       ['负数 → 默认', { ai_max_tokens: -100 }, 4096],
       ['小数被 parseInt 截断', { ai_max_tokens: '1024.9' }, 1024],
     ];
@@ -76,6 +88,46 @@ async function run() {
       const c = await withSettings(s);
       check(`maxTokens ${name}`, c.maxTokens === want, `got ${c.maxTokens}`);
     }
+    check('导出边界常量一致', MAX_TOKENS_MIN === 256 && MAX_TOKENS_MAX === 32768);
+  }
+
+  console.log('\n=== B2. reasoningEffort 与现代默认模型 ===');
+  {
+    check('默认模型不再是过时的 gpt-4o-mini', DEFAULT_AI_PROVIDER.model !== 'gpt-4o-mini' && DEFAULT_AI_PROVIDER.model === 'gpt-5-mini');
+    check('config.ai.model 与 DEFAULT_AI_PROVIDER 一致', require('../src/config').ai.model === DEFAULT_AI_PROVIDER.model);
+    check('留空 → 默认 ""（不传 reasoning_effort）', (await withSettings({})).reasoningEffort === '');
+    for (const eff of ['low', 'medium', 'high']) {
+      const c = await withSettings({ ai_reasoning_effort: eff });
+      check(`reasoningEffort ${eff} 生效`, c.reasoningEffort === eff, `got ${c.reasoningEffort}`);
+    }
+    check('大写 HIGH 归一化为 high', (await withSettings({ ai_reasoning_effort: '  HIGH ' })).reasoningEffort === 'high');
+    check('非法值 extreme 回落 ""', (await withSettings({ ai_reasoning_effort: 'extreme' })).reasoningEffort === '');
+    check('REASONING_EFFORTS 包含 4 项', REASONING_EFFORTS.length === 4 && normalizeReasoningEffort('medium') === 'medium');
+  }
+
+  console.log('\n=== B3. 旧模型兼容与迁移检测 ===');
+  {
+    const legacy = await withSettings({ ai_api_key: 'sk-old', ai_model: 'gpt-4o-mini' });
+    check('存量 ai_model=gpt-4o-mini 原样保留不破坏站点', legacy.model === 'gpt-4o-mini' && legacy.ready === true);
+    check('isLegacyModel 识别 gpt-4o-mini', isLegacyModel('gpt-4o-mini') === true);
+    check('isLegacyModel 识别带日期后缀的旧模型', isLegacyModel('gpt-4o-mini-2024-07-18') === true);
+    check('isLegacyModel 识别 moonshot-v1-8k', isLegacyModel('moonshot-v1-8k') === true);
+    check('isLegacyModel 放行新模型 gpt-5-mini / deepseek-reasoner',
+      isLegacyModel('gpt-5-mini') === false && isLegacyModel('deepseek-reasoner') === false);
+    check('LEGACY_MODELS 非空', LEGACY_MODELS.length >= 4);
+  }
+
+  console.log('\n=== B4. buildChatPayload 统一请求体构造 ===');
+  {
+    const baseCfg = resolveAiConfig({ ai_api_key: 'sk-1', ai_model: 'gpt-5-mini', ai_reasoning_effort: 'medium', ai_max_tokens: '8192' });
+    const p1 = buildChatPayload(baseCfg, { messages: [{ role: 'user', content: 'hi' }], stream: true });
+    check('配置 reasoningEffort 时请求体带 reasoning_effort', p1.reasoning_effort === 'medium' && p1.max_tokens === 8192 && p1.stream === true);
+    const p2 = buildChatPayload(baseCfg, { messages: [{ role: 'user', content: 'hi' }], reasoningEffort: '', temperature: 0, maxTokens: 16 });
+    check('调用方显式关闭 reasoningEffort 时不带该字段（如评论审核）',
+      !('reasoning_effort' in p2) && p2.temperature === 0 && p2.max_tokens === 16);
+    const noEffCfg = resolveAiConfig({ ai_api_key: 'sk-1', ai_model: 'deepseek-chat' });
+    const p3 = buildChatPayload(noEffCfg, { messages: [{ role: 'user', content: 'hi' }] });
+    check('未配置 reasoningEffort 时不带该字段（兼容全部 OpenAI 网关）', !('reasoning_effort' in p3));
   }
 
   console.log('\n=== C. 上下文参数 ===');
@@ -153,14 +205,15 @@ async function run() {
   console.log('\n=== G. 返回值形状稳定（消费方靠解构） ===');
   {
     const c = await withSettings({});
-    const want = ['apiKey', 'baseUrl', 'model', 'temperature', 'maxTokens',
+    const want = ['apiKey', 'baseUrl', 'model', 'temperature', 'maxTokens', 'reasoningEffort',
       'systemPrompt', 'ctxChars', 'ctxTurns', 'ctxCompress', 'ready'];
-    check('包含全部 10 个字段', want.every((k) => Object.prototype.hasOwnProperty.call(c, k)),
+    check('包含全部 11 个字段', want.every((k) => Object.prototype.hasOwnProperty.call(c, k)),
       want.filter((k) => !(k in c)).join(', '));
     check('没有多余字段泄漏（尤其不该带出 api_key 原文）',
       Object.keys(c).length === want.length, Object.keys(c).join(','));
     check('temperature/maxTokens/ctxChars/ctxTurns 都是 number',
       ['temperature', 'maxTokens', 'ctxChars', 'ctxTurns'].every((k) => typeof c[k] === 'number'));
+    check('reasoningEffort 是 string', typeof c.reasoningEffort === 'string');
     check('ready 是 boolean', typeof c.ready === 'boolean');
   }
 

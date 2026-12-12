@@ -140,13 +140,16 @@ module.exports = {
       return salt || 'xalor-content-v1';
     })(),
   },
-  // AI 评论审核（可选）：本地规则引擎默认开启；
-  // 配置 AI_API_KEY / AI_BASE_URL / AI_MODEL 后启用 LLM 深度二判（兼容 OpenAI Chat Completions）
+  // AI 模型与评论审核（可选）：本地规则引擎默认开启；
+  // 配置 AI_API_KEY / AI_BASE_URL / AI_MODEL 后启用 LLM（兼容 OpenAI Chat Completions）
   ai: {
     enabled: process.env.AI_MODERATION !== 'false',
     apiKey: process.env.AI_API_KEY || '',
     baseUrl: process.env.AI_BASE_URL || 'https://api.openai.com/v1',
-    model: process.env.AI_MODEL || 'gpt-4o-mini',
+    model: process.env.AI_MODEL || 'gpt-5-mini',
+    reasoningEffort: String(process.env.AI_REASONING_EFFORT || '').trim().toLowerCase(),
+    maxTokens: process.env.AI_MAX_TOKENS || '',
+    temperature: process.env.AI_TEMPERATURE || '',
     // 本地规则评分阈值：≥ rejectScore 直接拒绝；≥ pendingScore 强制待审
     rejectScore: Number(process.env.AI_REJECT_SCORE || 60),
     pendingScore: Number(process.env.AI_PENDING_SCORE || 30),

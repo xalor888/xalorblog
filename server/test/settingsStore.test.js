@@ -176,6 +176,12 @@ async function run() {
       (await run1({ home_since_date: '2026/01/01' })).length === 0);
     check('home_since_date 合法值被接受',
       (await run1({ home_since_date: '2026-01-01' })).length === 1);
+    check('ai_reasoning_effort 非法值被拒',
+      (await run1({ ai_reasoning_effort: 'ultra' })).length === 0);
+    check('ai_reasoning_effort 合法值被接受',
+      (await run1({ ai_reasoning_effort: 'medium' })).length === 1);
+    check('ai_max_tokens 扩展到 32768',
+      (await run1({ ai_max_tokens: '16384' })).length === 1 && (await run1({ ai_max_tokens: '32769' })).length === 0);
   }
 
   console.log('\n=== E0. 结构化键必须单编码落库（这次修的真缺陷） ===');
