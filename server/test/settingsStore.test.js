@@ -157,6 +157,16 @@ async function run() {
       (await run1({ ai_base_url: 'https://[::ffff:192.168.1.1]/v1' })).length === 0);
     check('ai_base_url 接受正常公网 https',
       (await run1({ ai_base_url: 'https://api.openai.com/v1' })).length === 1);
+    check('websearch_provider 支持 tavily/brave/exa/searxng 并拒绝未知值',
+      (await run1({ websearch_provider: 'brave' })).length === 1
+      && (await run1({ websearch_provider: 'exa' })).length === 1
+      && (await run1({ websearch_provider: 'searxng' })).length === 1
+      && (await run1({ websearch_provider: 'google' })).length === 0);
+    check('websearch_base_url 拒绝 http 与内网 IP，接受公网 https',
+      (await run1({ websearch_base_url: 'http://search.example.com' })).length === 0
+      && (await run1({ websearch_base_url: 'https://192.168.1.10' })).length === 0
+      && (await run1({ websearch_base_url: 'https://169.254.169.254' })).length === 0
+      && (await run1({ websearch_base_url: 'https://search.example.com' })).length === 1);
   }
 
   console.log('\n=== D. saveSettings：枚举与日期钳制 ===');

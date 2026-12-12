@@ -17,6 +17,7 @@ process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'unit-test-placeholder-pass
 
 const {
   AI_TOOLS,
+  writerToolDefsFor,
   TOOL_NAMES,
   TOOL_ARGS,
   TOOL_POLICY,
@@ -69,6 +70,10 @@ function ok(name, cond, detail = '') {
         const allowed = TOOL_ARGS[t.function.name] || [];
         return declared.length === allowed.length && declared.every((k) => allowed.includes(k));
       }));
+    ok('未就绪联网搜索时 writerToolDefsFor 隐藏 search_web',
+      !writerToolDefsFor({ webSearch: false }).some((t) => t.function.name === 'search_web'));
+    ok('就绪联网搜索时 writerToolDefsFor 暴露 search_web',
+      writerToolDefsFor({ webSearch: true }).some((t) => t.function.name === 'search_web'));
   }
 
   console.log('\n【B. 写操作只落草稿；发布必须人工确认】');

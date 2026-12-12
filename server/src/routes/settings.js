@@ -2,8 +2,8 @@ const express = require('express');
 const { ok, fail } = require('../utils/response');
 const { getAllSettings } = require('../utils/settings');
 const { resolveAiConfig } = require('../utils/aiClient');
+const { resolveWebSearchConfig } = require('../utils/webSearch');
 const { smtpReady } = require('../utils/notifyMail');
-const config = require('../config');
 
 const router = express.Router();
 
@@ -43,12 +43,12 @@ router.get('/', async (req, res) => {
       if (SECRET_KEY_RE.test(k)) continue;
       safe[k] = v;
     }
-    const webKey = settings.websearch_api_key || config.websearch?.apiKey || '';
+    const webCfg = resolveWebSearchConfig(settings);
     return ok(res, {
       ...safe,
       mail_notify: smtpReady(),
       ai_llm_ready: aiCfg.ready,
-      websearch_ready: !!webKey,
+      websearch_ready: webCfg.configured,
       server_tz_offset_min: new Date().getTimezoneOffset(),
     });
   } catch (e) {

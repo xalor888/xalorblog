@@ -166,6 +166,14 @@ console.log('\n=== C. 就绪标记：只表达"配好没"，不含密钥 ===');
     const d4 = (await callRoute()).body.data;
     check('什么都没配 → 两个 ready 都是 false',
       d4.ai_llm_ready === false && d4.websearch_ready === false);
+
+    fakeSettings = { websearch_provider: 'searxng', websearch_base_url: 'https://search.example.com' };
+    const d5 = (await callRoute()).body.data;
+    check('SearXNG 配公网 https 地址 → 免 key 即 websearch_ready 为 true', d5.websearch_ready === true);
+
+    fakeSettings = { websearch_provider: 'searxng', websearch_base_url: 'https://192.168.1.5' };
+    const d6 = (await callRoute()).body.data;
+    check('SearXNG 填私网 IP → websearch_ready 为 false', d6.websearch_ready === false);
   }
 
   console.log('\n=== D. 其他系统字段 ===');

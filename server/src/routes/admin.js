@@ -2493,6 +2493,7 @@ router.post('/security/test', (req, res) => {
 
 const {
   AI_TOOLS,
+  writerToolDefsFor,
   TOOL_POLICY,
   policyFor,
   validateWriterToolCall,
@@ -2675,16 +2676,22 @@ router.get('/ai/articles', asyncGuard(async (req, res) => {
   return ok(res, { articles: rows });
 }));
 
-/** 网页搜索（供 search_web 工具，浏览器端执行）：后台开关 + Key 双重门控 */
+/** 网页搜索（供 search_web 工具，浏览器端执行）：后台开关 + 后端凭据/地址双重门控 */
 router.get('/ai/web-search', asyncGuard(async (req, res) => {
   const query = String(req.query.q || '').trim().slice(0, 400);
   if (!query) return fail(res, '缺少搜索词', 400);
   const settings = await getAllSettings();
-  if (settings.websearch_enabled !== true) return fail(res, '网页搜索未开启（站点设置）', 400);
-  const { searchWeb } = require('../utils/webSearch');
-  const r = await searchWeb(query, { apiKey: settings.websearch_api_key });
+  const { searchWeb, resolveWebSearchConfig } = require('../utils/webSearch');
+  const webCfg = resolveWebSearchConfig(settings);
+  if (!webCfg.enabled) return fail(res, '网页搜索未开启（站点设置）', 400);
+  if (!webCfg.configured) return fail(res, '网页搜索后端未配置（请填写 API Key 或 SearXNG 地址）', 400);
+  const r = await searchWeb(query, {
+    provider: webCfg.provider,
+    apiKey: webCfg.apiKey,
+    baseUrl: webCfg.baseUrl,
+  });
   if (!r.ok) return fail(res, r.error || '搜索失败', 502);
-  return ok(res, { results: r.results, cached: !!r.cached });
+  return ok(res, { results: r.results, cached: !!r.cached, provider: r.provider || webCfg.provider });
 }));
 
 router.get('/ai/article', asyncGuard(async (req, res) => {
@@ -2742,15 +2749,19 @@ router.get('/ai/messages', async (req, res) => {
 router.get('/ai/status', async (req, res) => {
   try {
     const { getAiConfig, isLegacyModel } = require('../utils/aiClient');
-    const ai = await getAiConfig();
+    const { isWebSearchReady } = require('../utils/webSearch');
+    const [ai, settings] = await Promise.all([getAiConfig(), getAllSettings().catch(() => ({}))]);
+    const webSearchReady = isWebSearchReady(settings);
+    const activeTools = writerToolDefsFor({ webSearch: webSearchReady });
     return ok(res, {
       ready: ai.ready,
       model: ai.ready ? ai.model : '',
       reasoningEffort: ai.ready ? ai.reasoningEffort : '',
       maxTokens: ai.ready ? ai.maxTokens : 0,
       legacyModel: ai.ready ? isLegacyModel(ai.model) : false,
+      webSearchReady,
       // 工具清单随状态一起下发：面板据此渲染「可做什么」与发布确认卡片
-      tools: AI_TOOLS.map((t) => ({
+      tools: activeTools.map((t) => ({
         name: t.function.name,
         label: TOOL_POLICY[t.function.name]?.label || '',
         write: !!TOOL_POLICY[t.function.name]?.write,
@@ -2971,7 +2982,9 @@ router.post('/ai/chat', async (req, res) => {
     const toolCounts = {};
     let upstreamError = null;
     const { streamChat, getAiConfig } = require('../utils/aiClient');
-    const aiCfg = await getAiConfig();
+    const { isWebSearchReady } = require('../utils/webSearch');
+    const [aiCfg, settings] = await Promise.all([getAiConfig(), getAllSettings().catch(() => ({}))]);
+    const writerTools = writerToolDefsFor({ webSearch: isWebSearchReady(settings) });
     const keep = aiCfg.ctxTurns || 24;
     let chat = trimChatMessages(messages, keep);
     if (!chat.length) {
@@ -2993,7 +3006,7 @@ router.post('/ai/chat', async (req, res) => {
     try {
       for await (const ev of streamChat({
         messages: payload,
-        tools: AI_TOOLS,
+        tools: writerTools,
         signal: ac.signal,
       })) {
         if (ev.type === 'text') send({ type: 'text', text: ev.text });

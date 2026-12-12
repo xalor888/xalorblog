@@ -51,7 +51,13 @@ const errResponse = (status, text = '') => ({
 });
 
 // 模块级缓存会在不同用例间残留：用不同的 query 隔离，另开一个文件级函数去碰淘汰逻辑
-const { searchWeb } = require('../src/utils/webSearch');
+const {
+  searchWeb,
+  WEBSEARCH_PROVIDERS,
+  normalizeSearxngBase,
+  resolveWebSearchConfig,
+  isWebSearchReady,
+} = require('../src/utils/webSearch');
 let qSeq = 0;
 const uniq = (tag) => `${tag}-${++qSeq}`;
 
@@ -203,7 +209,134 @@ async function run() {
     check('第一次确实只请求了一次', n1 === 1);
   }
 
-  console.log('\n=== I. 源码契约：缓存容量有上限 ===');
+  console.log('\n=== I. 多后端：Brave Search / Exa / 自建 SearXNG ===');
+  {
+    check('支持 4 个搜索后端', WEBSEARCH_PROVIDERS.join(',') === 'tavily,brave,exa,searxng');
+
+    // Brave Search
+    mockFetch(() => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        web: {
+          results: [
+            { title: 'Brave Result', url: 'https://brave.example/1', description: 'Brave   snippet\ntext' },
+          ],
+        },
+      }),
+      text: async () => '',
+    }));
+    const br = await searchWeb(uniq('brave'), { provider: 'brave', apiKey: 'BSA-test-key', maxResults: 3 });
+    check('Brave 返回 ok 且统一为 {title,url,snippet}',
+      br.ok === true && br.provider === 'brave' && br.results.length === 1
+      && br.results[0].title === 'Brave Result'
+      && br.results[0].snippet === 'Brave snippet text',
+      JSON.stringify(br));
+    check('Brave 走 X-Subscription-Token 头与 GET 请求',
+      calls[0].url.startsWith('https://api.search.brave.com/res/v1/web/search?')
+      && calls[0].init.method === 'GET'
+      && calls[0].init.headers['X-Subscription-Token'] === 'BSA-test-key'
+      && calls[0].init.redirect === 'error');
+
+    mockFetch(() => errResponse(429));
+    const brQuota = await searchWeb(uniq('brave429'), { provider: 'brave', apiKey: 'BSA-test-key' });
+    check('Brave 429 映射为配额用尽', brQuota.ok === false && brQuota.error === '搜索配额已用尽');
+
+    // Exa Search
+    mockFetch(() => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: [
+          { title: 'Exa Doc', url: 'https://exa.example/doc', text: 'Exa   content' },
+        ],
+      }),
+      text: async () => '',
+    }));
+    const ex = await searchWeb(uniq('exa'), { provider: 'exa', apiKey: 'exa-key-123', maxResults: 4 });
+    check('Exa 返回 ok 且统一为 {title,url,snippet}',
+      ex.ok === true && ex.provider === 'exa' && ex.results[0].title === 'Exa Doc'
+      && ex.results[0].snippet === 'Exa content',
+      JSON.stringify(ex));
+    check('Exa 走 POST + x-api-key 头 + redirect:error',
+      calls[0].url === 'https://api.exa.ai/search'
+      && calls[0].init.method === 'POST'
+      && calls[0].init.headers['x-api-key'] === 'exa-key-123'
+      && calls[0].body.numResults === 4
+      && calls[0].init.redirect === 'error');
+
+    // SearXNG（自建免第三方 Key）
+    mockFetch(() => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: [
+          { title: 'SearXNG 命中', url: 'https://self.example/a', content: '中文摘要   内容' },
+        ],
+      }),
+      text: async () => '',
+    }));
+    const sx = await searchWeb(uniq('searx'), {
+      provider: 'searxng',
+      baseUrl: 'https://search.example.com/search/',
+      maxResults: 5,
+    });
+    check('SearXNG 免 API Key 即可搜索并规范化 /search 路径',
+      sx.ok === true && sx.provider === 'searxng' && sx.results[0].title === 'SearXNG 命中'
+      && calls[0].url.startsWith('https://search.example.com/search?')
+      && calls[0].url.includes('format=json')
+      && !calls[0].init.headers.Authorization
+      && calls[0].init.redirect === 'error',
+      JSON.stringify({ sx, url: calls[0]?.url }));
+    check('normalizeSearxngBase 去掉末尾 /search 与斜杠',
+      normalizeSearxngBase('https://s.example.com/search/') === 'https://s.example.com');
+
+    // SearXNG 可选 Bearer 鉴权
+    mockFetch(() => ({ ok: true, status: 200, json: async () => ({ results: [] }), text: async () => '' }));
+    await searchWeb(uniq('searx-auth'), { provider: 'searxng', baseUrl: 'https://search.example.com', apiKey: 'sx-token' });
+    check('SearXNG 填写可选 key 时携带 Bearer 头', calls[0].init.headers.Authorization === 'Bearer sx-token');
+
+    // SearXNG SSRF 防线（生产与私网 IP 均拒绝，不发请求）
+    mockFetch(() => okResponse([]));
+    const origEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const bad1 = await searchWeb(uniq('ssrf1'), { provider: 'searxng', baseUrl: 'https://192.168.1.10' });
+      const bad2 = await searchWeb(uniq('ssrf2'), { provider: 'searxng', baseUrl: 'https://169.254.169.254/latest' });
+      const bad3 = await searchWeb(uniq('ssrf3'), { provider: 'searxng', baseUrl: 'http://search.example.com' });
+      const bad4 = await searchWeb(uniq('ssrf4'), { provider: 'searxng', baseUrl: '' });
+      check('SearXNG 拒绝内网 IP / 云元数据 / http / 空地址且不发请求',
+        !bad1.ok && !bad2.ok && !bad3.ok && !bad4.ok && calls.length === 0,
+        `calls=${calls.length}`);
+    } finally {
+      process.env.NODE_ENV = origEnv;
+    }
+
+    // 跨后端缓存隔离
+    const sharedQ = uniq('cross-provider');
+    mockFetch(() => okResponse([{ title: 'From Tavily', url: 'https://t.example', content: 't' }]));
+    const rT = await searchWeb(sharedQ, { provider: 'tavily', apiKey: KEY });
+    mockFetch(() => ({
+      ok: true, status: 200,
+      json: async () => ({ web: { results: [{ title: 'From Brave', url: 'https://b.example', description: 'b' }] } }),
+      text: async () => '',
+    }));
+    const rB = await searchWeb(sharedQ, { provider: 'brave', apiKey: 'BSA-k' });
+    check('同 query 不同后端不串缓存',
+      rT.results[0].title === 'From Tavily' && rB.results[0].title === 'From Brave' && rB.cached === undefined);
+
+    // resolveWebSearchConfig / isWebSearchReady 门控
+    check('未配 key 时即使 websearch_enabled=true 也不就绪',
+      isWebSearchReady({ websearch_enabled: true, websearch_provider: 'tavily', websearch_api_key: '' }) === false);
+    check('配了 key 且开启时就绪',
+      isWebSearchReady({ websearch_enabled: true, websearch_provider: 'brave', websearch_api_key: 'BSA-1' }) === true);
+    check('SearXNG 有合法 https 地址且开启时免 key 就绪',
+      isWebSearchReady({ websearch_enabled: true, websearch_provider: 'searxng', websearch_base_url: 'https://s.example.com' }) === true);
+    check('SearXNG 填私网 IP 时不就绪',
+      resolveWebSearchConfig({ websearch_enabled: true, websearch_provider: 'searxng', websearch_base_url: 'https://192.168.1.5' }).configured === false);
+  }
+
+  console.log('\n=== J. 源码契约：缓存容量有上限 ===');
   {
     const fs = require('fs');
     const src = stripCommentLines(fs.readFileSync(path.join(__dirname, '..', 'src', 'utils', 'webSearch.js'), 'utf8'));

@@ -154,8 +154,10 @@ module.exports = {
     rejectScore: Number(process.env.AI_REJECT_SCORE || 60),
     pendingScore: Number(process.env.AI_PENDING_SCORE || 30),
   },
-  // 网页搜索（Tavily，可选）：后台设置的 websearch_api_key 留空时回落此值
+  // 网页搜索（可选，支持 tavily / brave / exa / searxng）：后台留空时回落此值
   websearch: {
+    provider: String(process.env.WEBSEARCH_PROVIDER || 'tavily').trim().toLowerCase(),
     apiKey: process.env.WEBSEARCH_API_KEY || '',
+    baseUrl: String(process.env.WEBSEARCH_BASE_URL || '').trim(),
   },
 };

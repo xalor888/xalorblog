@@ -62,11 +62,13 @@ const DEFAULT_SETTINGS = {
   ai_price_input_per_m: '',
   ai_price_output_per_m: '',
   ai_price_currency: 'USD',
-  // 网页搜索（Tavily）：AI 助手的 search_web 工具数据源。
+  // 网页搜索（可插拔：tavily / brave / exa / searxng）：AI 助手的 search_web 工具数据源。
   // websearch_api_key 是敏感字段：公开接口不下发、设置导出剔除，后台只显示「是否已配置」。
+  // websearch_base_url 供自建 SearXNG 使用（必须 https 且拒绝内网 IP）。
   websearch_enabled: false,
   websearch_provider: 'tavily',
   websearch_api_key: '',
+  websearch_base_url: '',
   // 全站是否允许复制正文/选中文字。默认允许（单篇可用 articles.allow_copy 覆盖）
   allow_copy: true,
   // RSS 默认仅摘要。全文会绕过文章详情的传输加密，须站长显式打开。
@@ -305,9 +307,21 @@ async function saveSettings(entries) {
       }
       if (raw.length < 8 || raw.length > 300) continue;
     }
-    if (key === 'websearch_provider' && !['tavily'].includes(String(raw).trim())) {
-      reject(key, '搜索服务商目前只支持 tavily');
-      continue;
+    if (key === 'websearch_provider') {
+      const p = String(raw).trim().toLowerCase();
+      if (!['tavily', 'brave', 'exa', 'searxng'].includes(p)) {
+        reject(key, '搜索服务商只能是 tavily / brave / exa / searxng');
+        continue;
+      }
+      value = p;
+    }
+    // SearXNG 实例地址：与 ai_base_url 同一条 SSRF 防线（强制 https + 拒绝私有/保留 IP）
+    if (key === 'websearch_base_url' && raw) {
+      if (!/^https:\/\/[^\s]+$/i.test(raw)) { reject(key, 'SearXNG 地址必须是 https'); continue; }
+      if (isPrivateUrl(raw)) {
+        reject(key, 'SearXNG 地址不能指向内网/保留地址');
+        continue;
+      }
     }
     // AI 上下文参数：正文 1000-100000 字、历史 6-200 轮。
     // 上限对齐现代长上下文模型（百万 token 级）：10 万中文字 ≈ 5-10 万 token，占比个位数。

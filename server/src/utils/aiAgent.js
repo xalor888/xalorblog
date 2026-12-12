@@ -20,7 +20,7 @@
 const db = require('../db');
 const { escapeLike } = require('./sanitize');
 const { streamChat } = require('./aiClient');
-const { searchWeb } = require('./webSearch');
+const { searchWeb, resolveWebSearchConfig, isWebSearchReady } = require('./webSearch');
 
 /** 单轮问答最多让模型检索 3 轮（原先 2 轮，四个工具下 2 轮不够查一篇再查站内） */
 const MAX_TOOL_ROUNDS = 3;
@@ -290,12 +290,21 @@ async function execAskTool(name, args, ctx = {}) {
   }
 
   if (name === 'search_web') {
-    if (settings.websearch_enabled !== true) {
+    const webCfg = resolveWebSearchConfig(settings);
+    if (!webCfg.enabled) {
       return { ok: false, code: 'WEB_SEARCH_DISABLED', note: '本站未开启联网搜索' };
+    }
+    if (!webCfg.configured) {
+      return { ok: false, code: 'WEB_SEARCH_NOT_CONFIGURED', note: '本站未配置有效的联网搜索后端' };
     }
     const query = readStringArg(args.query, 100);
     if (!query.ok) return query;
-    const found = await searchWeb(query.value, { apiKey: settings.websearch_api_key, maxResults: 5 });
+    const found = await searchWeb(query.value, {
+      provider: webCfg.provider,
+      apiKey: webCfg.apiKey,
+      baseUrl: webCfg.baseUrl,
+      maxResults: 5,
+    });
     if (!found.ok) return { ok: false, code: 'WEB_SEARCH_FAILED', note: clip(found.error || '搜索失败', 80) };
     const results = (found.results || []).slice(0, 5).map((r) => ({
       title: clip(r.title || '', 120),
@@ -429,7 +438,7 @@ async function runReaderAgent(opts = {}) {
     return { ok: false, aborted: false, text: '', citations: [], toolCalls: 0 };
   }
 
-  const webSearchOn = settings.websearch_enabled === true;
+  const webSearchOn = isWebSearchReady(settings);
   const messages = [
     { role: 'system', content: buildSystemPrompt(article || {}, { webSearch: webSearchOn }) },
     ...trimHistory(history),

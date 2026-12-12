@@ -57,9 +57,10 @@ const sites = fetchSites();
 
 console.log('\n【A. 用户可配置地址：必须显式禁止重定向】');
 {
-  const dynamic = sites.filter((s) => /ai\.baseUrl|settings\.|req\.body|req\.query/.test(s.urlLine + s.window));
+  const isDynamic = (s) => /ai\.baseUrl|\$\{baseUrl\}|settings\.|req\.body|req\.query/.test(s.urlLine + s.window);
+  const dynamic = sites.filter(isDynamic);
   ok(`找到 ${dynamic.length} 处「目标来自配置」的出站请求`, () => {
-    assert.ok(dynamic.length >= 2, `只找到 ${dynamic.length} 处 —— 扫描可能失效（aiClient×2；aiModeration 已统一收口至 aiClient）`);
+    assert.ok(dynamic.length >= 3, `只找到 ${dynamic.length} 处 —— 扫描可能失效（aiClient×2 / SearXNG）`);
   });
   const unguarded = dynamic.filter((s) => !/redirect:\s*'error'|redirect:\s*'manual'|redirect:\s*'follow'/.test(s.window));
   // redirect:'follow' 也算「有写」，但下面单独断言不许用它
@@ -75,10 +76,10 @@ console.log('\n【A. 用户可配置地址：必须显式禁止重定向】');
 
 console.log('\n【B. 固定地址：允许，但必须写死成 https:// 字面量】');
 {
-  // 「固定」= 目标不是用户配置**且没有写 redirect 策略**；
-  // 写了 redirect（如后台图片抓取的 'manual'）的属于「自己管好了」，不在这里要求 https 字面量。
-  const fixed = sites.filter((s) => !/ai\.baseUrl|settings\.|req\.body|req\.query/.test(s.urlLine + s.window)
-    && !/redirect:/.test(s.window));
+  // 「固定」= 目标不是用户配置，也不是自己用 manual 管理的图片转存（raw）；
+  // 写了 redirect:'error' 的固定端点同样必须指向写死的 https:// 字面量。
+  const fixed = sites.filter((s) => !/ai\.baseUrl|\$\{baseUrl\}|settings\.|req\.body|req\.query/.test(s.urlLine + s.window)
+    && !/redirect:\s*'manual'/.test(s.window));
   ok(`找到 ${fixed.length} 处固定地址请求`, () => assert.ok(fixed.length >= 3, `只找到 ${fixed.length} 处`));
   const notLiteral = fixed.filter((s) => !/https:\/\/|HTTP[A-Z_]*=|UPSTREAM/.test(s.urlLine));
   ok('每一处固定请求都指向写死的常量地址', () => {
@@ -93,14 +94,17 @@ console.log('\n【C. 清单与扫描结果一致（新增出站请求必须显�
   //   行号会随无关改动漂移；完整字符串里带引号/模板串，写进清单反而脆。
   const KNOWN_TARGETS = [
     'utils/aiClient.js|${ai.baseUrl}',
-    "utils/webSearch.js|'https",
+    "utils/webSearch.js|'https://api.tavily.com/search'",
+    'utils/webSearch.js|https://api.search.brave.com',
+    "utils/webSearch.js|'https://api.exa.ai/search'",
+    'utils/webSearch.js|${baseUrl}/search',
     'routes/admin.js|https://commons',
     'routes/admin.js|raw',
     'routes/hitokoto.js|UPSTREAM',
   ];
   const ids = sites.map((s) => s.id);
   ok(`出站请求总数仍是 ${sites.length}（新增/删除请同步本文件）`, () => {
-    assert.strictEqual(sites.length, 6, `实际 ${sites.length} 处：${ids.join(', ')}`);
+    assert.strictEqual(sites.length, 9, `实际 ${sites.length} 处：${ids.join(', ')}`);
   });
   ok('每一处目标都登记过（按「文件 + 目标表达式」比对，不按行号）', () => {
     const unknown = ids.filter((id) => !KNOWN_TARGETS.some((k) => id.startsWith(k)));

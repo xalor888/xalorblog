@@ -249,6 +249,11 @@ const AI_TOOLS = [
 
 const TOOL_NAMES = Object.freeze(AI_TOOLS.map((t) => t.function.name));
 
+/** 未开启或未配置有效联网搜索后端时，不把 search_web 暴露给模型 */
+function writerToolDefsFor({ webSearch = false } = {}) {
+  return AI_TOOLS.filter((t) => webSearch || t.function.name !== 'search_web');
+}
+
 /** 每个工具允许的参数（多余键一律拒绝） */
 const TOOL_ARGS = Object.freeze({
   set_title: ['title'],
@@ -677,6 +682,7 @@ function trimChatMessages(messages, turns = 24) {
 
 module.exports = {
   AI_TOOLS,
+  writerToolDefsFor,
   TOOL_NAMES,
   TOOL_ARGS,
   TOOL_POLICY,
