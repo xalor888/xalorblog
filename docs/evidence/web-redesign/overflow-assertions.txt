@@ -1,0 +1,8 @@
+home @ 1280px: scrollWidth=1280, clientWidth=1280 -> PASS
+home @ 768px: scrollWidth=768, clientWidth=768 -> PASS
+home @ 390px: scrollWidth=390, clientWidth=390 -> PASS
+home @ 320px: scrollWidth=320, clientWidth=320 -> PASS
+blog-list @ 1280px: scrollWidth=1280, clientWidth=1280 -> PASS
+blog-list @ 768px: scrollWidth=768, clientWidth=768 -> PASS
+blog-list @ 390px: scrollWidth=390, clientWidth=390 -> PASS
+blog-list @ 320px: scrollWidth=320, clientWidth=320 -> PASS

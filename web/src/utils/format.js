@@ -97,6 +97,23 @@ export function readingTime(content = '') {
   return readingMinutes(content, { minOne: true });
 }
 
+/**
+ * 列表卡片的阅读时长。
+ *
+ * 文章列表接口（/articles）按约定不返回正文，只返回摘要；因此没有
+ * `reading_minutes` / `word_count` 字段时，只能用摘要做**估算**并在 UI 里
+ * 用「≈」标出。这不是后端口径的替代品，而是不新增接口、不改数据结构时
+ * 能给到的最诚实展示：字段一旦由服务端补上，这里会自动优先使用精确值。
+ */
+export function articleReadingMinutes(article = {}) {
+  const row = article || {};
+  const explicit = Number(row.reading_minutes ?? row.readingMinutes);
+  if (Number.isFinite(explicit) && explicit > 0) return Math.max(1, Math.round(explicit));
+  const words = Number(row.word_count ?? row.wordCount);
+  if (Number.isFinite(words) && words > 0) return Math.max(1, Math.round(words / 300));
+  return readingTime(row.content || row.summary || '');
+}
+
 /** 数字格式化：1.2k；缺省/非法值按 0，避免页脚出现 "undefined" */
 export function formatNumber(n) {
   const v = Number(n);

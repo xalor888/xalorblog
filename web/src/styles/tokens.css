@@ -320,6 +320,20 @@
     color-mix(in srgb, var(--accent) 12%, transparent),
     transparent 60%
   );
+
+  /* 编辑式表面：暗色下靠「比页底略亮」的卡面与低亮度白边分层，
+     阴影换成纯黑，避免用文字色混出灰色雾光。 */
+  --ed-card: color-mix(in srgb, var(--card) 88%, var(--bg));
+  --ed-card-soft: color-mix(in srgb, var(--white) 4%, var(--card));
+  --ed-soft: color-mix(in srgb, var(--white) 5%, transparent);
+  --ed-soft-strong: color-mix(in srgb, var(--white) 8%, transparent);
+  --ed-border: color-mix(in srgb, var(--white) 13%, transparent);
+  --ed-border-strong: color-mix(in srgb, var(--white) 20%, transparent);
+  --ed-accent-wash: color-mix(in srgb, var(--accent) 14%, transparent);
+  --ed-shadow: 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 22px 54px rgba(0, 0, 0, 0.38);
+  --ed-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.42),
+    0 28px 68px rgba(0, 0, 0, 0.46);
 }
 
 /* ============================================================
@@ -437,6 +451,24 @@
   --space-12: 40px;
   --space-13: 48px;
   --space-14: 64px;
+
+  /* ---------- 编辑式页面表面（首页 / 文章索引） ----------
+     参考 aipay.alipay.com 与 dsbot.app 的共同语言：浅纸底、实色大圆角卡、
+     发丝边、极少量的品牌色、等宽数字。这里只定义语义别名，不引入第二套色板：
+     所有值都从现有颜色派生，深色主题自动跟随；阴影在暗色块单独换成纯黑。 */
+  --ed-card: var(--card);
+  --ed-card-soft: color-mix(in srgb, var(--text) 4%, var(--card));
+  --ed-soft: color-mix(in srgb, var(--text) 4%, transparent);
+  --ed-soft-strong: color-mix(in srgb, var(--text) 7%, transparent);
+  --ed-border: color-mix(in srgb, var(--text) 12%, transparent);
+  --ed-border-strong: color-mix(in srgb, var(--text) 20%, transparent);
+  --ed-accent-wash: color-mix(in srgb, var(--accent) 9%, transparent);
+  --ed-radius: 26px;
+  --ed-radius-sm: 16px;
+  --ed-shadow: 0 1px 2px color-mix(in srgb, var(--black) 4%, transparent),
+    0 22px 54px color-mix(in srgb, var(--black) 8%, transparent);
+  --ed-shadow-hover: 0 2px 4px color-mix(in srgb, var(--black) 5%, transparent),
+    0 28px 68px color-mix(in srgb, var(--black) 12%, transparent);
 
   /* ---------- 字号刻度（rem，1rem = 16px） ---------- */
   --fs-2xs: 0.68rem;
