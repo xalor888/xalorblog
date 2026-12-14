@@ -24,7 +24,12 @@
           {{ article.category_name }}
         </span>
         <span v-else class="cat muted">未分类</span>
-        <span class="date">{{ formatDate(article.published_at) }}</span>
+        <span class="meta-right">
+          <span v-if="reading" class="read" title="按摘要估算的阅读时长">
+            <XIcon name="Clock3" :size="12" /> ≈ {{ reading }} 分钟
+          </span>
+          <span class="date">{{ formatDate(article.published_at) }}</span>
+        </span>
       </div>
 
       <!-- 标题层级由调用方决定。
@@ -36,7 +41,7 @@
       <p class="summary">{{ article.summary }}</p>
 
       <div class="tags" v-if="article.tags && article.tags.length">
-        <span v-for="t in article.tags.slice(0, 2)" :key="t.id" class="tag"># {{ t.name }}</span>
+        <span v-for="t in article.tags.slice(0, 3)" :key="t.id" class="tag"># {{ t.name }}</span>
       </div>
 
       <div class="foot">
@@ -68,6 +73,8 @@ import { formatDate } from '@/utils/format';
 defineProps({
   article: { type: Object, required: true },
   variant: { type: String, default: 'card' },
+  // 列表接口不返回正文时由调用方按摘要估算；传 0 表示不展示。
+  reading: { type: Number, default: 0 },
   // 标题层级由调用方按所在页面的大纲决定（默认 h3）。
   // 写死 h3 会让首页出现 h1→h3 的跳级 —— 实测首页确实是 1→3。
   headingLevel: { type: [Number, String], default: 3 },
@@ -78,26 +85,31 @@ defineProps({
 .article-card {
   display: flex;
   flex-direction: column;
-  /* 液态玻璃卡片 */
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  border: 1px solid var(--sg-edge);
-  border-radius: var(--radius);
+  background: var(--ed-card);
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-radius);
   overflow: hidden;
-  box-shadow: var(--sg-shadow), var(--sg-inner);
-  backdrop-filter: var(--sg-blur-soft);
-  -webkit-backdrop-filter: var(--sg-blur-soft);
+  box-shadow: var(--ed-shadow);
   transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
   position: relative;
 }
 
 .article-card:hover {
-  transform: translateY(-4px) scale(1.01);
-  box-shadow: var(--shadow-2), var(--sg-inner);
-  border-color: var(--sg-edge);
+  transform: translateY(-4px);
+  box-shadow: var(--ed-shadow-hover);
+  border-color: var(--ed-border-strong);
 }
 
 .article-card.feed {
-  border-radius: var(--radius-lg);
+  display: grid;
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
+  border-radius: var(--ed-radius);
+}
+
+/* 没有封面时只留正文列：否则 body 会落在 0.84fr 的第一列，
+   右侧留下一条没有内容的空列（实测首页唯一一篇无封面文章就是这种形状）。 */
+.article-card.feed.no-cover {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .article-card.no-cover .body {
@@ -105,8 +117,9 @@ defineProps({
 }
 
 .article-card.feed .cover {
-  height: 0;
-  padding-bottom: 46%;
+  height: 100%;
+  min-height: 248px;
+  padding-bottom: 0;
 }
 
 .article-card.feed .cover::after {
@@ -120,18 +133,18 @@ defineProps({
 }
 
 .article-card.feed .body {
-  padding: 22px 26px 22px;
-  gap: 4px;
+  padding: 28px 30px 24px;
+  gap: 5px;
 }
 
 .article-card.feed .title {
-  font-size: 1.42rem;
-  letter-spacing: -0.02em;
+  font-size: clamp(1.35rem, 2.3vw, 1.72rem);
+  letter-spacing: -0.025em;
 }
 
 .article-card.feed .summary {
   -webkit-line-clamp: 3;
-  font-size: 0.95rem;
+  font-size: 0.94rem;
 }
 
 /* 封面图片 */
@@ -223,55 +236,81 @@ defineProps({
 
 /* 内容 */
 .body {
-  padding: 20px 22px 18px;
+  padding: 22px 24px 20px;
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
 }
 
 .meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   margin-bottom: 10px;
 }
 
+.meta-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .cat {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--cat);
-  padding: 3px 10px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--cat) 7%, transparent);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ed-border);
+  background: var(--ed-soft);
 }
 
 .cat.muted {
   color: var(--text-3);
-  background: none;
-  padding: 0;
+  background: var(--ed-soft);
+  border-color: var(--ed-border);
+  padding: 3px 9px;
   text-transform: none;
   letter-spacing: 0;
   font-weight: 500;
 }
 
+.read {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
 .date {
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 
 .title {
-  font-size: 1.12rem;
-  font-weight: 750;
-  line-height: 1.5;
-  letter-spacing: -0.01em;
+  font-size: 1.18rem;
+  font-weight: 700;
+  line-height: 1.42;
+  letter-spacing: -0.02em;
   margin-bottom: 8px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
   transition: color var(--dur) var(--ease);
 }
 
@@ -281,24 +320,29 @@ defineProps({
 
 .summary {
   color: var(--text-2);
-  font-size: 0.89rem;
-  line-height: 1.75;
+  font-size: 0.88rem;
+  line-height: 1.72;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .tags {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 12px 0 14px;
   min-height: 18px;
 }
 
 .tag {
-  font-size: 0.76rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ed-soft);
+  font-size: 0.72rem;
   color: var(--text-3);
   transition: color var(--dur) var(--ease);
 }
@@ -312,15 +356,16 @@ defineProps({
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding-top: 14px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--ed-border);
 }
 
 .read-more {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--accent-text);
   opacity: 0.9;
@@ -343,7 +388,8 @@ defineProps({
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
@@ -382,14 +428,31 @@ defineProps({
   position: absolute;
   top: 10px;
   right: 10px;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
   background: rgba(29, 27, 22, 0.72);
   color: var(--white);
   display: flex;
   align-items: center;
   justify-content: center;
   backdrop-filter: blur(4px);
+}
+
+@media (max-width: 760px) {
+  .article-card.feed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .article-card.feed .cover {
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+  }
+  .article-card.feed .body {
+    padding: 20px 20px 18px;
+  }
+  .article-card.feed .title {
+    font-size: 1.28rem;
+  }
 }
 </style>

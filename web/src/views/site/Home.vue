@@ -1,36 +1,57 @@
 <template>
   <div class="home">
-    <!-- 全屏横幅 -->
+    <!-- 首屏：浅色编辑式名片 -->
     <section class="hero" aria-label="站点横幅">
       <div ref="heroBg" class="hero-bg" aria-hidden="true"></div>
       <div class="hero-veil" aria-hidden="true"></div>
       <div class="hero-dots" aria-hidden="true"></div>
 
-      <div ref="heroCard" class="hero-card sg-liquid">
-        <p class="hero-kicker">XALOR</p>
-        <!-- 侧栏卡片标题用 h2 而不是 h3。
-             整页只有 hero 的 h1 与这些卡片标题，从 h1 直接跳到 h3 是**层级跳级**：
-             读屏用户按 heading 快速导航时，会以为中间漏了一级内容（WCAG 1.3.1）。
-             将来若在 hero 与卡片之间加一级内容，卡片标题要跟着降到 h3 并恢复这里的注释。 -->
-        <h1 class="hero-title">{{ site.settings.site_name || 'Xalor的小站' }}</h1>
-        <p class="hero-desc" :title="typedFull">
-          <span>{{ typed }}</span><span class="type-caret"></span>
-        </p>
-        <div class="hero-actions">
-          <a class="hero-btn primary" :href="githubHref" target="_blank" rel="noopener noreferrer">
-            <XIcon name="Github" :size="18" /> GitHub
-          </a>
-          <a class="hero-btn" :href="'mailto:' + mailHref">
-            <XIcon name="Mail" :size="18" /> 邮箱
-          </a>
-          <button class="hero-btn ghost" type="button" @click="scrollToFeed">
-            阅读文章 <XIcon name="ChevronDown" :size="16" />
-          </button>
+      <div class="container hero-inner">
+        <div class="hero-topline">
+          <span class="hero-kicker"><span class="hero-mark" aria-hidden="true"></span> XALOR / NOTES &amp; ARCHIVE</span>
+          <span class="hero-status num"><i aria-hidden="true"></i> OPEN FOR READING</span>
         </div>
-        <div class="hero-meta">
-          <span><b>{{ display.articles }}</b> 文章</span>
-          <span><b>{{ display.comments }}</b> 评论</span>
-          <span><b>{{ formatNumber(display.pv) }}</b> 浏览</span>
+
+        <div class="hero-layout">
+          <div class="hero-card">
+            <h1 class="hero-title">{{ site.settings.site_name || 'Xalor的小站' }}</h1>
+            <p class="hero-desc" :title="typedFull">
+              <span>{{ typed }}</span><span class="type-caret"></span>
+            </p>
+            <div class="hero-actions">
+              <a class="hero-btn primary" :href="githubHref" target="_blank" rel="noopener noreferrer">
+                <XIcon name="Github" :size="17" /> GitHub
+              </a>
+              <a class="hero-btn" :href="'mailto:' + mailHref">
+                <XIcon name="Mail" :size="17" /> 邮箱
+              </a>
+              <button class="hero-btn ghost" type="button" @click="scrollToFeed">
+                阅读文章 <XIcon name="ChevronDown" :size="16" />
+              </button>
+            </div>
+          </div>
+
+          <aside class="hero-aside" aria-label="站点概览">
+            <p class="aside-label">AT A GLANCE</p>
+            <dl class="aside-stats">
+              <div>
+                <dt>文章</dt>
+                <dd class="num">{{ display.articles }}</dd>
+              </div>
+              <div>
+                <dt>评论</dt>
+                <dd class="num">{{ display.comments }}</dd>
+              </div>
+              <div>
+                <dt>浏览</dt>
+                <dd class="num">{{ formatNumber(display.pv) }}</dd>
+              </div>
+            </dl>
+            <p class="aside-note">把技术、生活与思考留在同一张纸上。慢写，认真维护。</p>
+            <button class="aside-cue" type="button" @click="scrollToFeed">
+              浏览最新文章 <XIcon name="ChevronDown" :size="14" />
+            </button>
+          </aside>
         </div>
       </div>
     </section>
@@ -39,6 +60,13 @@
       <div class="home-grid">
         <!-- 文章列 -->
         <div class="feed">
+          <div class="feed-head">
+            <div>
+              <p class="eyebrow">LATEST WRITING</p>
+              <h2>最新文章</h2>
+            </div>
+            <span class="feed-count num">{{ total }} POSTS</span>
+          </div>
           <SkeletonList v-if="loading" :count="4" />
           <div v-else-if="homeError" class="home-error" role="alert">
             <p>内容加载失败，请检查网络后重试</p>
@@ -51,7 +79,7 @@
           </div>
           <ul v-else class="feed-list" v-reveal="'stagger'">
             <li v-for="a in feedArticles" :key="a.id">
-              <ArticleCard :article="a" variant="feed" heading-level="2" />
+              <ArticleCard :article="a" variant="feed" heading-level="2" :reading="readingOf(a)" />
             </li>
           </ul>
 
@@ -186,14 +214,13 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, watchEffect, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watchEffect, onMounted, onUnmounted } from 'vue';
 import XIcon from '@/components/ui/XIcon.vue';
 import ArticleCard from '@/components/site/ArticleCard.vue';
 import SkeletonList from '@/components/ui/SkeletonList.vue';
 import { articleApi, categoryApi, tagApi, commentApi, hitokotoApi } from '@/api';
-import { useLens } from '@/composables/useLens';
 import { useSiteStore } from '@/stores/site';
-import { formatNumber } from '@/utils/format';
+import { articleReadingMinutes, formatNumber } from '@/utils/format';
 import { applyPageMeta } from '@/utils/pageMeta';
 
 const site = useSiteStore();
@@ -214,19 +241,6 @@ watchEffect(() => {
   });
 });
 const heroBg = ref(null);
-/* 头图上的玻璃面板是整站最该折射的一块：920×420 压在插画上，和参考项目里
-   「拖一块玻璃在照片上」是同一个场景。参数按尺寸自算（见 useLens），
-   导航条那条 74px 的条子用同一套但算出来的 bevel/位移更小。 */
-const heroCard = ref(null);
-useLens(heroCard, {
-  bevel: 64,
-  maxShift: 44,
-  // 头图面板做成「厚玻璃」：模糊压到 8px、饱和降一点、色散 9% ——
-  // 面板够大、底下又是插画，这组参数才真的有透镜感（和参考项目 demo 同量级）。
-  blur: 8,
-  saturate: 1.25,
-  dispersion: 0.09,
-});
 const articles = ref([]);
 const categories = ref([]);
 const tags = ref([]);
@@ -238,6 +252,10 @@ const loading = ref(true);
 const homeError = ref(false);
 
 const feedArticles = computed(() => articles.value);
+/** 列表接口不返回正文时按摘要估算，卡片上用 ≈ 明示（见 utils/format）。 */
+function readingOf(article) {
+  return articleReadingMinutes(article);
+}
 const githubHref = computed(() => {
   const u = String(site.settings.social_github || '').trim();
   if (!u || /^https?:\/\/github\.com\/?$/i.test(u)) return 'https://github.com/xalor888';
@@ -1065,5 +1083,867 @@ onUnmounted(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .hero-dots, .type-caret { animation: none; }
+}
+</style>
+
+<style scoped>
+/* ============================================================================
+   博客首页 · 浅色编辑式版面
+   ----------------------------------------------------------------------------
+   参考 aipay.alipay.com 的「浅纸底 + 大圆角 + 发丝边」与 dsbot.app 的信息密度：
+   首屏是一张双栏名片卡，下面是文章索引与资料侧栏；所有数字用等宽字体，
+   品牌色只出现在主按钮、编号和小面积状态点。深色主题完全复用 --ed-* 令牌。
+   ============================================================================ */
+.home {
+  background: var(--bg);
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.hero {
+  position: relative;
+  height: auto;
+  min-height: min(500px, var(--hero-h));
+  display: block;
+  padding: 104px 0 34px;
+  overflow: hidden;
+  color: var(--text);
+}
+
+.hero-bg {
+  position: absolute;
+  inset: -8%;
+  z-index: 0;
+  background-color: var(--bg);
+  background-image: image-set(
+    url('@/assets/hero-1600.webp') 1x,
+    url('@/assets/hero.webp') 2x
+  );
+  background-size: cover;
+  background-position: center 38%;
+  background-repeat: no-repeat;
+  opacity: 0.1;
+  filter: saturate(0.45) contrast(0.9);
+  transform: scale(1.08);
+}
+
+.hero-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(105deg, color-mix(in srgb, var(--bg) 96%, transparent) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 58%, color-mix(in srgb, var(--bg) 72%, transparent) 100%),
+    radial-gradient(900px 520px at 78% -12%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 62%),
+    radial-gradient(720px 460px at 8% 104%, color-mix(in srgb, var(--blue) 10%, transparent), transparent 68%);
+}
+
+.hero-dots {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px);
+  background-size: 64px 64px, 64px 64px;
+  mask-image: linear-gradient(180deg, var(--black) 0%, transparent 78%);
+  -webkit-mask-image: linear-gradient(180deg, var(--black) 0%, transparent 78%);
+  opacity: 0.6;
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  padding: 30px 36px 32px;
+  border: 1px solid var(--ed-border);
+  border-radius: clamp(24px, 3vw, 34px);
+  background: color-mix(in srgb, var(--ed-card) 94%, transparent);
+  box-shadow: var(--ed-shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.hero-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 26px;
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  letter-spacing: 0.2em;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+
+.hero-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--ed-accent-wash);
+}
+
+.hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.hero-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-online);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--status-online) 16%, transparent);
+}
+
+.hero-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(280px, 0.58fr);
+  gap: clamp(28px, 5vw, 64px);
+  align-items: end;
+  padding-top: 44px;
+}
+
+.hero-card {
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-align: left;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: clamp(2.65rem, 5.8vw, 4.9rem);
+  font-weight: 750;
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+  color: var(--text);
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+.hero-desc {
+  min-height: 2.9em;
+  max-width: 34em;
+  margin: 20px 0 0;
+  font-size: clamp(0.96rem, 1.5vw, 1.12rem);
+  font-weight: 450;
+  line-height: 1.7;
+  color: var(--text-2);
+  opacity: 1;
+  overflow-wrap: anywhere;
+}
+
+.type-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  background: var(--accent);
+  vertical-align: -0.12em;
+  animation: blink 1s step-end infinite;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 9px;
+  margin-top: 28px;
+}
+
+.hero-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 17px;
+  border: 1px solid var(--ed-border);
+  border-radius: 999px;
+  background: var(--ed-card);
+  color: var(--text-2);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.hero-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--ed-border-strong);
+  background: var(--ed-soft);
+  color: var(--accent-text);
+}
+
+.hero-btn.primary {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--accent-contrast);
+}
+
+.hero-btn.primary:hover {
+  background: var(--accent-fill);
+  color: var(--accent-contrast);
+}
+
+.hero-btn.ghost {
+  background: transparent;
+}
+
+.hero-aside {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--ed-border);
+  border-radius: 22px;
+  background: var(--ed-soft);
+}
+
+.aside-label {
+  margin: 0 0 14px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.18em;
+  color: var(--text-3);
+}
+
+.aside-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.aside-stats > div {
+  min-width: 0;
+}
+
+.aside-stats dt {
+  font-size: 0.7rem;
+  color: var(--text-3);
+}
+
+.aside-stats dd {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 1.65rem;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.aside-note {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--ed-border);
+  font-size: 0.78rem;
+  line-height: 1.7;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.aside-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 7px 12px;
+  border: 1px solid var(--ed-border);
+  border-radius: 999px;
+  background: var(--ed-card);
+  color: var(--text-2);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.aside-cue:hover {
+  color: var(--accent-text);
+  border-color: var(--ed-border-strong);
+}
+
+.home-body {
+  position: relative;
+  z-index: 4;
+  margin-top: 0;
+  padding-top: 6px;
+  padding-bottom: 80px;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+  align-items: start;
+}
+
+.feed {
+  min-width: 0;
+}
+
+.feed-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 0 0 18px;
+}
+
+.feed-head h2 {
+  margin: 3px 0 0;
+  font-size: clamp(1.5rem, 2.6vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.feed-head .eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.2em;
+  color: var(--accent-text);
+}
+
+.feed-count {
+  flex-shrink: 0;
+  padding-bottom: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+.feed-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 26px;
+}
+
+.more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 20px;
+  border: 1px solid var(--ed-border);
+  border-radius: 999px;
+  background: var(--ed-card);
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.more-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.home-error,
+.home-empty {
+  padding: 46px 20px;
+  text-align: center;
+  color: var(--text-3);
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-radius);
+  background: var(--ed-card);
+  box-shadow: var(--ed-shadow);
+}
+
+.side-sticky {
+  position: sticky;
+  top: calc(var(--nav-h) + 18px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.side-card {
+  padding: 18px;
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-radius);
+  background: var(--ed-card);
+  box-shadow: var(--ed-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.side-card h2 {
+  margin: 0 0 12px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+.author-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.author-halo {
+  display: inline-flex;
+  padding: 5px;
+  border: 1px solid var(--ed-border);
+  border-radius: 50%;
+  background: var(--ed-soft);
+}
+
+.author-avatar {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--ed-card);
+}
+
+.author-name {
+  margin: 12px 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.author-card > p:not(.author-name) {
+  margin: 5px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.author-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ed-border);
+}
+
+.author-stats span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.68rem;
+  color: var(--text-3);
+}
+
+.author-stats b {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.author-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 15px;
+}
+
+.author-links .alink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--ed-border);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 0.72rem;
+}
+
+.author-links .alink:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.side-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 2px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 0.8rem;
+}
+
+.side-row:hover {
+  color: var(--accent-text);
+  background: var(--ed-soft);
+}
+
+.side-row .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.side-row .grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-row .muted {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-3);
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.side-head h2 {
+  margin: 0;
+}
+
+.hot-tabs {
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--ed-border);
+  border-radius: 999px;
+  background: var(--ed-soft);
+}
+
+.hot-tabs button {
+  padding: 8px 10px;
+  border-radius: 999px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  line-height: 1;
+}
+
+.hot-tabs button.active {
+  background: var(--ed-card);
+  color: var(--accent-text);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--black) 10%, transparent);
+}
+
+.hot-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 0;
+  border-top: 1px solid var(--ed-border);
+  color: var(--text-2);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.hot-row:first-of-type {
+  border-top: 0;
+}
+
+.hot-row:hover {
+  color: var(--accent-text);
+}
+
+.rank {
+  width: 20px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-3);
+}
+
+.rank.top {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.hot-title {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.comment-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ed-border);
+}
+
+.comment-row:first-of-type {
+  border-top: 0;
+}
+
+.rc-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.comment-row > span:last-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rc-nick {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rc-text {
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-lead {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.rc-lead b {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+.rc-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 13px 0 0;
+}
+
+.rc-stats dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 1.2rem;
+  line-height: 1.2;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-stats dt {
+  font-size: 0.68rem;
+  color: var(--text-3);
+}
+
+.rc-longest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ed-border);
+  font-size: 0.7rem;
+  color: var(--text-3);
+}
+
+.rc-longest-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-longest-words {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+}
+
+.tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-cloud a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--ed-border);
+  border-radius: 999px;
+  background: var(--ed-soft);
+  color: var(--text-2);
+  font-size: 0.72rem;
+}
+
+.tag-cloud a:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+@media (max-width: 980px) {
+  .hero-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    align-items: start;
+    padding-top: 30px;
+  }
+  .hero-aside {
+    max-width: 560px;
+  }
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side-sticky {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .author-card {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .author-name,
+  .author-card > p:not(.author-name) {
+    margin-top: 0;
+  }
+  .author-stats {
+    margin-top: 0;
+    width: auto;
+    min-width: 220px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .author-links {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding: 104px 0 30px;
+  }
+  .hero-inner {
+    padding: 22px 20px 22px;
+    border-radius: 24px;
+  }
+  .hero-topline {
+    display: none;
+    padding-bottom: 18px;
+  }
+  .hero-status {
+    display: none;
+  }
+  .hero-layout {
+    padding-top: 24px;
+  }
+  .hero-title {
+    font-size: clamp(2.15rem, 11vw, 2.9rem);
+  }
+  .hero-desc {
+    margin-top: 14px;
+    font-size: 0.93rem;
+  }
+  .hero-actions {
+    margin-top: 20px;
+  }
+  .hero-btn {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 0.8rem;
+  }
+  .hero-aside {
+    padding: 16px;
+  }
+  .aside-stats dd {
+    font-size: 1.35rem;
+  }
+  .home-body {
+    padding-bottom: 56px;
+  }
+  .home-grid {
+    gap: 22px;
+  }
+  .feed-head {
+    margin-bottom: 14px;
+  }
+  .side-sticky {
+    display: flex;
+  }
+  .author-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .author-stats {
+    width: 100%;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--ed-border);
+  }
 }
 </style>
