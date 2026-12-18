@@ -159,6 +159,10 @@
   background: var(--code-bg);
   border-radius: var(--radius);
   overflow: hidden;
+  /* 代码块外壳绝不能撑破正文：超长行只允许在内部 pre 横向滚动。
+     `min-width:0` 是 flex/grid 祖先里最容易被忽略的那一条。 */
+  max-width: 100%;
+  min-width: 0;
   box-shadow: var(--shadow-1);
 }
 
@@ -265,8 +269,17 @@
   background: transparent;
   padding: 18px 22px 20px;
   overflow-x: auto;
+  max-width: 100%;
+  overscroll-behavior-x: contain;
   border: none;
   border-radius: 0;
+}
+
+/* 极窄屏：减小内边距，给长代码行留出可读宽度 */
+@media (max-width: 480px) {
+  .markdown-body pre {
+    padding: 14px 14px 16px;
+  }
 }
 
 [data-theme='dark'] .markdown-body pre {

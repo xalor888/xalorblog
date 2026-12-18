@@ -2180,6 +2180,15 @@ onMounted(async () => {
     padding-bottom: 4px;
     scrollbar-width: none;
   }
+  /* 320px 下筛选区本身也被内容撑宽：`.filter-row` 是 flex column，
+     `.chips` 的 `width:100%` 只按父级内容宽算，父级又被 chip 的 min-content
+     撑开，于是滚动条落在视口外。`.chips` 自身必须是唯一的滚动容器：
+     给它 `overflow-x:auto` + `min-width:0`，父级只负责约束宽度。 */
+  .filter-row,
+  .filter-panel {
+    min-width: 0;
+    max-width: 100%;
+  }
   .chips::-webkit-scrollbar {
     display: none;
   }

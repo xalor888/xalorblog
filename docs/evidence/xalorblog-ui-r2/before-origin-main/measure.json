@@ -1,0 +1,538 @@
+{
+  "base": "http://127.0.0.1:15174",
+  "browser": "Chromium (Playwright)",
+  "runs": [
+    {
+      "innerWidth": 320,
+      "docScrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "96",
+          "h": "96",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 76,
+          "displayH": 76
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 320,
+      "path": "/",
+      "label": "home"
+    },
+    {
+      "innerWidth": 320,
+      "docScrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 320,
+      "path": "/#/articles",
+      "label": "articles"
+    },
+    {
+      "innerWidth": 320,
+      "docScrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 320,
+      "path": "/#/archive",
+      "label": "archive"
+    },
+    {
+      "innerWidth": 320,
+      "docScrollWidth": 320,
+      "bodyScrollWidth": 320,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 320,
+      "path": "/#/links",
+      "label": "links"
+    },
+    {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "96",
+          "h": "96",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 76,
+          "displayH": 76
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 390,
+      "path": "/",
+      "label": "home"
+    },
+    {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 390,
+      "path": "/#/articles",
+      "label": "articles"
+    },
+    {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 390,
+      "path": "/#/archive",
+      "label": "archive"
+    },
+    {
+      "innerWidth": 390,
+      "docScrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 390,
+      "path": "/#/links",
+      "label": "links"
+    },
+    {
+      "innerWidth": 768,
+      "docScrollWidth": 768,
+      "bodyScrollWidth": 768,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "96",
+          "h": "96",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 76,
+          "displayH": 76
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 768,
+      "path": "/",
+      "label": "home"
+    },
+    {
+      "innerWidth": 768,
+      "docScrollWidth": 768,
+      "bodyScrollWidth": 768,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 768,
+      "path": "/#/articles",
+      "label": "articles"
+    },
+    {
+      "innerWidth": 768,
+      "docScrollWidth": 768,
+      "bodyScrollWidth": 768,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 768,
+      "path": "/#/archive",
+      "label": "archive"
+    },
+    {
+      "innerWidth": 768,
+      "docScrollWidth": 768,
+      "bodyScrollWidth": 768,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 768,
+      "path": "/#/links",
+      "label": "links"
+    },
+    {
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "96",
+          "h": "96",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 76,
+          "displayH": 76
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 1440,
+      "path": "/",
+      "label": "home"
+    },
+    {
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 1440,
+      "path": "/#/articles",
+      "label": "articles"
+    },
+    {
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 1440,
+      "path": "/#/archive",
+      "label": "archive"
+    },
+    {
+      "innerWidth": 1440,
+      "docScrollWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "overflow": [],
+      "overflowCount": 0,
+      "imgs": [
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "34",
+          "h": "34",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 34,
+          "displayH": 34
+        },
+        {
+          "src": "http://127.0.0.1:15174/logo-256.webp",
+          "w": "28",
+          "h": "28",
+          "naturalW": 256,
+          "naturalH": 256,
+          "displayW": 28,
+          "displayH": 28
+        }
+      ],
+      "fonts": [],
+      "width": 1440,
+      "path": "/#/links",
+      "label": "links"
+    }
+  ]
+}

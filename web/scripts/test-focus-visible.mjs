@@ -2648,6 +2648,15 @@ console.log('\n【robots.txt 不能挡住 sitemap 里的 URL】');
   // 博客域仍需保留 rss/sitemap 放行
   ok('robots 仍放行 rss.xml 与 sitemap.xml',
      /Allow: \$\{apiPrefix\}\/rss\.xml/.test(feed) && /Allow: \$\{apiPrefix\}\/sitemap\.xml/.test(feed));
+
+  // Vite/preview 的静态回退副本（服务端不可用时 Lighthouse 读的是它）。
+  // 规范要求 Sitemap 必须是绝对 URL；相对路径会被判 invalid。
+  const staticRobots = read('../public/robots.txt');
+  ok('静态 robots.txt 的 Sitemap 是绝对 URL',
+     /^Sitemap: https:\/\/[^\s]+$/m.test(staticRobots),
+     'Sitemap: /api/sitemap.xml 是相对路径，robots 解析器判无效');
+  ok('静态 robots.txt 不含无效的 `Disallow: /#/`',
+     !/^Disallow: \/#\/$/m.test(staticRobots));
 }
 
 console.log('\n【RSS 的频道信息与正文语义】');

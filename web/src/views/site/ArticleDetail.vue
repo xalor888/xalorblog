@@ -1794,6 +1794,17 @@ onUnmounted(() => {
   max-width: var(--reading-w);
   margin-left: auto;
   margin-right: auto;
+  /* 60–75 字符的阅读行宽：默认 760px、16px 正文约 47 个汉字宽，
+     但西文/代码混排时字符更窄，视觉上容易超过 75 字符。把正文段落
+     限制在 70ch 以内，用户手动调宽时仍以自身偏好为准。 */
+  width: 100%;
+}
+
+.detail-content .markdown-body > p,
+.detail-content .markdown-body > ul,
+.detail-content .markdown-body > ol,
+.detail-content .markdown-body > blockquote {
+  max-width: 70ch;
 }
 
 /* 衬线阅读模式 */

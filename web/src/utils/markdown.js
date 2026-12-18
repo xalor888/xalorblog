@@ -402,6 +402,12 @@ export function addImgAttrs(html) {
 
     if (attrs.loading === undefined) extra.push('loading="lazy"');
     if (attrs.decoding === undefined) extra.push('decoding="async"');
+    // 正文图片的源尺寸不可知（Markdown 只给 URL），但所有内容图都按 16:9
+    // 上传/展示。显式占位能在图片到达前预留高度，避免长文把下方段落推来推去。
+    // 作者写了任意一条宽高就尊重作者，不做二次覆盖。
+    if (attrs.width === undefined && attrs.height === undefined) {
+      extra.push('width="800"', 'height="450"');
+    }
 
     // 已有的 aria-label（作者手写）优先，不覆盖
     // 只对「连 alt 属性都没有」的图补标签：alt="" 是作者声明的装饰图，
