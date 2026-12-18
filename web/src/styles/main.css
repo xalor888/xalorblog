@@ -471,6 +471,15 @@ body {
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
+/* 字体稳定：全站只用系统字体栈（无网络字体），不存在下载失败后的 FOUT；
+   这里把可能被用户字体覆盖的首帧固定在同一套系统栈上，并允许正文合成，
+   避免首屏骨架与 Vue 首帧之间因字体回退产生换行抖动。 */
+html {
+  font-family: var(--font-sans);
+  font-synthesis: weight style;
+  text-size-adjust: 100%;
+}
+
 /* 多层彩色渐变底：液态玻璃需要底下有"颜色"可折射。
    暖珊瑚 / 冷青蓝 / 琥珀三层光源交错，让玻璃在页面各处呈现不同的色温，
    这正是"真液态玻璃"和"贴一层白磨砂"的分水岭。

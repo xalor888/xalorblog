@@ -369,8 +369,8 @@ cd server && npm test          → 19 套件 / 670 项 / 0 失败 / exit 0
 
 cd web && npm run build        → 门禁全绿 + vite build exit 0
   check-script-order 94 文件 · theme-init-parity 48/0（含反恒真自检）
-  contrast-tokens 54/0 · mobile-baseline 43/0 · reading-prefs 90/0
-  word-stats 67/0 · focus-visible 867/0
+  contrast-tokens 54/0 · mobile-baseline 43/0 · reading-prefs 102/0
+  word-stats 67/0 · focus-visible 922/0
 ```
 
 **反向验证**（证明断言不是摆设）：`stripExif` 改回 `i+=1` → 7 条红；`theme-init` 的 light-7 系数 `0.8→0.81` → 2 条红（八个主题色全红）；签名 11 组比对全部 IDENTICAL；`run.js` 在套件失败 / 清库失败 / 服务 503 / 端口被占四种场景下均 exit 1。

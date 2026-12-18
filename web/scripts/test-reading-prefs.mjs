@@ -218,6 +218,9 @@ console.log('\n【代码块复制 / 图片属性 / 目录滚动】');
   // 语义修正：alt="" 是作者声明的装饰图，不该被 aria-label 覆盖
   eq('只给「连 alt 属性都没有」的图补 aria-label（alt="" 是装饰图）',
     /attrs\.alt === undefined/.test(md), true);
+
+  eq('正文图片缺省 width/height 时补 16:9 占位（防 CLS）',
+    /width="800"/.test(md) && /height="450"/.test(md), true);
   eq('手写 aria-label / aria-hidden 不被覆盖',
     /attrs\['aria-label'\] === undefined/.test(md) && /attrs\['aria-hidden'\] === undefined/.test(md), true);
   eq('灯箱 caption 有 alt 缺失兜底', /aria-label/.test(detail), true);
