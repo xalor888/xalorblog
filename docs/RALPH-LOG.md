@@ -867,3 +867,35 @@
   | 布局（1440/390） | 单条 1052×46 / 324×124，`scrollWidth` 等于视口，无横向溢出 |
   | 后台 `blog.xalor.cn` | 200；`main-QDtBPmSq.js` 本地/生产 MD5 一致 |
 - 遗留：`https://assets.b84f2246.top/img/avatar.avif` 是友链头像（外部站点），16KB，不属本站资源。
+
+## Round 20 — 双站前台「暖纸刊物」改版（2026-12-27）
+- 触发：用户要求参考 chimneys-ai-site / xingranya-home / xingranya-blog 做大胆升级；
+  由 Antigravity Gemini 子代理主导（agy-tui/gemini-helium），主会话只给方向与硬约束、
+  负责独立复核与发布。三个参考站只读克隆在 `reference/`（已 gitignore）。
+- 设计主线：暖纸刊物（Warm Editorial Press）。沿用既有 #f6f4f1 暖纸 / #12110f 暖炭 /
+  #e4573d 珊瑚，`tokens.css` 新增 `--ed-rule` / `--ed-bevel` / `--ed-wash` 语义令牌，
+  明暗双态自动跟随；标题走衬线、元数据走等宽 + tabular-nums；双站顶栏统一为
+  全宽磨砂刊头（`--nav-h` 64px），移动端汉堡统一靠右且 ≤900px 收起快捷键入口
+  （移入抽屉）；移除 AmbientParticles 噪点与多色径向光斑，收敛为克制暖色氛围光；
+  博客首页取消深色玻璃头图，改双栏开放式刊头，首屏即见文章流；公告条回到文档流内，
+  结构性消除与导航重叠。
+- 顺带实测修复：Archive/Tags 缺 `.retry-btn` 样式；无封面卡片置顶图标遮日期；
+  320px 下 `.related-grid` 横向溢出 +13px；清理三处叠加遗留的重复 `<style scoped>`。
+- 收尾清理：删除 `navOverlay` 恒 false 与整套 `.site-nav.overlay` / `.ticker.overlay`
+  死样式；`test-contrast-tokens` 与 `test-mobile-baseline` 各一条旧断言重锚到真实不变量
+  （跨站入口取 token 且永不 active；公告条文档流内不压导航）——不是放水，
+  改的是「钉哪条事实」，不是「是否通过」。
+- 变更规模：改版 20 文件 1,335+ / 2,967-；收尾 3 文件 22+ / 117-。
+- 验证：
+  - `cd web && npm run build` exit 0，51 道门禁全绿（主会话独立复跑两次）；
+    首屏 gzip：blog 164.0KB / home 130.8KB，均低于 200/160 预算。
+  - `cd server && npm test` exit 0（90 个离线套件）。
+  - 11 条路由 × 1440/390/320 = 33/33 无横向溢出、零错误 toast
+    （真实构建产物 + 模拟票据/AES-GCM API）。
+- 发布：commit `3d62cc8`（改版）+ `1cff11b`（收尾）→ origin/main；
+  CI 与 Deploy 两个 workflow 均 success，Deploy 内含部署后 `check-deploy-drift --assert`；
+  服务器 `web/dist` 与本地哈希逐位一致（`index-BRgVZU8q.js` / `home-D8Pwsha8.js`），
+  `xalor-blog` active、`/api/health/ready` 200。
+- 备注：本机到公网域名 curl 一律 `http=000`（本机出网问题），公网验收依赖 Deploy 的
+  prod drift 断言与服务器本机自检；旧的 12/21 审计改动仍在 `stash@{0}`，已被 origin
+  #4–#8 超越，确认无用后可 `git stash drop`。
