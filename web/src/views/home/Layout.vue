@@ -4,7 +4,7 @@
          跳过一长串导航直接读正文。实现同 site/Layout：JS 聚焦而非锚点，
          避免 hash 路由把 `#home-main` 当成路由地址。 -->
     <a class="skip-link" href="#home-main" @click.prevent="skipToMain">跳到主要内容</a>
-    <header ref="navRef" class="home-nav sg-liquid" :class="{ scrolled }">
+    <header class="home-nav" :class="{ scrolled }">
       <div class="home-container nav-inner">
         <router-link to="/" class="brand">
           <img class="brand-avatar" :src="avatar" alt="" width="28" height="28" loading="eager" fetchpriority="high" decoding="async" />
@@ -33,11 +33,12 @@
           <button
             class="icon-btn"
             :title="theme.mode === 'auto' ? '跟随系统 · 点击切换亮色' : theme.isDark ? '点击切换自动' : '点击切换暗色'"
+            :aria-label="theme.mode === 'auto' ? '主题：跟随系统，点击切换为亮色' : theme.isDark ? '主题：暗色，点击切换为跟随系统' : '主题：亮色，点击切换为暗色'"
             @click="theme.toggleTheme"
           >
             <XIcon :name="theme.mode === 'auto' ? 'MonitorSmartphone' : theme.isDark ? 'Sun' : 'Moon'" :size="17" />
           </button>
-          <a class="icon-btn" :href="rssUrl" target="_blank" rel="noopener noreferrer" title="RSS 订阅">
+          <a class="icon-btn" :href="rssUrl" target="_blank" rel="noopener noreferrer" title="RSS 订阅" aria-label="RSS 订阅">
             <XIcon name="Rss" :size="17" />
           </a>
           <button
@@ -135,9 +136,6 @@
 
     <Teleport to="#float-dock">
       <div class="side-tools-group">
-        <button class="dock-btn tool-btn theme-tool" :title="theme.isDark ? '切换亮色' : '切换暗色'" @click="theme.toggleTheme">
-          <XIcon :name="theme.isDark ? 'Sun' : 'Moon'" :size="18" />
-        </button>
         <transition name="pop">
           <button v-if="showTop" class="dock-btn tool-btn back-top" title="回到顶部" aria-label="回到顶部" @click="scrollTop">
             <XIcon name="ArrowUp" :size="18" />
@@ -152,7 +150,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import XIcon from '@/components/ui/XIcon.vue';
-import { useLens } from '@/composables/useLens';
 import { useThemeStore } from '@/stores/theme';
 import { useHomeStore } from '@/stores/home';
 import { rssHref } from '@/utils/siteLinks';
@@ -172,12 +169,6 @@ function skipToMain(e) {
 const home = useHomeStore();
 /** RSS 跟随 VITE_API_PREFIX（唯一来源见 utils/siteLinks.js） */
 const rssUrl = rssHref();
-
-/* 顶栏折射：这条是全宽顶栏，滚动时笔记标题、图片都从它底下过 ——
-   和博客那条不同，这里面积更大、背后往往有真内容，所以值得挂。
-   窄屏/触屏、降低透明度、增强对比下 `useLens` 会自动摘掉。 */
-const navRef = ref(null);
-useLens(navRef);
 
 const mobileOpen = ref(false);
 const scrolled = ref(false);
@@ -281,40 +272,32 @@ onUnmounted(() => {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(900px 460px at 12% -6%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 58%),
-    radial-gradient(760px 520px at 92% 8%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 62%),
-    var(--bg);
+  background: transparent;
   color: var(--text);
 }
 
-/* ============ 顶栏 ============ */
+/* ============ 顶栏：与博客站统一暖纸刊头 ============ */
 .home-nav {
   position: sticky;
   top: 0;
   z-index: var(--z-nav);
-  /* 个人主页这套一直是旧材质（--blur / --glass / --card-trans），
-     所以两个站点看起来像两代产品。这里换成博客那边同一套 --sg-*：
-     渐变面 + 顶部镜面 + 色温 + 亮边 + 内嵌体积光 + 高饱和强模糊。 */
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  border-bottom: 1px solid var(--sg-hairline);
-  box-shadow: var(--sg-shadow), var(--sg-inner);
-  backdrop-filter: var(--sg-blur);
-  -webkit-backdrop-filter: var(--sg-blur);
-  transition: box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
+  width: 100%;
+  padding-top: var(--sat);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  border-bottom: 1px solid var(--ed-border);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
-/* 滚动后不加不透明度，只把投影调深一档 —— 玻璃该透还是透 */
 .home-nav.scrolled {
-  box-shadow: 0 1px 2px rgba(26, 24, 20, 0.06), var(--sg-shadow), var(--sg-inner);
-}
-/* 折射（Chromium）：`useLens` 判定引擎后才写 data-lens —— Safari/Firefox 上
-   `backdrop-filter: url(#f)` 会解析通过但不渲染，@supports 在这里是假阳性。 */
-.home-nav[data-lens] {
-  backdrop-filter: var(--lens-chain, var(--sg-blur));
-  -webkit-backdrop-filter: var(--lens-chain, var(--sg-blur));
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  border-bottom-color: var(--ed-border-strong);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--black) 2%, transparent),
+    0 8px 24px color-mix(in srgb, var(--black) 4%, transparent);
 }
 .nav-inner {
-  height: 62px;
+  height: var(--nav-h);
   display: flex;
   align-items: center;
   gap: 18px;
@@ -322,10 +305,10 @@ onUnmounted(() => {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   /* 品牌链接也是导航入口（回首页）：原来只有 28px 高，拇指容易点到旁边的空白 */
   min-height: 44px;
-  font-weight: 650;
+  font-weight: 700;
   color: inherit;
   text-decoration: none;
   flex-shrink: 0;
@@ -335,10 +318,12 @@ onUnmounted(() => {
   height: 28px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ed-border-strong);
 }
 .brand-name {
-  font-size: 15px;
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  font-weight: 700;
   letter-spacing: -0.01em;
   /* 站名是后台可填的自由文本：过长时截断而不是把导航撑破 */
   max-width: 42vw;
@@ -349,7 +334,7 @@ onUnmounted(() => {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   margin-left: auto;
 }
 .nav-link {
@@ -358,19 +343,31 @@ onUnmounted(() => {
   gap: 3px;
   padding: 7px 11px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  position: relative;
   color: var(--text-2);
   text-decoration: none;
+  white-space: nowrap;
   transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .nav-link:hover {
   color: var(--text);
-  background: var(--accent-soft);
+  background: var(--ed-soft);
 }
 .nav-link.active {
-  color: var(--accent-deep);
-  background: var(--accent-soft);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 650;
+}
+.nav-link.active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--accent);
 }
 .nav-link.cross {
   color: var(--text-3);
@@ -428,19 +425,18 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 2px;
   position: fixed;
-  top: 62px;
+  top: calc(var(--nav-h) + var(--sat));
   left: 0;
   right: 0;
   z-index: calc(var(--z-nav) - 5);
-  max-height: calc(100dvh - 62px);
+  max-height: calc(100dvh - var(--nav-h) - var(--sat));
   overflow: auto;
   overscroll-behavior: contain;
   padding: 18px 20px calc(22px + var(--sab));
-  background: var(--sg-sheen), var(--sg-surface);
-  border-bottom: 1px solid var(--sg-hairline);
-  box-shadow: var(--sg-shadow);
-  backdrop-filter: var(--sg-blur);
-  -webkit-backdrop-filter: var(--sg-blur);
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  border-bottom: 1px solid var(--ed-border-strong);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
 }
 .drawer-scrim {
   position: fixed;
@@ -486,14 +482,14 @@ onUnmounted(() => {
 /* ============ 页脚 ============ */
 .home-footer {
   position: relative;
-  border-top: 1px solid var(--sg-hairline);
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  box-shadow: var(--sg-shadow), var(--sg-inner);
-  backdrop-filter: var(--sg-blur-soft);
-  -webkit-backdrop-filter: var(--sg-blur-soft);
+  border-top: 1px solid var(--ed-rule);
+  background: color-mix(in srgb, var(--bg-soft) 55%, var(--bg));
+}
+.home-footer::before {
+  content: none;
 }
 .footer-inner {
-  padding: 30px 20px 26px;
+  padding: 38px 28px 26px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -508,11 +504,12 @@ onUnmounted(() => {
   height: 40px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ed-border-strong);
 }
 .footer-name {
-  font-size: 15px;
-  font-weight: 650;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 700;
   margin: 0;
 }
 .footer-desc {
@@ -538,16 +535,18 @@ onUnmounted(() => {
   gap: 6px;
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--card);
+  border: 1px solid var(--ed-border);
+  background: transparent;
   color: var(--text-2);
   font-size: 13px;
   text-decoration: none;
-  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
 }
 .footer-link:hover {
-  color: var(--accent-deep);
+  color: var(--accent-text);
   border-color: var(--accent);
+  background: var(--ed-soft);
 }
 .footer-stats {
   display: flex;

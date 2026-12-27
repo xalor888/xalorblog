@@ -6,7 +6,7 @@
   line-height: 1.9;
   color: var(--text);
   letter-spacing: 0.01em;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .markdown-body > *:first-child {
@@ -15,12 +15,12 @@
 
 /* 正文首段首字下沉（编辑感） */
 .detail-content > .markdown-body > p:first-child::first-letter {
-  font-family: Georgia, serif;
-  font-size: 3.1em;
+  font-family: var(--font-serif);
+  font-size: 3.05em;
   font-weight: 700;
-  line-height: 0.9;
+  line-height: 0.92;
   float: left;
-  padding-right: 10px;
+  padding-right: 11px;
   padding-top: 4px;
   color: var(--accent-text);
 }
@@ -30,11 +30,13 @@
 .markdown-body h2,
 .markdown-body h3,
 .markdown-body h4 {
-  font-weight: 750;
+  font-family: var(--font-serif);
+  font-weight: 700;
   line-height: 1.4;
-  margin: 2.2em 0 0.9em;
-  letter-spacing: -0.02em;
-  scroll-margin-top: calc(var(--nav-h) + 24px);
+  margin: 2.1em 0 0.85em;
+  letter-spacing: -0.015em;
+  scroll-margin-top: calc(var(--nav-h) + 28px);
+  text-wrap: balance;
 }
 
 .markdown-body h1 {
@@ -42,21 +44,19 @@
 }
 
 .markdown-body h2 {
-  font-size: 1.38rem;
+  font-size: 1.42rem;
   position: relative;
-  padding-left: 16px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ed-rule);
 }
 
 .markdown-body h2::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 0.28em;
-  bottom: 0.28em;
-  width: 4px;
-  border-radius: 2px;
+  bottom: -1px;
+  width: 32px;
+  height: 2px;
   background: var(--accent);
 }
 
@@ -75,24 +75,15 @@
 
 .markdown-body a {
   color: var(--accent-text);
-  position: relative;
-  padding-bottom: 1px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--dur) var(--ease);
 }
 
-.markdown-body a::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--accent);
-  opacity: 0.4;
-  transition: opacity var(--dur) var(--ease);
-}
-
-.markdown-body a:hover::after {
-  opacity: 1;
+.markdown-body a:hover {
+  text-decoration-color: var(--accent);
 }
 
 .markdown-body strong {
@@ -124,12 +115,13 @@
 /* 引用：纸感卡角 */
 .markdown-body blockquote {
   margin: 1.5em 0;
-  padding: 0.9em 1.4em;
+  padding: 0.45em 0 0.45em 1.35em;
   border: none;
-  background: var(--bg-soft);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: transparent;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: 0;
   color: var(--text-2);
+  font-family: var(--font-serif);
   font-size: 0.97em;
 }
 
@@ -294,6 +286,12 @@
   font-size: 0.88rem;
   line-height: 1.75;
   display: block;
+}
+
+.markdown-body pre code span {
+  background: transparent;
+  padding: 0;
+  border: 0;
 }
 
 /* 表格 */

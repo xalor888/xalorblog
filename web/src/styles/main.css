@@ -495,20 +495,16 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(1500px 820px at 4% -16%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 62%),
-    radial-gradient(1150px 720px at 100% 8%, color-mix(in srgb, var(--blue) 27%, transparent), transparent 58%),
-    radial-gradient(900px 640px at 88% 78%, color-mix(in srgb, var(--violet) 16%, transparent), transparent 58%),
-    radial-gradient(1400px 920px at 48% 116%, color-mix(in srgb, var(--amber) 22%, transparent), transparent 64%),
+    radial-gradient(1100px 540px at 12% -10%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 62%),
+    radial-gradient(980px 560px at 94% 2%, color-mix(in srgb, var(--amber) 5%, transparent), transparent 60%),
     var(--bg);
 }
 
 /* 暗色背景：同样的光源更浓——暗色玻璃折射出的彩色才是"夺目"的灵魂 */
 [data-theme='dark'] body::before {
   background:
-    radial-gradient(1500px 820px at 4% -16%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 62%),
-    radial-gradient(1150px 720px at 100% 8%, color-mix(in srgb, var(--blue) 32%, transparent), transparent 58%),
-    radial-gradient(900px 640px at 88% 78%, color-mix(in srgb, var(--violet) 26%, transparent), transparent 58%),
-    radial-gradient(1400px 920px at 48% 116%, color-mix(in srgb, var(--amber) 22%, transparent), transparent 64%),
+    radial-gradient(1100px 560px at 12% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 64%),
+    radial-gradient(980px 560px at 92% 4%, color-mix(in srgb, var(--amber) 6%, transparent), transparent 62%),
     var(--bg);
 }
 
@@ -821,38 +817,45 @@ select:focus-visible,
    首页于是长期铺满整屏（1440 宽下内容宽 1420），手记框跟着被拉成一条大横条。 */
 .home-container {
   width: 100%;
-  max-width: 1120px;
+  max-width: 1140px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 28px;
 }
 
 /* 页面头部（二级页） */
 .page-head {
-  padding: 72px 0 40px;
-  text-align: center;
+  padding: 58px 0 28px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--ed-rule);
+  text-align: left;
 }
 
 .page-head h1 {
-  font-size: clamp(2.1rem, 4.4vw, 3rem);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1.15;
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 4.2vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.14;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .page-head .lead {
   margin-top: 12px;
   color: var(--text-2);
-  font-size: 1rem;
+  font-size: 0.96rem;
+  line-height: 1.65;
   letter-spacing: 0.01em;
 }
 
 .page-head .eyebrow {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.28em;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
   color: var(--accent-text);
   text-transform: uppercase;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 /* 卡片基座 */
@@ -899,10 +902,10 @@ select:focus-visible,
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  border: 1px solid var(--sg-hairline);
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  border: 1px solid var(--ed-border);
   color: var(--text-2);
-  box-shadow: var(--sg-shadow), var(--sg-inner);
+  box-shadow: var(--ed-shadow), var(--ed-bevel);
   backdrop-filter: var(--sg-blur-soft);
   -webkit-backdrop-filter: var(--sg-blur-soft);
   display: flex;
@@ -978,6 +981,41 @@ select:focus-visible,
   gap: 10px;
   justify-content: center;
   margin-top: 16px;
+}
+
+.empty-state .retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-top: 16px;
+  padding: 8px 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--accent-contrast);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+
+.empty-state .retry-btn:hover:not(:disabled) {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.empty-state .retry-btn:disabled {
+  background: var(--ed-soft-strong);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.empty-state.state-error {
+  border: 1px dashed var(--ed-border-strong);
+  border-radius: var(--ed-radius-sm);
+  background: var(--ed-wash);
 }
 
 /* 动画 */
@@ -1763,7 +1801,8 @@ select:focus-visible,
    响应式
    ============================================================ */
 @media (max-width: 860px) {
-  .container {
+  .container,
+  .home-container {
     /* 用 max() 与左右安全区取较大值：
        16px 的固定留白在竖屏够用，但**横屏时刘海跑到左侧（宽约 24~30px）**，
        16px 挡不住，内容会被切进去。
@@ -1771,7 +1810,8 @@ select:focus-visible,
     padding: 0 max(16px, var(--sal)) 0 max(16px, var(--sar));
   }
   .page-head {
-    padding: 44px 0 24px;
+    padding: 36px 0 22px;
+    margin-bottom: 22px;
   }
 }
 

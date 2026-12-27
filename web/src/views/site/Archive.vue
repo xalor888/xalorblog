@@ -211,7 +211,7 @@ onMounted(load);
 /* 时间线 */
 .timeline {
   position: relative;
-  padding-left: 26px;
+  padding-left: 36px;
 }
 
 .timeline::before {
@@ -244,7 +244,7 @@ onMounted(load);
 .tl-year-head::before {
   content: '';
   position: absolute;
-  left: -26px;
+  left: -39px;
   top: 50%;
   transform: translateY(-50%);
   width: 18px;
@@ -256,17 +256,17 @@ onMounted(load);
 }
 
 .tl-year-big {
-  font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-family: var(--font-serif);
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   line-height: 1;
-  background: linear-gradient(90deg, var(--text), var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 
 .tl-year-count {
+  font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--text-3);
 }
@@ -282,7 +282,7 @@ onMounted(load);
 .tl-month::before {
   content: '';
   position: absolute;
-  left: -26px;
+  left: -36px;
   top: 50%;
   transform: translateY(-50%);
   width: 12px;
@@ -341,12 +341,13 @@ onMounted(load);
 }
 
 .tl-item:hover {
-  background: var(--card);
+  background: var(--ed-wash);
 }
 
 .tl-day {
-  font-size: 1rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 500;
   color: var(--text-3);
   width: 26px;
   text-align: right;
@@ -385,14 +386,10 @@ onMounted(load);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   color: var(--text-3);
   flex-shrink: 0;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease);
-}
-
-.tl-item:hover .tl-views {
-  opacity: 1;
+  font-variant-numeric: tabular-nums;
 }
 </style>

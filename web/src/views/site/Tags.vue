@@ -121,21 +121,22 @@ onMounted(load);
   display: flex;
   flex-wrap: wrap;
   gap: 10px 12px;
-  justify-content: center;
-  padding: 40px 0;
+  justify-content: flex-start;
+  padding: 24px 0 40px;
 }
 
 .cloud-item {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 16px;
+  padding: 7px 16px;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ed-border);
   color: var(--text-2);
-  background: var(--card);
+  background: transparent;
   line-height: 1.4;
-  transition: all var(--dur) var(--ease);
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 /* 零文章的标签：不可点，视觉上也要说明白（否则看起来和可点的没区别） */
@@ -155,7 +156,7 @@ onMounted(load);
   color: var(--white);
   border-color: var(--accent);
   background: var(--accent-fill);
-  transform: translateY(-3px) scale(1.04);
+  transform: translateY(-1px);
 }
 
 .cloud-item:hover .cloud-count {
@@ -163,8 +164,10 @@ onMounted(load);
 }
 
 .cloud-count {
+  font-family: var(--font-mono);
   font-size: 0.7em;
   color: var(--text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .weight-sm {
@@ -177,13 +180,15 @@ onMounted(load);
 }
 
 .weight-lg {
-  font-size: 1.2rem;
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
   font-weight: 650;
 }
 
 .weight-xl {
-  font-size: 1.45rem;
-  font-weight: 750;
+  font-family: var(--font-serif);
+  font-size: 1.42rem;
+  font-weight: 700;
   color: var(--text);
 }
 </style>

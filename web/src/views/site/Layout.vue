@@ -13,11 +13,11 @@
       @click.prevent="skipToMain"
     >跳到主要内容</a>
     <!-- 顶部导航 -->
-    <header ref="navRef" class="site-nav sg-liquid" :class="{ scrolled: scrolled, overlay: navOverlay }">
+    <header class="site-nav" :class="{ scrolled: scrolled, overlay: navOverlay }">
       <div class="nav-progress" :style="{ transform: `scaleX(${scrollPercent / 100})` }"></div>
       <div class="container nav-inner">
         <router-link to="/" class="brand">
-          <img src="/logo-256.webp" alt="logo" class="brand-mark-img" width="34" height="34" loading="eager" fetchpriority="high" decoding="async" />
+          <img src="/logo-256.webp" alt="logo" class="brand-mark-img" width="28" height="28" loading="eager" fetchpriority="high" decoding="async" />
           <span class="brand-text">{{ site.settings.site_name || 'Xalor的小站' }}</span>
         </router-link>
 
@@ -29,7 +29,7 @@
               :href="item.href"
               class="nav-link external"
               rel="noopener"
-            >{{ item.short }}</a>
+            >{{ item.label }}</a>
             <router-link
               v-else
               :to="item.to"
@@ -37,23 +37,10 @@
               :class="{ active: isActive(item) }"
               :aria-current="isActive(item) ? 'page' : undefined"
             >
-              {{ item.short }}
+              {{ item.label }}
             </router-link>
           </template>
         </nav>
-
-        <!-- 移动端菜单 -->
-        <button
-          ref="hamburgerRef"
-          class="hamburger"
-          :class="{ open: mobileOpen }"
-          :aria-expanded="mobileOpen"
-          aria-controls="mobile-nav"
-          :aria-label="mobileOpen ? '关闭菜单' : '打开菜单'"
-          @click="toggleMobile"
-        >
-          <span></span><span></span><span></span>
-        </button>
 
         <div class="nav-actions">
           <button class="icon-btn" title="搜索 (/)" aria-label="搜索（按斜杠键）" @click="openSearch">
@@ -115,6 +102,19 @@
           </el-popover>
 
         </div>
+
+        <!-- 移动端菜单（与个人主页一致固定在最右侧） -->
+        <button
+          ref="hamburgerRef"
+          class="hamburger"
+          :class="{ open: mobileOpen }"
+          :aria-expanded="mobileOpen"
+          aria-controls="mobile-nav"
+          :aria-label="mobileOpen ? '关闭菜单' : '打开菜单'"
+          @click="toggleMobile"
+        >
+          <span></span><span></span><span></span>
+        </button>
       </div>
     </header>
 
@@ -159,13 +159,16 @@
           <button class="mobile-action narrow-only" @click="openShortcuts">
             <XIcon name="Keyboard" :size="16" /> 快捷键
           </button>
+          <a class="mobile-action" :href="rssUrl" target="_blank" rel="noopener noreferrer" @click="closeMobile(false)">
+            <XIcon name="Rss" :size="16" /> RSS
+          </a>
         </div>
       </nav>
     </transition>
 
     <!-- 公告：浮在导航下方的第二块玻璃胶囊 -->
     <transition name="ticker-slide">
-      <div v-if="site.settings.announcement && !announcementClosed" class="ticker" :class="{ overlay: isHome, compact: isHome && scrolled }">
+      <div v-if="site.settings.announcement && !announcementClosed" class="ticker">
         <div class="ticker-inner">
           <span class="ticker-badge">
             <XIcon name="Megaphone" :size="12" />
@@ -190,13 +193,6 @@
         </transition>
       </router-view>
     </main>
-
-    <!-- 页脚上沿的「霜」：正文向上溶进页脚的玻璃，而不是撞到一条硬边。
-         为什么是**兄弟节点**而不是 `.site-footer::before`：页脚自己带
-         backdrop-filter，是 backdrop root —— 它内部的模糊只能采到页脚自己，
-         采不到页面。放在外面这一层（`.site-layout` 不模糊）才真的糊得住正文。
-         材质与渐隐都来自全局 `.sg-frost`（见 main.css「边缘羽化」段落）。 -->
-    <div class="footer-frost sg-frost" aria-hidden="true"></div>
 
     <!-- 页脚 -->
     <footer class="site-footer">
@@ -260,21 +256,10 @@
       </div>
     </footer>
 
-    <AmbientParticles />
-
     <!-- 全局工具按钮：并进右下角浮层栈（静态容器，见 index.html），
          避免与文章页的互动按钮、问 AI 各自 fixed 定位互相压住 -->
     <Teleport to="#float-dock">
       <div class="side-tools-group">
-      <button class="dock-btn tool-btn theme-tool" :title="theme.isDark ? '切换亮色' : '切换暗色'" @click="theme.toggleTheme">
-        <XIcon :name="theme.isDark ? 'Sun' : 'Moon'" :size="18" />
-      </button>
-      <button class="dock-btn tool-btn" title="搜索" @click="openSearch">
-        <XIcon name="Search" :size="17" />
-      </button>
-      <a class="dock-btn tool-btn" :href="rssUrl" target="_blank" rel="noopener noreferrer" title="RSS">
-        <XIcon name="Rss" :size="17" />
-      </a>
       <transition name="pop">
         <!-- 阅读进度绕在按钮外圈：SVG 画在固定尺寸的 wrapper 上，严格同心 -->
         <div v-if="showTop" class="back-top-wrap">
@@ -311,8 +296,6 @@ import { useRoute } from 'vue-router';
 import XIcon from '@/components/ui/XIcon.vue';
 import SearchModal from '@/components/ui/SearchModal.vue';
 import ShortcutHelp from '@/components/ui/ShortcutHelp.vue';
-import AmbientParticles from '@/components/site/AmbientParticles.vue';
-import { useLens } from '@/composables/useLens';
 import { useThemeStore, THEME_COLORS } from '@/stores/theme';
 import { useSiteStore } from '@/stores/site';
 import { rssHref } from '@/utils/siteLinks';
@@ -338,12 +321,6 @@ const accentLabel = computed(() => {
 const site = useSiteStore();
 /** RSS 跟随 VITE_API_PREFIX（唯一来源见 utils/siteLinks.js） */
 const rssUrl = rssHref();
-
-/* 折射：只挂给导航条（页面上唯一一块「背后是大图」的常驻玻璃）。
-   Safari / Firefox 上 `backdrop-filter: url(#f)` 解析通过但不渲染，
-   所以能不能挂由 `useLens` 里的引擎判定说了算，CSS 侧只认 `data-lens` 属性。 */
-const navRef = ref(null);
-useLens(navRef, { bevel: 24, maxShift: 14 });
 
 const scrolled = ref(false);
 const showTop = ref(false);
@@ -443,7 +420,7 @@ const navItems = [
 ];
 
 const isHome = computed(() => route.path === '/');
-const navOverlay = computed(() => isHome.value && !scrolled.value);
+const navOverlay = computed(() => false);
 const githubHref = computed(() => {
   const u = String(site.settings.social_github || '').trim();
   if (!u || /^https?:\/\/github\.com\/?$/i.test(u)) return 'https://github.com/xalor888';
@@ -648,13 +625,7 @@ onUnmounted(() => {
 }
 
 .site-layout.is-home {
-  --nav-h: 72px;
-}
-
-.site-layout.is-home .site-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
+  --nav-h: 64px;
 }
 
 /* skip-link 的样式统一放在全局 main.css（两个布局共用）。
@@ -666,50 +637,23 @@ onUnmounted(() => {
   outline: none;
 }
 
-/* ============ 顶部导航：浮起的液态玻璃条 ============ */
+/* ============ 顶部导航：全宽暖纸刊头（双站统一） ============ */
 .site-nav {
   position: sticky;
-  /* 离顶 12px 之外再让开状态栏/刘海：不加 --sat 时，刘海屏上导航条
-     会有一半压在系统状态栏里（浅色玻璃 + 白色文字直接看不见） */
-  top: calc(12px + var(--sat));
+  top: 0;
   z-index: var(--z-nav);
-  /* 离边浮起 + 居中限宽：让玻璃条像真的"浮"在页面上，而不是贴死的一条 */
-  width: calc(100% - 28px);
-  max-width: calc(var(--content-w) + 48px);
-  margin: 12px auto 0; /* 顶部留白：滚动前后都保持离边，玻璃条始终"浮"着 */
-  border-radius: 20px;
-  /* 液态玻璃：渐变面 + 顶部镜面 + 边缘折射亮线 + 内嵌体积光，底下背景化进来 */
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  border: 1px solid var(--sg-hairline);
-  box-shadow: var(--sg-shadow), var(--sg-inner);
-  backdrop-filter: var(--sg-blur);
-  -webkit-backdrop-filter: var(--sg-blur);
-  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
+  width: 100%;
+  padding-top: var(--sat);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  border-bottom: 1px solid var(--ed-border);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
-/* 折射（Chromium 专属）：`useLens` 判定引擎真的会渲染 `url(#f)` 之后才挂
-   `data-lens` 与 `--lens-chain`。为什么不写成 `@supports (backdrop-filter: url(#f))`：
-   Safari / Firefox 会**解析通过**这个值然后什么都不画 —— 特性查询给的是假阳性，
-   挂上去只会让滤镜节点白跑。所以 CSS 侧只认这个由 JS 写上的属性。 */
-.site-nav[data-lens] {
-  backdrop-filter: var(--lens-chain, var(--sg-blur));
-  -webkit-backdrop-filter: var(--lens-chain, var(--sg-blur));
-}
-
-.site-nav.overlay {
-  position: fixed;
-  top: calc(12px + var(--sat));
-  left: 0;
-  right: 0;
-  /* 浮在首页头图上：用更深的半透明玻璃，白字才压得住，头图也能透进玻璃里 */
-  background:
-    radial-gradient(130% 70% at 16% -12%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%),
-    linear-gradient(160deg, rgba(18, 15, 13, 0.36) 0%, rgba(14, 12, 10, 0.26) 46%, rgba(20, 17, 15, 0.4) 100%);
-  /* 同上：边交给亮环画（浮在头图上时 0.43 的白环仍然看得见）。
-     ⚠ 兜底形态（不支持 mask 合成的老浏览器）会拿到 `--sg-edge`（0.6 白），
-       比这里原本手写的 0.2 要亮 —— 这是「一个 token 管两形态」的代价，
-       换来的是不必在每个表面各写一份 `!important`。 */
-  border-color: var(--sg-hairline);
+.site-nav::before {
+  content: none;
 }
 
 .site-nav.overlay .brand-text,
@@ -782,7 +726,10 @@ onUnmounted(() => {
 
 /* 滚下后就是浅色玻璃面，自身带阴影，无需再加描边 */
 .site-nav.scrolled {
-  border-color: var(--sg-edge);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  border-bottom-color: var(--ed-border-strong);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--black) 2%, transparent),
+    0 8px 24px color-mix(in srgb, var(--black) 4%, transparent);
 }
 
 .nav-inner {
@@ -790,73 +737,84 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   height: var(--nav-h);
-  gap: 20px;
+  gap: 18px;
   position: relative;
-  z-index: 1; /* 压在流动高光之上 */
+  z-index: 1;
 }
 
 /* 品牌 */
 .brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   flex-shrink: 0;
 }
 
 .brand-mark-img {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+  border: 1px solid var(--ed-border-strong);
 }
 
 /* .brand-mark / .brand-mark.sm 已删除：站点 logo 现在统一用 <img class="brand-mark-img">，
    原来的「字母方块」样式没有任何模板引用（含 .sm 变体）。 */
 
 .brand-text {
+  font-family: var(--font-serif);
   font-weight: 700;
-  font-size: 1.08rem;
-  letter-spacing: 0.02em;
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  max-width: 38vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 导航链接 */
 .nav-links {
   display: flex;
+  align-items: center;
   gap: 2px;
   flex: 1;
   justify-content: center;
 }
 
 .nav-link {
+  display: inline-flex;
+  align-items: center;
   padding: 7px 11px;
   border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font-size: 0.86rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   color: var(--text-2);
   position: relative;
+  white-space: nowrap;
   transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 
 .nav-link:hover {
   color: var(--text);
-  background: var(--bg-soft);
+  background: var(--ed-soft);
 }
 
 .nav-link.active {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .nav-link.active::after {
   content: '';
   position: absolute;
-  left: 14px;
-  right: 14px;
+  left: 12px;
+  right: 12px;
   bottom: 2px;
-  height: 2px;
+  height: 1.5px;
   border-radius: 1px;
   background: var(--accent);
 }
@@ -942,19 +900,17 @@ onUnmounted(() => {
    宽度收敛到内容：短公告是一枚小胶囊，长公告到 760px 才走省略号。 */
 .ticker {
   position: relative;
-  z-index: calc(var(--z-nav) - 1);
+  z-index: calc(var(--z-nav) - 2);
   width: fit-content;
-  max-width: min(calc(100% - 40px), 760px);
-  margin: 12px auto 0;
+  max-width: min(calc(100% - 32px), 760px);
+  margin: 14px auto 0;
   border-radius: 999px;
   color: var(--text-2);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   line-height: 1.5;
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  border: 1px solid var(--sg-edge);
-  box-shadow: var(--sg-shadow), var(--sg-inner);
-  backdrop-filter: var(--sg-blur-soft);
-  -webkit-backdrop-filter: var(--sg-blur-soft);
+  background: var(--ed-card);
+  border: 1px solid var(--ed-border);
+  box-shadow: var(--ed-shadow);
   /* 不能用 overflow: hidden：它会把关闭按钮 44×44 的热区上下各裁掉 4px，
      实测圆环在 18px 处就点不中了。文字溢出的收口交给 .ticker-text 的
      省略号（见下），这里放开裁剪。 */
@@ -1158,42 +1114,16 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
   margin-top: 0;
-  /* 页脚也是液态玻璃：底部透出彩色渐变底，整站材质统一 */
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  border-top: 1px solid var(--sg-hairline);
-  backdrop-filter: var(--sg-blur-soft);
-  -webkit-backdrop-filter: var(--sg-blur-soft);
+  background: color-mix(in srgb, var(--bg-soft) 55%, var(--bg));
+  border-top: 1px solid var(--ed-rule);
 }
 
-/* 页脚上沿的「霜」几何：**净高 0** —— 页脚位置不变，霜只盖住它上方那 44px。
-   模糊与基础遮罩来自全局 `.sg-frost`；这里只改两件事：
-   ① `flex: none`，别让 flex 列把它压扁（压扁了就没有渐隐带）；
-   ② 遮罩前 40% 完全不糊 —— 只在贴近页脚的那一截结霜，
-      否则正文最后一行会整行发虚，这对读书的人来说是「字在飘」。 */
-.footer-frost {
-  flex: none;
-  position: relative;
-  z-index: 2;
-  height: 44px;
-  margin-top: -44px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, var(--black) 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, transparent 40%, var(--black) 100%);
-}
-
-/* 手机上这条霜要更短：375 宽时 44px 已经吃掉约 5% 视口高度，
-   而「渐隐带」在窄屏上更容易直接压住正文最后一行。
-   收成 34px 并把渐隐起点推到 52% —— 真正发糊的只剩贴近页脚的 ~16px。 */
-@media (max-width: 640px) {
-  .footer-frost {
-    height: 34px;
-    margin-top: -34px;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, transparent 52%, var(--black) 100%);
-    mask-image: linear-gradient(to bottom, transparent 0%, transparent 52%, var(--black) 100%);
-  }
+.site-footer::before {
+  content: none;
 }
 
 .footer-inner {
-  padding: 52px 24px 24px;
+  padding: 48px 28px 26px;
 }
 
 .footer-grid {
@@ -1218,6 +1148,7 @@ onUnmounted(() => {
 }
 
 .footer-name {
+  font-family: var(--font-serif);
   font-weight: 700;
   font-size: 1.05rem;
 }
@@ -1266,12 +1197,13 @@ onUnmounted(() => {
 }
 
 .footer-col-title {
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--text-3);
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .footer-link {
@@ -1331,11 +1263,10 @@ onUnmounted(() => {
 
 .nav-progress {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 0;
-  height: 2px;
-  border-radius: 2px;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1.5px;
   background: var(--accent);
   transform-origin: left center;
   pointer-events: none;
@@ -1350,20 +1281,10 @@ onUnmounted(() => {
 
 /* 基础几何与玻璃材质来自全局 .dock-btn（main.css），这里只保留工具钮的差异态 */
 .tool-btn:hover {
-  color: var(--white);
-  background: var(--accent-fill);
+  color: var(--accent-text);
+  background: var(--ed-card);
   border-color: var(--accent);
   transform: translateY(-2px);
-}
-
-.theme-tool {
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 50%, var(--accent-light)));
-  color: var(--white);
-  border-color: transparent;
-}
-
-.theme-tool:hover {
-  transform: translateY(-3px);
 }
 
 /* 阅读进度环：绕在按钮轮廓上的 SVG 环。
@@ -1451,22 +1372,19 @@ onUnmounted(() => {
   flex-direction: column;
   /* 底部 padding 避让 Home 指示条：抽屉能滚到底，最后一项不该压在手势条下 */
   padding: 18px 22px calc(22px + var(--sab));
-  /* 液态玻璃下拉抽屉 */
-  background: var(--lg-sheen), var(--lg-surface);
-  border-bottom: 1px solid var(--lg-edge);
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  border-bottom: 1px solid var(--ed-border-strong);
   position: fixed;
-  /* 紧贴导航条下沿：导航离顶 12px + 自身高度 + 状态栏避让。
-     只写 var(--nav-h) 会让抽屉顶边钻进导航条下面 12px，首项被压住。 */
-  top: calc(var(--nav-h) + 12px + var(--sat));
+  top: calc(var(--nav-h) + var(--sat));
   left: 0;
   right: 0;
   z-index: calc(var(--z-nav) - 5);
-  max-height: calc(100dvh - var(--nav-h) - 12px - var(--sat));
+  max-height: calc(100dvh - var(--nav-h) - var(--sat));
   overflow: auto;
   /* 抽屉自己滚到底就停，不要把后面的页面一起拖动（移动端尤其明显） */
   overscroll-behavior: contain;
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
 }
 
 /* 抽屉遮罩：点击菜单外区域关闭（移动端导航完整性） */
@@ -1509,6 +1427,7 @@ onUnmounted(() => {
 /* 抽屉内的辅助操作 */
 .mobile-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 14px 4px;
 }
@@ -1552,9 +1471,9 @@ onUnmounted(() => {
      滚动条再吃掉 10px）。只压一点内边距，不提前切到汉堡菜单 ——
      1024 是横屏平板，横排导航仍然更好用。 */
   .nav-link {
-    padding-left: 9px;
-    padding-right: 9px;
-    letter-spacing: 0.12em;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 0.82rem;
   }
   .nav-actions {
     gap: 2px;
@@ -1564,6 +1483,12 @@ onUnmounted(() => {
 @media (max-width: 900px) {
   .nav-links {
     display: none;
+  }
+  .shortcut-btn {
+    display: none;
+  }
+  .narrow-only {
+    display: inline-flex;
   }
   .hamburger {
     display: flex;
@@ -1580,9 +1505,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 560px) {
-  .brand-text {
-    display: none;
-  }
   .footer-grid {
     grid-template-columns: 1fr;
     gap: 24px;
@@ -1602,17 +1524,14 @@ onUnmounted(() => {
    44px 触控目标保持不变，360px 以上（含 390/768）完全不受影响。 */
 @media (max-width: 360px) {
   .nav-inner {
-    gap: 8px;
+    gap: 6px;
+  }
+  .brand-text {
+    display: none;
   }
   .nav-actions {
     min-width: 0;
     flex-shrink: 1;
-  }
-  .shortcut-btn {
-    display: none;
-  }
-  .narrow-only {
-    display: inline-flex;
   }
   /* 抽屉里多了「快捷键」后，三个辅助按钮在 320px 下会被挤到换行，
      文字折成两行。压缩横向内边距与间距，让三项保持一行。 */

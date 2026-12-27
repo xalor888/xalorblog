@@ -659,7 +659,17 @@ onUnmounted(() => {
 .msg-item {
   display: flex;
   gap: 14px;
-  padding: 18px 22px;
+  padding: 20px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.msg-item::before {
+  content: none;
 }
 
 .msg-avatar {

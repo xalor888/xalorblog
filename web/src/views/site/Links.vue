@@ -213,7 +213,7 @@ onMounted(() => {
      .link-desc 是 nowrap，min-content 就是整段描述文字的宽度，
      窄屏下会把第二列撑出容器。 */
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 0 28px;
   margin-bottom: 44px;
 }
 
@@ -222,24 +222,35 @@ onMounted(() => {
   align-items: center;
   min-width: 0;
   gap: 14px;
-  padding: 18px 20px;
-  transition: all var(--dur) var(--ease);
+  padding: 16px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.link-card::before {
+  content: none;
 }
 
 .link-card:hover {
-  border-color: var(--accent);
-  box-shadow: var(--shadow-2);
-  transform: translateY(-4px) scale(1.01);
+  background: var(--ed-wash);
+  border-color: var(--ed-rule);
+  box-shadow: none;
+  transform: none;
 }
 
 .link-avatar {
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
   background: var(--bg-soft);
-  border: 1px solid var(--border);
+  border: 1px solid var(--ed-border);
   color: var(--white);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   font-size: 1.2rem;
@@ -300,12 +311,23 @@ onMounted(() => {
 
 /* 申请表单 */
 .apply-card {
-  padding: 28px 30px;
+  padding: 28px 0 0;
+  border: 0;
+  border-top: 1px solid var(--ed-rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.apply-card::before {
+  content: none;
 }
 
 .apply-title {
-  font-size: 1.15rem;
-  font-weight: 750;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 700;
   margin-bottom: 4px;
 }
 

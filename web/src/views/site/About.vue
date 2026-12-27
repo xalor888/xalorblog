@@ -99,26 +99,36 @@ site.init();
 
 /* 个人卡片 */
 .profile {
-  padding: 48px 32px 36px;
-  text-align: center;
-  margin-bottom: 28px;
-  border-radius: 24px;
+  padding: 20px 0 32px;
+  text-align: left;
+  margin-bottom: 32px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.profile::before {
+  content: none;
 }
 
 .profile-avatar {
-  width: 108px;
-  height: 108px;
+  width: 92px;
+  height: 92px;
   border-radius: 50%;
-  margin: 0 auto 18px;
+  margin: 0 0 18px;
   overflow: hidden;
   background: var(--bg-soft);
-  border: 3px solid var(--card);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent), var(--shadow-1);
+  border: 1px solid var(--ed-border-strong);
+  box-shadow: var(--ed-shadow);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 2.2rem;
-  font-weight: 800;
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  font-weight: 700;
   color: var(--accent-text);
 }
 
@@ -129,8 +139,9 @@ site.init();
 }
 
 .profile-name {
-  font-size: 1.45rem;
-  font-weight: 800;
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+  font-weight: 700;
   letter-spacing: -0.02em;
   margin-bottom: 8px;
 }
@@ -143,7 +154,7 @@ site.init();
 
 .profile-social {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 10px;
   flex-wrap: wrap;
   margin-top: 18px;
@@ -152,29 +163,30 @@ site.init();
 /* 站点数据统计 */
 .profile-stats {
   display: flex;
-  justify-content: center;
-  gap: 0;
+  justify-content: flex-start;
+  gap: 28px;
   margin-top: 18px;
-  padding: 12px 0;
-  border-top: 1px dashed var(--border);
-  border-bottom: 1px dashed var(--border);
+  padding: 16px 0;
+  border-top: 1px solid var(--ed-rule);
+  border-bottom: 1px solid var(--ed-rule);
 }
 
 .ps-item {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 2px;
-  min-width: 84px;
+  min-width: 68px;
 }
 
 .ps-item + .ps-item {
-  border-left: 1px dashed var(--border);
+  border-left: 0;
 }
 
 .ps-item b {
-  font-size: 1.2rem;
-  font-weight: 800;
+  font-family: var(--font-serif);
+  font-size: 1.45rem;
+  font-weight: 600;
   color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
@@ -204,12 +216,21 @@ site.init();
 
 /* 关于内容 */
 .about-content {
-  padding: 36px 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.about-content::before {
+  content: none;
 }
 
 @media (max-width: 640px) {
   .about-content {
-    padding: 24px 22px;
+    padding: 0;
   }
 }
 </style>

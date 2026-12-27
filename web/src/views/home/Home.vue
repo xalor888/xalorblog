@@ -294,609 +294,59 @@ onMounted(async () => {
 
 <style scoped>
 /* ============================================================================
-   个人主页 · 圆环名片
-   ----------------------------------------------------------------------------
-   不再沿用博客那套「通栏大图 + 深色玻璃板」—— 那是博客的语言，搬到这里只是
-   把同一个版式再做一遍。这一版只用**一圈玻璃环**：头像在环心，信息落在环下，
-   整页没有一块压在图上的深色底板。
-
-   环的做法：`padding: 18px` + 两层 mask（content-box ⊕ border-box）挖出环带，
-   `border-radius: 50%` 让它天然是圆的；环上同时开 `backdrop-filter`，
-   所以环带里的背景是被折射/模糊过的，而不是涂一层白。
-   ============================================================================ */
-
-.home-page {
-  width: 100%;
-  position: relative;
-  /* 底部浮钮 / 环上的微光都用绝对定位，窄屏时别让它们把页面撑出横向滚动 */
-  max-width: 100vw;
-  overflow-x: clip;
-}
-
-/* ============ 名片 ============ */
-.hero-zone {
-  text-align: center;
-  padding: 10px 0 4px;
-}
-
-.orbit {
-  position: relative;
-  width: 240px;
-  height: 240px;
-  margin: 2px auto 8px;
-}
-
-/* 环带本体：玻璃材质 + 亮边，挖空环心 */
-.orbit-ring,
-.orbit-sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  padding: 16px;
-  -webkit-mask: linear-gradient(var(--white) 0 0) content-box, linear-gradient(var(--white) 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-
-.orbit-ring {
-  /* 背后是一张很浅的纸，纯白玻璃几乎看不见 —— 这里把面加一点色温与描边，
-     环才有「一圈实体」的边界，而不是一团雾。 */
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface),
-    color-mix(in srgb, var(--accent) 7%, transparent);
-  border: 1px solid var(--sg-edge);
-  box-shadow: var(--sg-inner), 0 18px 44px rgba(26, 24, 20, 0.10);
-  backdrop-filter: var(--sg-blur-soft);
-  -webkit-backdrop-filter: var(--sg-blur-soft);
-}
-
-/* 折射（Chromium）：`useLens` 判定引擎后才写 data-lens；
-   Safari / Firefox 上它永远不在，看到的就是上面那条普通雾面环。 */
-.orbit-ring[data-lens] {
-  backdrop-filter: var(--lens-chain, var(--sg-blur-soft));
-  -webkit-backdrop-filter: var(--lens-chain, var(--sg-blur-soft));
-}
-
-/* 强调色弧：环外 6px 处一条 2px 宽的弧，占圆周约 26%，缓慢自转 */
-.orbit-arc {
-  position: absolute;
-  inset: -8px;
-  border-radius: 50%;
-  padding: 2px;
-  -webkit-mask: linear-gradient(var(--white) 0 0) content-box, linear-gradient(var(--white) 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  background: conic-gradient(
-    from 0deg,
-    color-mix(in srgb, var(--accent) 85%, transparent) 0deg,
-    color-mix(in srgb, var(--accent) 0%, transparent) 92deg,
-    transparent 360deg
-  );
-  animation: orbit-spin 18s linear infinite;
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .orbit-arc { animation: none; }
-}
-
-/* 环上一道缓慢绕行的镜面高光 —— 「液态」的那口气，只画在环带上 */
-.orbit-sheen {
-  background: conic-gradient(
-    from 0deg,
-    rgba(255, 255, 255, 0) 0deg,
-    rgba(255, 255, 255, 0.55) 54deg,
-    rgba(255, 255, 255, 0) 128deg,
-    rgba(255, 255, 255, 0) 250deg,
-    rgba(255, 255, 255, 0.3) 310deg,
-    rgba(255, 255, 255, 0) 360deg
-  );
-  animation: orbit-spin 14s linear infinite;
-  pointer-events: none;
-}
-@keyframes orbit-spin {
-  to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .orbit-sheen { animation: none; }
-}
-
-/* 环心：头像 + 状态点 */
-.orbit-core {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-}
-.hero-avatar {
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid var(--line);
-  background: var(--card);
-  box-shadow:
-    0 14px 34px rgba(26, 24, 20, 0.16),
-    0 0 0 1px color-mix(in srgb, var(--card) 90%, transparent);
-}
-.hero-status {
-  position: absolute;
-  right: 44px;
-  bottom: 48px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 2px solid var(--card);
-}
-.hero-status.is-online { background: var(--status-online); }
-.hero-status.is-busy { background: var(--status-busy); }
-.hero-status.is-away { background: var(--status-away); }
-.hero-status.is-offline { background: var(--status-offline); }
-
-.hero-kicker {
-  margin: 10px 0 0;
-  font-size: 11.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  font-family: var(--font-mono);
-}
-.hero-title {
-  margin: 4px 0 2px;
-  font-size: clamp(1.6rem, 4vw, 2.05rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  color: var(--text);
-}
-.hero-role {
-  margin: 0;
-  font-size: 13px;
-  letter-spacing: 0.02em;
-  color: var(--accent-text);
-}
-.hero-quote {
-  margin: 8px auto 0;
-  max-width: 24em;
-  font-size: 14px;
-  line-height: 1.75;
-  color: var(--text-2);
-}
-/* 站名/身份/签名都是后台自由文本：一个 120 字不带空格的串必须能断行 */
-.hero-title,
-.hero-role,
-.hero-quote {
-  overflow-wrap: anywhere;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-.hero-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text-2);
-  font-size: 13px;
-  text-decoration: none;
-  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
-    transform var(--dur) var(--ease);
-}
-.hero-btn:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-text);
-  transform: translateY(-1px);
-}
-.hero-btn.primary {
-  background: var(--accent-fill);
-  border-color: transparent;
-  color: var(--accent-contrast);
-}
-.hero-btn.primary:hover { color: var(--accent-contrast); }
-.hero-btn.ghost { background: transparent; }
-.hero-btn.ghost:hover { background: var(--accent-soft); }
-
-.hero-retry {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 16px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text-2);
-  font-family: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.hero-retry:hover { border-color: var(--accent); color: var(--accent-text); }
-
-/* 统计：每个数字放进一枚小圆环里，和上面的环呼应 */
-.hero-meta {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 14px;
-  font-size: 12.5px;
-  color: var(--text-3);
-}
-.hero-meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.hero-meta b {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--sg-sheen), var(--sg-surface);
-  border: 1px solid var(--sg-hairline);
-  box-shadow: var(--sg-inner);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ============ 版块：内容层用实色卡片，不用玻璃 ============ */
-.block {
-  margin-top: 12px;
-  padding: 13px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--card);
-  box-shadow: var(--shadow-1);
-}
-.block-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 8px;
-}
-.block-head h2 {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  color: var(--text);
-}
-.block-head h2 :deep(svg) { color: var(--accent-text); }
-.block-more {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  /* 触摸目标：原来 42×23，手指点「全部 / 更多 / 详情」经常落空。
-     视觉上字号不变，靠 min-height + 负 margin 把可点区域撑到 40px，
-     不改变这一行的排版节奏。 */
-  min-height: 40px;
-  margin-top: -8px;
-  margin-bottom: -8px;
-  padding: 0 2px;
-  font-size: 12.5px;
-  color: var(--text-3);
-  text-decoration: none;
-  transition: color var(--dur) var(--ease);
-}
-.block-more:hover { color: var(--accent-text); }
-
-.note-list,
-.skeleton-list {
-  display: grid;
-  gap: 8px;
-  /* 明确三档而不是 auto-fill：1024 下 auto-fill 会排成三列、每列只有 309px，
-     正文挤成窄条；这里 1024 仍两列（约 480px），≥1100 的三列只给宽屏。 */
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 560px;
-  margin-inline: auto;
-}
-/* 740 而不是 720：720 下两列每列只有 319px，比手机单列还窄一截；
-   740 起每列约 331px，宽度不再往回缩。 */
-@media (min-width: 740px) {
-  .note-list,
-  .skeleton-list {
-    max-width: none;
-    margin-inline: 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (min-width: 1100px) {
-  .note-list,
-  .skeleton-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-/* 条数不足时不要留空列：1 条只占一列、2 条各占一半。
-   实测 1440px 下只有 1 条手记时，三列网格把它塞进第一格，
-   右侧空出两列（约 700px 的空白），看起来像内容没加载完。 */
-@media (min-width: 740px) {
-  /* 单条时铺满区块：NoteCard 的 flat 模式会把它排成一行（作者|摘要|封面|操作），
-     横向铺满不会留出大块空白，也不会有「框套框」。 */
-  .note-list.single {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .note-list.double { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.skeleton {
-  height: 128px;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
-}
-@keyframes shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
-}
-.notes-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  /* 一条两行的提示不需要铺满 1120px 的版面：收窄到正文阅读宽度并居中，
-     否则空态本身又变成一块「大框」。 */
-  max-width: 560px;
-  margin-inline: auto;
-  padding: 22px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  justify-content: center;
-}
-.notes-error p { margin: 0; font-size: 13px; color: var(--text-2); }
-.notes-error .hero-retry { margin-top: 2px; }
-
-.empty {
-  margin: 0;
-  max-width: 560px;
-  margin-inline: auto;
-  padding: 24px 16px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-3);
-  border: 1px dashed var(--line);
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* ============ 文章列表：行在卡片里，所以行本身不再叠一层框 ============ */
-.post-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-  /* 一定要显式给列：grid 的隐式列是 `auto`，会被标题的 max-content 撑开，
-     390 宽的屏上曾经把行撑到 562（整页横向溢出 187px、标题被切在屏幕外）。
-     minmax(0, 1fr) 才允许行比内容窄，`text-overflow: ellipsis` 这时才生效。 */
-  grid-template-columns: minmax(0, 1fr);
-}
-.post-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text) 3.5%, transparent);
-  text-decoration: none;
-  color: inherit;
-  transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
-}
-.post-item:hover {
-  background: var(--accent-soft);
-  transform: translateX(2px);
-}
-.post-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
-.post-title {
-  font-size: 14px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.post-summary {
-  font-size: 12px;
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.post-time {
-  font-size: 12px;
-  color: var(--text-3);
-  flex-shrink: 0;
-}
-.post-cover {
-  width: 52px;
-  height: 38px;
-  border-radius: 10px;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-/* ============ 友链 / 关于 ============ */
-.duo {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 12px;
-}
-.duo > .block { margin-top: 0; }
-/* 没有友链时只剩「关于」一张卡：单列铺满，否则右半边留一大块空白 */
-.duo.single { grid-template-columns: 1fr; }
-.link-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 6px;
-}
-.link-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--text) 3.5%, transparent);
-  text-decoration: none;
-  color: var(--text-2);
-  font-size: 12.5px;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-.link-item:hover { background: var(--accent-soft); color: var(--accent-text); }
-.link-avatar {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-.link-avatar.fallback {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: 11px;
-  font-weight: 700;
-}
-.link-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.about-text {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text) 3.5%, transparent);
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--text-2);
-}
-
-/* ============ 窄屏：环收小一档，其余照旧 ============ */
-@media (min-width: 960px) {
-  .post-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .post-list { gap: 6px; }
-}
-
-/* 手机单列只留三格骨架，六格会先撑出一屏空白再被内容替换 */
-@media (max-width: 739px) {
-  .skeleton-list > :nth-child(n + 4) { display: none; }
-}
-
-@media (max-width: 900px) {
-  .orbit { width: 208px; height: 208px; }
-  .orbit-ring, .orbit-sheen { padding: 14px; }
-  .hero-avatar { width: 124px; height: 124px; }
-  .hero-status { right: 42px; bottom: 46px; }
-  .hero-zone { padding-top: 2px; }
-}
-
-@media (max-width: 640px) {
-  /* 手机上首屏的任务是「让人尽快看到第一条手记」。
-     原来环 + 签名 + 按钮 + 统计一共占掉约 550px（900 高的屏要滚过半屏才见内容），
-     这里把环收小一档、行距压紧，省出约 110px，第一条手记落进首屏。 */
-  .orbit { width: 152px; height: 152px; margin-bottom: 4px; }
-  .orbit-ring, .orbit-sheen { padding: 11px; }
-  .hero-avatar {
-    width: 90px;
-    height: 90px;
-    box-shadow:
-      0 8px 20px rgba(26, 24, 20, 0.14),
-      0 0 0 6px color-mix(in srgb, var(--card) 55%, transparent);
-  }
-  .hero-status { right: 32px; bottom: 34px; width: 13px; height: 13px; }
-  .hero-kicker { margin-top: 6px; font-size: 10.5px; }
-  .hero-title { font-size: 1.5rem; }
-  .hero-role { font-size: 12.5px; }
-  .hero-quote { margin-top: 6px; font-size: 13px; line-height: 1.65; }
-  .hero-actions { margin-top: 10px; gap: 7px; }
-  .hero-btn { min-height: 34px; padding: 6px 12px; font-size: 12.5px; }
-  .hero-meta { margin-top: 10px; gap: 12px; font-size: 12px; }
-  .hero-meta b { width: 28px; height: 28px; font-size: 11.5px; }
-  .block { padding: 12px; margin-top: 10px; }
-  .duo { grid-template-columns: 1fr; }
-  .post-cover { display: none; }
-}
-</style>
-
-<style scoped>
-/* ============================================================================
-   个人主页 · 浅色编辑式名片
-   ----------------------------------------------------------------------------
-   首屏是一张「名片 + 状态栏」的大圆角卡；手记用时间线，文章用索引行，
-   友链与关于落在右栏。所有材质都走 --ed-*，深色主题沿用同一套令牌。
+   个人主页 · 暖纸刊物（无框套框、发丝分隔线、衬线展示字体）
    ============================================================================ */
 .home-page {
   width: 100%;
   min-height: 100vh;
-  padding: 14px 0 64px;
-  background: var(--bg);
+  padding: 20px 0 72px;
   overflow-x: clip;
 }
 
+/* ---------- 首屏名片 ---------- */
 .profile-card {
   display: grid;
-  grid-template-columns: minmax(0, 1.48fr) minmax(276px, 0.52fr);
-  gap: clamp(22px, 3.6vw, 42px);
-  padding: clamp(22px, 3vw, 34px);
-  border: 1px solid var(--ed-border);
-  border-radius: clamp(26px, 3vw, 34px);
-  background: var(--ed-card);
-  box-shadow: var(--ed-shadow);
+  grid-template-columns: minmax(0, 1.55fr) minmax(248px, 0.55fr);
+  gap: clamp(28px, 4vw, 52px);
+  align-items: center;
+  padding: clamp(28px, 4.2vw, 52px) 0 clamp(32px, 4.5vw, 54px);
+  border-bottom: 1px solid var(--ed-rule);
 }
 
 .profile-main {
   display: flex;
   align-items: center;
-  gap: clamp(18px, 2.6vw, 28px);
+  gap: clamp(20px, 3vw, 32px);
   min-width: 0;
 }
 
 .profile-avatar-wrap {
   position: relative;
   flex-shrink: 0;
-  padding: 6px;
+  padding: 5px;
   border: 1px solid var(--ed-border);
   border-radius: 50%;
-  background: var(--ed-soft);
+  background: var(--ed-card);
+  box-shadow: var(--ed-shadow);
 }
 
 .hero-avatar {
-  width: 104px;
-  height: 104px;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
   object-fit: cover;
-  background: var(--ed-card);
-  box-shadow: none;
+  display: block;
+  background: var(--ed-soft);
 }
 
 .hero-status {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 15px;
-  height: 15px;
+  right: 13px;
+  bottom: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  border: 2px solid var(--ed-card);
+  border: 2px solid var(--bg);
 }
 
 .hero-status.is-online { background: var(--status-online); }
@@ -911,7 +361,7 @@ onMounted(async () => {
 .hero-kicker {
   margin: 0 0 8px;
   font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-size: 0.68rem;
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -920,26 +370,29 @@ onMounted(async () => {
 
 .hero-title {
   margin: 0;
-  font-size: clamp(2.2rem, 4.4vw, 3.3rem);
-  font-weight: 750;
-  letter-spacing: -0.05em;
-  line-height: 1.02;
+  font-family: var(--font-serif);
+  font-size: clamp(2.3rem, 4.8vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
   color: var(--text);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .hero-role {
-  margin: 7px 0 0;
-  font-size: 0.82rem;
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--accent-text);
   overflow-wrap: anywhere;
 }
 
 .hero-quote {
-  max-width: 33em;
+  max-width: 34em;
   margin: 12px 0 0;
-  font-size: 0.9rem;
+  font-size: 0.96rem;
   line-height: 1.75;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -948,9 +401,9 @@ onMounted(async () => {
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 7px;
-  margin-top: 18px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
 }
 
 .hero-btn {
@@ -958,12 +411,12 @@ onMounted(async () => {
   align-items: center;
   gap: 6px;
   min-height: 38px;
-  padding: 6px 13px;
-  border: 1px solid var(--ed-border);
+  padding: 6px 15px;
+  border: 1px solid var(--ed-border-strong);
   border-radius: 999px;
-  background: var(--ed-card);
+  background: transparent;
   color: var(--text-2);
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 600;
   text-decoration: none;
   transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease),
@@ -972,7 +425,7 @@ onMounted(async () => {
 
 .hero-btn:hover {
   transform: translateY(-1px);
-  border-color: var(--ed-border-strong);
+  border-color: var(--accent);
   background: var(--ed-soft);
   color: var(--accent-text);
 }
@@ -984,29 +437,37 @@ onMounted(async () => {
 }
 
 .hero-btn.primary:hover {
+  opacity: 0.92;
   background: var(--accent-fill);
   color: var(--accent-contrast);
 }
 
 .hero-btn.ghost {
-  background: transparent;
+  border-color: transparent;
+  padding-inline: 8px;
+  color: var(--text-2);
 }
 
+.hero-btn.ghost:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent-text);
+}
+
+/* ---------- 右侧状态栏：单条左发丝边 ---------- */
 .profile-side {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 20px;
-  border: 1px solid var(--ed-border);
-  border-radius: 22px;
-  background: var(--ed-soft);
+  padding: 4px 0 4px clamp(20px, 3vw, 32px);
+  border-left: 1px solid var(--ed-rule);
 }
 
 .side-label {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
-  letter-spacing: 0.18em;
+  font-size: 0.64rem;
+  letter-spacing: 0.2em;
   color: var(--text-3);
 }
 
@@ -1014,9 +475,9 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
-  margin: 11px 0 0;
-  font-size: 0.8rem;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.88rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -1039,8 +500,8 @@ onMounted(async () => {
 .profile-days {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.08em;
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
   color: var(--text-3);
   white-space: nowrap;
 }
@@ -1048,10 +509,10 @@ onMounted(async () => {
 .profile-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 18px 0 0;
-  padding-top: 15px;
-  border-top: 1px solid var(--ed-border);
+  gap: 12px;
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--ed-rule);
 }
 
 .profile-stats > div {
@@ -1059,26 +520,26 @@ onMounted(async () => {
 }
 
 .profile-stats dt {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--text-3);
 }
 
 .profile-stats dd {
-  margin: 3px 0 0;
-  font-family: var(--font-mono);
-  font-size: 1.45rem;
-  font-weight: 500;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
+  margin: 4px 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.7rem;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .profile-note {
-  margin: 17px 0 0;
+  margin: 18px 0 0;
   padding-top: 14px;
-  border-top: 1px solid var(--ed-border);
-  font-size: 0.74rem;
+  border-top: 1px solid var(--ed-rule);
+  font-size: 0.8rem;
   line-height: 1.7;
   color: var(--text-3);
   overflow-wrap: anywhere;
@@ -1090,13 +551,14 @@ onMounted(async () => {
   gap: 6px;
   align-self: flex-start;
   margin-top: 16px;
-  padding: 7px 12px;
-  border: 1px solid var(--ed-border);
+  padding: 7px 14px;
+  border: 1px solid var(--ed-border-strong);
   border-radius: 999px;
   background: var(--ed-card);
   color: var(--text-2);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   cursor: pointer;
+  transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .hero-retry:hover {
@@ -1104,29 +566,35 @@ onMounted(async () => {
   color: var(--accent-text);
 }
 
+/* ---------- 双栏正文：去外框 ---------- */
 .home-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) 316px;
+  gap: clamp(32px, 4.5vw, 56px);
   align-items: start;
-  margin-top: 18px;
+  margin-top: clamp(32px, 4vw, 48px);
 }
 
 .home-main-col,
 .home-side-col {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 44px;
   min-width: 0;
+}
+
+.home-side-col {
+  position: sticky;
+  top: calc(var(--nav-h) + 24px);
 }
 
 .block {
   margin: 0;
-  padding: clamp(16px, 2vw, 22px);
-  border: 1px solid var(--ed-border);
-  border-radius: var(--ed-radius);
-  background: var(--ed-card);
-  box-shadow: var(--ed-shadow);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .block-head {
@@ -1134,7 +602,9 @@ onMounted(async () => {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--ed-rule);
 }
 
 .block-title {
@@ -1142,19 +612,21 @@ onMounted(async () => {
 }
 
 .block-title .eyebrow {
-  margin: 0 0 5px;
+  margin: 0 0 6px;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
-  letter-spacing: 0.18em;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
   color: var(--accent-text);
 }
 
 .block-head h2 {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   margin: 0;
-  font-size: 1.02rem;
+  font-family: var(--font-serif);
+  font-size: 1.32rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -1162,60 +634,70 @@ onMounted(async () => {
 
 .block-head h2 :deep(svg) {
   color: var(--accent-text);
+  width: 15px;
+  height: 15px;
+  opacity: 0.78;
 }
 
 .block-more {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
   min-height: 40px;
   padding: 0 2px;
+  font-family: var(--font-mono);
   font-size: 0.72rem;
   color: var(--text-3);
   text-decoration: none;
-  transition: color var(--dur) var(--ease);
+  transition: color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 .block-more:hover {
   color: var(--accent-text);
+  transform: translateX(2px);
 }
 
+/* ---------- 手记时间线：开放发丝轨 ---------- */
 .note-list,
 .skeleton-list {
   display: flex;
   flex-direction: column;
+  gap: 0;
+}
+
+.skeleton-list {
   gap: 12px;
 }
 
 .timeline-item {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 18px;
   min-width: 0;
 }
 
 .timeline-rail {
   position: relative;
-  padding: 12px 15px 0 0;
-  border-right: 1px solid var(--ed-border);
+  padding: 16px 18px 0 0;
+  border-right: 1px solid var(--ed-rule);
   text-align: right;
 }
 
 .timeline-dot {
   position: absolute;
-  top: 16px;
+  top: 22px;
   right: -4px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px var(--ed-accent-wash);
+  box-shadow: 0 0 0 4px var(--bg);
 }
 
 .timeline-rail time {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   line-height: 1.5;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
@@ -1223,39 +705,20 @@ onMounted(async () => {
 
 .timeline-item :deep(.note-card) {
   min-width: 0;
-  padding: 14px 16px 10px;
-  border: 1px solid var(--ed-border);
-  border-radius: 18px;
-  background: var(--ed-card);
-  box-shadow: none;
+  margin-bottom: 4px;
+  padding: 14px 14px 12px;
+  border-radius: 12px;
 }
 
-.timeline-item :deep(.note-card:hover) {
-  transform: translateY(-2px);
-  border-color: var(--ed-border-strong);
-  box-shadow: var(--ed-shadow);
-}
-
-.timeline-item :deep(.nc-avatar) {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border-color: var(--ed-border);
-}
-
-.timeline-item :deep(.nc-mood) {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-}
-
-.timeline-item :deep(.nc-cover) {
-  border-radius: 10px;
-  border-color: var(--ed-border);
+.timeline-item + .timeline-item :deep(.note-card) {
+  border-top: 1px solid var(--ed-rule);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .skeleton {
-  height: 118px;
-  border-radius: 18px;
+  height: 108px;
+  border-radius: var(--ed-radius-sm);
   background: linear-gradient(
     90deg,
     var(--ed-soft) 25%,
@@ -1278,93 +741,107 @@ onMounted(async () => {
   gap: 8px;
   max-width: 560px;
   margin-inline: auto;
-  padding: 24px 16px;
-  border: 1px solid var(--ed-border);
-  border-radius: 18px;
+  padding: 28px 16px;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--ed-border));
+  border-radius: var(--ed-radius-sm);
   background: var(--ed-soft);
 }
 
 .notes-error p {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.86rem;
   color: var(--text-2);
 }
 
 .notes-error .hero-retry {
   margin-top: 2px;
+  align-self: center;
 }
 
 .empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  max-width: 560px;
-  margin: 0 auto;
-  padding: 28px 16px;
-  border: 1px dashed var(--ed-border);
-  border-radius: 18px;
+  padding: 36px 16px;
+  border: 1px dashed var(--ed-border-strong);
+  border-radius: var(--ed-radius-sm);
   text-align: center;
-  font-size: 0.8rem;
+  font-size: 0.86rem;
   color: var(--text-3);
 }
 
+/* ---------- 最近文章：发丝索引行 ---------- */
 .post-list {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 0;
   margin: 0;
   padding: 0;
 }
 
+.post-list li + li {
+  border-top: 1px solid var(--ed-rule);
+}
+
 .post-item {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
-  padding: 12px 13px;
-  border: 1px solid var(--ed-border);
-  border-radius: 16px;
-  background: var(--ed-soft);
+  padding: 16px 8px;
+  border-radius: 10px;
   color: inherit;
   text-decoration: none;
-  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease),
-    transform var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), opacity var(--dur) var(--ease);
 }
 
 .post-item:hover {
-  transform: translateX(2px);
-  border-color: var(--ed-border-strong);
-  background: var(--ed-card-soft);
+  background: var(--ed-wash);
+}
+
+.post-item:hover .post-index,
+.post-item:hover .post-title {
+  color: var(--accent-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .post-list:hover .post-item:not(:hover) {
+    opacity: 0.62;
+  }
 }
 
 .post-index {
-  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
   color: var(--text-3);
+  transition: color var(--dur) var(--ease);
 }
 
 .post-main {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
 .post-title {
-  font-size: 0.9rem;
-  font-weight: 650;
-  line-height: 1.45;
+  font-family: var(--font-serif);
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.4;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--dur) var(--ease);
 }
 
 .post-summary {
-  font-size: 0.76rem;
-  line-height: 1.55;
-  color: var(--text-3);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  color: var(--text-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1376,25 +853,26 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 9px;
-  margin-top: 1px;
+  gap: 10px;
+  margin-top: 2px;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   color: var(--text-3);
 }
 
 .post-cover {
-  width: 56px;
-  height: 42px;
-  border-radius: 10px;
+  width: 72px;
+  height: 52px;
+  border-radius: 8px;
   object-fit: cover;
   border: 1px solid var(--ed-border);
 }
 
+/* ---------- 右侧栏：友链与关于 ---------- */
 .duo {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 36px;
 }
 
 .duo > .block {
@@ -1404,35 +882,48 @@ onMounted(async () => {
 .link-grid {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
 .link-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
-  min-height: 48px;
-  padding: 8px 10px;
-  border: 1px solid var(--ed-border);
-  border-radius: 14px;
-  background: var(--ed-soft);
+  min-height: 52px;
+  padding: 10px 6px;
+  border-radius: 8px;
   color: var(--text-2);
   text-decoration: none;
-  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.link-item + .link-item {
+  border-top: 1px solid var(--ed-rule);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .link-item:hover {
-  border-color: var(--ed-border-strong);
-  background: var(--ed-card-soft);
+  background: var(--ed-wash);
+}
+
+.link-item:hover .link-name,
+.link-item:hover .link-arrow {
+  color: var(--accent-text);
+}
+
+.link-item:hover .link-arrow {
+  transform: translate(2px, -2px);
 }
 
 .link-avatar {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
+  border: 1px solid var(--ed-border);
 }
 
 .link-avatar.fallback {
@@ -1441,7 +932,7 @@ onMounted(async () => {
   justify-content: center;
   background: var(--accent-soft);
   color: var(--accent-deep);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
 }
 
@@ -1454,16 +945,17 @@ onMounted(async () => {
 }
 
 .link-name {
-  font-size: 0.78rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--dur) var(--ease);
 }
 
 .link-desc {
-  font-size: 0.68rem;
+  font-size: 0.74rem;
   line-height: 1.45;
   color: var(--text-3);
   overflow: hidden;
@@ -1474,33 +966,39 @@ onMounted(async () => {
 .link-arrow {
   flex-shrink: 0;
   color: var(--text-3);
+  transition: color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 .about-text {
   margin: 0;
-  padding: 14px;
-  border: 1px solid var(--ed-border);
-  border-radius: 14px;
-  background: var(--ed-soft);
-  font-size: 0.8rem;
-  line-height: 1.8;
+  font-size: 0.9rem;
+  line-height: 1.85;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
 
+/* ---------- 响应式 ---------- */
 @media (max-width: 980px) {
   .profile-card {
     grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
   }
   .profile-side {
-    max-width: none;
+    padding: 22px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--ed-rule);
   }
   .home-columns {
     grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+  .home-side-col {
+    position: static;
   }
   .home-side-col .duo {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px;
     align-items: start;
   }
   .home-side-col .duo.single {
@@ -1510,79 +1008,88 @@ onMounted(async () => {
 
 @media (max-width: 640px) {
   .home-page {
-    padding-top: 6px;
+    padding: 8px 0 56px;
   }
   .profile-card {
-    padding: 18px;
-    border-radius: 24px;
-    gap: 18px;
+    padding: 24px 0 28px;
+    gap: 22px;
   }
   .profile-main {
     flex-direction: column;
     align-items: flex-start;
-    gap: 15px;
+    gap: 16px;
   }
   .profile-avatar-wrap {
-    padding: 5px;
+    padding: 4px;
   }
   .hero-avatar {
-    width: 82px;
-    height: 82px;
+    width: 84px;
+    height: 84px;
+  }
+  .hero-status {
+    right: 8px;
+    bottom: 8px;
   }
   .hero-title {
-    font-size: clamp(2rem, 10vw, 2.6rem);
+    font-size: clamp(2rem, 10vw, 2.75rem);
   }
   .hero-quote {
-    font-size: 0.86rem;
-  }
-  .profile-side {
-    padding: 16px;
-    border-radius: 18px;
+    font-size: 0.9rem;
   }
   .profile-stats dd {
-    font-size: 1.25rem;
+    font-size: 1.45rem;
   }
   .home-columns {
-    margin-top: 14px;
-    gap: 14px;
+    margin-top: 28px;
+    gap: 32px;
   }
   .home-main-col,
   .home-side-col {
-    gap: 14px;
+    gap: 32px;
   }
   .home-side-col .duo {
     display: flex;
-  }
-  .block {
-    padding: 15px;
-    border-radius: 20px;
+    gap: 32px;
   }
   .timeline-item {
     grid-template-columns: minmax(0, 1fr);
-    gap: 7px;
+    gap: 4px;
   }
   .timeline-rail {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 0 2px;
+    padding: 12px 0 2px;
     border-right: 0;
     text-align: left;
+  }
+  .timeline-item + .timeline-item .timeline-rail {
+    border-top: 1px solid var(--ed-rule);
+    margin-top: 4px;
+  }
+  .timeline-item + .timeline-item :deep(.note-card) {
+    border-top: 0;
   }
   .timeline-dot {
     position: static;
     flex-shrink: 0;
-    box-shadow: 0 0 0 3px var(--ed-accent-wash);
+    box-shadow: none;
+  }
+  .timeline-item :deep(.note-card) {
+    padding: 8px 4px 12px;
   }
   .post-item {
-    grid-template-columns: 24px minmax(0, 1fr);
-    padding: 11px 12px;
+    grid-template-columns: 26px minmax(0, 1fr);
+    padding: 14px 4px;
   }
   .post-cover {
     display: none;
   }
   .post-title {
-    font-size: 0.86rem;
+    font-size: 0.98rem;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
 }
 </style>

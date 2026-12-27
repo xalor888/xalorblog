@@ -115,18 +115,17 @@ onUnmounted(() => {
 .nf-inner {
   text-align: center;
   position: relative;
-  padding: 48px 36px;
-  border-radius: 28px;
-  background: color-mix(in srgb, var(--card) 86%, transparent);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-2);
-  backdrop-filter: blur(16px);
+  padding: 56px 28px;
+  border-top: 1px solid var(--ed-rule);
+  border-bottom: 1px solid var(--ed-rule);
+  background: transparent;
+  box-shadow: none;
 }
 
 /* 漂浮问号装饰 */
 .nf-float {
   position: absolute;
-  font-family: Georgia, serif;
+  font-family: var(--font-serif);
   font-size: 9rem;
   font-weight: 800;
   color: var(--accent-text);
@@ -144,20 +143,18 @@ onUnmounted(() => {
 }
 
 .nf-code {
-  font-family: Georgia, serif;
+  font-family: var(--font-serif);
   font-size: clamp(5rem, 12vw, 8rem);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: -0.04em;
-  background: linear-gradient(135deg, var(--text) 30%, var(--text-3));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--accent-text);
 }
 
 .nf-title {
+  font-family: var(--font-serif);
   font-size: 1.5rem;
-  font-weight: 750;
+  font-weight: 700;
   margin: 18px 0 8px;
   letter-spacing: -0.02em;
 }

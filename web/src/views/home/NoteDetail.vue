@@ -12,7 +12,7 @@
         <div class="sk short"></div>
       </div>
 
-      <div v-else-if="notFound" class="empty-card sg-liquid">
+      <div v-else-if="notFound" class="empty-card">
         <p class="empty-code">404</p>
         <p>这条手记不存在，或者已被隐藏。</p>
         <router-link to="/notes" class="back-btn">返回手记列表</router-link>
@@ -21,7 +21,7 @@
       <!-- 读失败（429 刮取窗 / 403 闸门 / 网络错误）必须有独立分支。
            若与 404 共用 v-else 落到下面的 article，note 仍是 null，
            模板读 note.published_at 会抛渲染异常 → 整页空白 -->
-      <div v-else-if="failed" class="empty-card sg-liquid state-error" role="alert">
+      <div v-else-if="failed" class="empty-card state-error" role="alert">
         <p class="empty-code">!</p>
         <p>{{ failedHint }}</p>
         <button class="back-btn" @click="reload">重试</button>
@@ -30,13 +30,13 @@
 
       <!-- 兜底：既没有 note 也没有进入失败/404 分支（理论上不该发生），
            也不能让模板去读 note.published_at 把整页渲染打崩。 -->
-      <div v-else-if="!note" class="empty-card sg-liquid state-error" role="alert">
+      <div v-else-if="!note" class="empty-card state-error" role="alert">
         <p class="empty-code">!</p>
         <p>手记内容不可用，请稍后重试。</p>
         <button class="back-btn" @click="reload">重试</button>
       </div>
 
-      <article v-else class="note-article sg-liquid">
+      <article v-else class="note-article">
         <header class="na-head">
           <img class="na-avatar" :src="avatar" alt="" width="44" height="44" loading="lazy" decoding="async" />
           <div class="na-who">
@@ -237,25 +237,26 @@ onMounted(() => {
 .back-link:hover { color: var(--accent-deep); }
 
 .note-article {
-  padding: 20px 22px 16px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  background: var(--card-trans);
-  box-shadow: var(--shadow-1);
+  padding: 28px 0 22px;
+  border-top: 1px solid var(--ed-rule);
+  border-bottom: 1px solid var(--ed-rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .na-head {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ed-rule);
 }
 .na-avatar {
   width: 44px;
   height: 44px;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
   object-fit: cover;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ed-border);
 }
 .na-who { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .na-name {
@@ -353,14 +354,14 @@ onMounted(() => {
 .empty-card {
   text-align: center;
   padding: 40px 22px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  background: var(--card-trans);
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-radius);
+  background: var(--ed-card);
 }
 .empty-code {
   margin: 0 0 6px;
-  font-family: var(--font-mono);
-  font-size: 32px;
+  font-family: var(--font-serif);
+  font-size: 40px;
   font-weight: 700;
   color: var(--accent-text);
 }
@@ -381,7 +382,7 @@ onMounted(() => {
 .back-btn:hover { color: var(--accent-deep); border-color: var(--accent); }
 
 @media (max-width: 560px) {
-  .note-article { padding: 16px 14px 12px; }
+  .note-article { padding: 20px 0 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sk { animation: none; }

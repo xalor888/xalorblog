@@ -89,62 +89,91 @@ defineProps({
   border: 1px solid var(--ed-border);
   border-radius: var(--ed-radius);
   overflow: hidden;
-  box-shadow: var(--ed-shadow);
-  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+  box-shadow: var(--ed-bevel);
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), background var(--dur) var(--ease);
   position: relative;
 }
 
 .article-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   box-shadow: var(--ed-shadow-hover);
   border-color: var(--ed-border-strong);
 }
 
 .article-card.feed {
   display: grid;
-  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
-  border-radius: var(--ed-radius);
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  gap: 24px;
+  align-items: stretch;
+  padding: 26px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.article-card.feed:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: transparent;
+  background: var(--ed-wash);
 }
 
 /* 没有封面时只留正文列：否则 body 会落在 0.84fr 的第一列，
    右侧留下一条没有内容的空列（实测首页唯一一篇无封面文章就是这种形状）。 */
 .article-card.feed.no-cover {
   grid-template-columns: minmax(0, 1fr);
+  padding: 26px 12px;
 }
 
 .article-card.no-cover .body {
-  padding-top: 22px;
+  padding-top: 0;
+}
+
+.article-card.no-cover .meta-row {
+  padding-right: 34px;
 }
 
 .article-card.feed .cover {
   height: 100%;
-  min-height: 248px;
+  min-height: 196px;
   padding-bottom: 0;
+  border-radius: 12px;
+  border: 1px solid var(--ed-border);
 }
 
 .article-card.feed .cover::after {
   content: '';
   position: absolute;
   inset: auto 0 0 0;
-  height: 48%;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--card) 88%, transparent));
+  height: 36%;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--black) 16%, transparent));
   z-index: 2;
   pointer-events: none;
 }
 
 .article-card.feed .body {
-  padding: 28px 30px 24px;
-  gap: 5px;
+  padding: 2px 6px 2px 2px;
+  gap: 6px;
 }
 
 .article-card.feed .title {
-  font-size: clamp(1.35rem, 2.3vw, 1.72rem);
+  font-size: clamp(1.35rem, 2.2vw, 1.68rem);
   letter-spacing: -0.025em;
+  line-height: 1.32;
 }
 
 .article-card.feed .summary {
   -webkit-line-clamp: 3;
   font-size: 0.94rem;
+  max-width: 60ch;
+}
+
+.article-card.feed .foot {
+  padding-top: 12px;
+  border-top: 1px solid var(--ed-rule);
 }
 
 /* 封面图片 */
@@ -301,9 +330,10 @@ defineProps({
 }
 
 .title {
-  font-size: 1.18rem;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
   font-weight: 700;
-  line-height: 1.42;
+  line-height: 1.38;
   letter-spacing: -0.02em;
   margin-bottom: 8px;
   display: -webkit-box;
@@ -311,6 +341,7 @@ defineProps({
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+  text-wrap: balance;
   transition: color var(--dur) var(--ease);
 }
 
@@ -439,9 +470,26 @@ defineProps({
   backdrop-filter: blur(4px);
 }
 
+.article-card.no-cover .pin {
+  top: 20px;
+  right: 18px;
+  width: 24px;
+  height: 24px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  backdrop-filter: none;
+}
+
+.article-card.feed.no-cover .pin {
+  top: 25px;
+  right: 10px;
+}
+
 @media (max-width: 760px) {
   .article-card.feed {
     grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px 4px;
   }
   .article-card.feed .cover {
     height: auto;
@@ -449,10 +497,10 @@ defineProps({
     aspect-ratio: 16 / 9;
   }
   .article-card.feed .body {
-    padding: 20px 20px 18px;
+    padding: 0;
   }
   .article-card.feed .title {
-    font-size: 1.28rem;
+    font-size: 1.26rem;
   }
 }
 </style>

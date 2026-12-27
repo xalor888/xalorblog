@@ -1,5 +1,5 @@
 <template>
-  <article class="note-card sg-liquid" :class="{ pinned: note.is_pinned, flat }">
+  <article class="note-card" :class="{ pinned: note.is_pinned, flat }">
     <header class="nc-head">
       <img class="nc-avatar" :src="avatar" alt="" width="26" height="26" loading="lazy" decoding="async" />
       <div class="nc-who">
@@ -14,7 +14,7 @@
            实测：读屏读到的是一个孤零零的「开心」——
            既不知道这是心情，也不知道它跟手记内容是什么关系。
            用 aria-label 说出来，视觉上仍是原来那个小标签。 -->
-      <span v-if="note.mood" class="nc-mood" :aria-label="`心情：${note.mood}`">{{ note.mood }}</span>
+      <span v-if="note.mood" class="nc-mood" :title="note.mood" :aria-label="`心情：${note.mood}`">{{ note.mood }}</span>
     </header>
 
     <router-link :to="`/notes/${note.id}`" class="nc-body">
@@ -117,19 +117,21 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
 .note-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  padding: 9px 11px 6px;
-  background: var(--card-trans);
-  box-shadow: var(--shadow-1);
-  transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  border: 0;
+  border-radius: var(--ed-radius-sm);
+  padding: 14px 16px 12px;
+  background: transparent;
+  box-shadow: none;
+  transition: background var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .note-card:hover {
-  box-shadow: var(--shadow-2);
-  transform: translateY(-2px);
+  background: var(--ed-wash);
+  transform: translateY(-1px);
 }
 .note-card.pinned {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+  background: color-mix(in srgb, var(--accent) 4.5%, transparent);
+  border-left: 2px solid var(--accent);
+  border-radius: 0 12px 12px 0;
 }
 /* 单条：区块已经提供了容器，卡片不再自己画框 */
 .note-card.flat {
@@ -180,9 +182,9 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
 .nc-avatar {
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
   object-fit: cover;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ed-border);
   flex-shrink: 0;
 }
 .nc-who {
@@ -206,7 +208,8 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--text-3);
 }
 .nc-loc {
@@ -218,13 +221,16 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
 }
 .nc-mood {
   margin-left: auto;
-  max-width: 45%;
-  overflow-wrap: anywhere;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
-  padding: 1px 6px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-deep);
+  border: 1px solid var(--ed-border);
+  background: var(--ed-soft);
+  color: var(--text-2);
   flex-shrink: 0;
 }
 .nc-pin {
@@ -239,39 +245,37 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   /* 缩略图与摘要首行对齐：短摘要不该被垂直居中到缩略图中线，
      同一行里的卡片正文起始线才会一致。 */
   align-items: flex-start;
-  gap: 9px;
+  gap: 14px;
   text-decoration: none;
   color: inherit;
-  margin-top: 6px;
+  margin-top: 10px;
 }
 .nc-excerpt {
   margin: 0;
   flex: 1;
   min-width: 0;
-  font-size: 12.8px;
-  line-height: 1.55;
+  font-size: 0.92rem;
+  line-height: 1.72;
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
-  /* 摘要最多 2 行：列表只负责「扫一眼」，全文留给详情页。
-     三行会把每张卡撑到约 150px，三列时整块版面显得又高又空。 */
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .nc-more {
-  color: var(--accent-deep);
+  color: var(--accent-text);
   font-size: 13px;
 }
 .nc-cover {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 56px;
+  height: 56px;
   flex-shrink: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ed-border);
 }
 .nc-cover img {
   width: 100%;
@@ -295,7 +299,7 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 2px;
+  margin-top: 8px;
   padding-top: 1px;
 }
 .nc-action {
@@ -303,18 +307,19 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
   align-items: center;
   gap: 4px;
   min-height: 24px;
-  padding: 2px 6px;
+  padding: 3px 8px;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text-3);
+  font-family: var(--font-mono);
   font-size: 11.5px;
   text-decoration: none;
   cursor: pointer;
   transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .nc-action:hover {
-  color: var(--accent-deep);
+  color: var(--accent-text);
   background: var(--accent-soft);
 }
 .nc-action.like { margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -329,12 +334,11 @@ onBeforeUnmount(() => clearTimeout(flashTimer));
 }
 
 @media (max-width: 640px) {
-  .note-card { padding: 8px 10px 5px; }
-  .nc-excerpt { font-size: 13px; line-height: 1.55; }
-  .nc-cover { width: 38px; height: 38px; }
-  /* 手机上单列卡片横向铺满，纵向再收紧一点：去掉多余的上下留白，
-     让一屏能多看到一条手记，而不是被大框推着一直往下滑。 */
-  .nc-head { gap: 6px; }
-  .nc-foot { margin-top: 0; }
+  .note-card { padding: 12px 10px 10px; }
+  .nc-excerpt { font-size: 0.9rem; line-height: 1.68; }
+  .nc-cover { width: 52px; height: 52px; }
+  .nc-mood { max-width: 108px; }
+  .nc-head { gap: 8px; }
+  .nc-foot { margin-top: 6px; }
 }
 </style>

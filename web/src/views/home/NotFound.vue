@@ -1,7 +1,7 @@
 <template>
   <div class="nf">
     <div class="home-container">
-      <div class="nf-card sg-liquid">
+      <div class="nf-card">
         <p class="nf-code">404</p>
         <h1>这里什么也没有</h1>
         <p class="nf-desc">页面可能已被删除，或者链接拼错了。</p>
@@ -15,26 +15,28 @@
 </template>
 
 <style scoped>
-.nf { padding: 40px 0; }
+.nf { padding: 64px 0; }
 .nf-card {
   text-align: center;
   padding: 46px 24px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  background: var(--card-trans);
-  box-shadow: var(--shadow-1);
+  border-top: 1px solid var(--ed-rule);
+  border-bottom: 1px solid var(--ed-rule);
+  background: transparent;
+  box-shadow: none;
 }
 .nf-code {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 46px;
+  font-family: var(--font-serif);
+  font-size: clamp(3.6rem, 9vw, 5.5rem);
   font-weight: 700;
   color: var(--accent-text);
-  letter-spacing: 0.04em;
+  line-height: 1;
+  letter-spacing: -0.04em;
 }
 .nf-card h1 {
-  margin: 8px 0 6px;
-  font-size: 20px;
+  margin: 14px 0 8px;
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
 }
 .nf-desc {
   margin: 0;

@@ -124,56 +124,61 @@ onMounted(() => {
 
 <style scoped>
 .notes-page { width: 100%; }
-.page-head { text-align: center; margin-bottom: 18px; }
+.page-head {
+  max-width: 760px;
+  margin: 0 auto 24px;
+  padding: 40px 0 22px;
+  border-bottom: 1px solid var(--ed-rule);
+  text-align: left;
+}
 .page-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-deep);
+  color: var(--accent-text);
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
 }
 .page-head h1 {
-  margin: 8px 0 4px;
-  font-size: clamp(1.45rem, 3.4vw, 1.85rem);
+  margin: 10px 0 8px;
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 4.2vw, 2.75rem);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
 }
 .page-sub {
   margin: 0;
-  font-size: 13.5px;
-  color: var(--text-3);
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: var(--text-2);
 }
 .note-list,
 .skeleton-list {
-  display: grid;
-  gap: 10px;
-  /* 与主页一致：手机 1 列、≥740 两列、≥1100 三列；单列限制 560px */
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
   margin-inline: auto;
 }
-@media (min-width: 740px) {
-  .note-list,
-  .skeleton-list {
-    max-width: none;
-    margin-inline: 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.note-list > :deep(.note-card) {
+  border-radius: 12px;
+  padding-inline: 12px;
 }
-@media (min-width: 1100px) {
-  .note-list,
-  .skeleton-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.note-list > :deep(.note-card) + :deep(.note-card) {
+  border-top: 1px solid var(--ed-rule);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.skeleton-list {
+  gap: 14px;
 }
 .skeleton {
   height: 128px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--card) 50%, var(--bg-soft) 75%);
+  border-radius: var(--ed-radius-sm);
+  border: 1px solid var(--ed-border);
+  background: linear-gradient(90deg, var(--ed-soft) 25%, var(--ed-card-soft) 50%, var(--ed-soft) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -188,12 +193,10 @@ onMounted(() => {
   gap: 10px;
   max-width: 560px;
   margin-inline: auto;
-  padding: 20px 16px;
-  /* 整圈高饱和红边在浅底上过于抢眼；用 35% 的警示色描边，
-     仍能与「还没有手记」的虚线空态区分，但不再像一条报错横幅。 */
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
-  border-radius: var(--radius);
-  background: var(--card);
+  padding: 28px 18px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--ed-border));
+  border-radius: var(--ed-radius-sm);
+  background: var(--ed-soft);
   text-align: center;
   justify-content: center;
 }
