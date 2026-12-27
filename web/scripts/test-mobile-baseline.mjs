@@ -215,17 +215,21 @@ for (const f of scrollContainers) {
     '公告关闭按钮的视觉圆点用伪元素单独画（不把 44px 的空盒子画成实心）',
     /\.ticker-close::before\s*\{[\s\S]{0,300}?width:\s*22px/.test(layout)
   );
-  // 这条是本次的真实事故：ticker 的 overflow:hidden 把 44px 热区上下各裁 4px，
-  // 且 22px 的间距让热区上沿钻进导航条（z 更高）下面，上半部分永远点不到。
+  // 历史事故：ticker 曾是 position:fixed 浮在导航下方，overflow:hidden 把
+  // 44px 热区上下各裁 4px，且 22px 的间距让热区上沿钻进导航条（z 更高）
+  // 下面，上半部分永远点不到 —— 当时的修法是「33px 避让余量」。
+  // 暖纸刊物改版后公告条回到文档流（不再 fixed），不可能与导航重叠，
+  // 那条余量随之失去意义；这里改钉真正保证不重叠的结构性事实。
   ok(
     '公告条不裁剪子元素（否则热区被 overflow:hidden 切掉）',
     /\.ticker \{[\s\S]{0,1200}?overflow:\s*visible/.test(layout),
     'overflow:hidden 会把关闭按钮的 44px 热区裁掉'
   );
   ok(
-    '公告条与导航之间留出热区越界的余量（33px，不是 22px）',
-    /top:\s*calc\(var\(--nav-h\)\s*\+\s*33px/.test(layout),
-    '22px 会让 44px 热区的上沿钻进导航条下方'
+    '公告条在文档流内（不 fixed 浮层，结构上不可能压住导航）',
+    /\.ticker \{[\s\S]{0,900}?position:\s*relative/.test(layout) &&
+      !/\.ticker \{[\s\S]{0,900}?position:\s*fixed/.test(layout),
+    'fixed 公告条必须靠手算 top 避让导航，改回文档流才是结构性保障'
   );
   ok(
     '容器不再裁剪后，公告文字自己负责省略号',

@@ -13,7 +13,7 @@
       @click.prevent="skipToMain"
     >跳到主要内容</a>
     <!-- 顶部导航 -->
-    <header class="site-nav" :class="{ scrolled: scrolled, overlay: navOverlay }">
+    <header class="site-nav" :class="{ scrolled: scrolled }">
       <div class="nav-progress" :style="{ transform: `scaleX(${scrollPercent / 100})` }"></div>
       <div class="container nav-inner">
         <router-link to="/" class="brand">
@@ -420,7 +420,6 @@ const navItems = [
 ];
 
 const isHome = computed(() => route.path === '/');
-const navOverlay = computed(() => false);
 const githubHref = computed(() => {
   const u = String(site.settings.social_github || '').trim();
   if (!u || /^https?:\/\/github\.com\/?$/i.test(u)) return 'https://github.com/xalor888';
@@ -656,21 +655,6 @@ onUnmounted(() => {
   content: none;
 }
 
-.site-nav.overlay .brand-text,
-.site-nav.overlay .icon-btn {
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.site-nav.overlay .nav-link {
-  color: rgba(255, 255, 255, 0.78);
-}
-
-.site-nav.overlay .nav-link:hover,
-.site-nav.overlay .nav-link.active {
-  color: var(--white);
-  background: rgba(255, 255, 255, 0.12);
-}
-
 /* 跨站入口（个人主页）：观感与站内项一致，末尾带一个外链角标 */
 .nav-link.external {
   display: inline-flex;
@@ -684,20 +668,6 @@ onUnmounted(() => {
   margin-left: 2px;
   opacity: 0.7;
 }
-.site-nav.overlay .nav-link.external {
-  color: rgba(255, 255, 255, 0.6);
-}
-
-/* 激活态的外链必须比普通态**更亮**，否则「当前所在页面」反而显得最次要。
-   实测：这条规则原本写在 .site-nav.overlay .nav-link.active（白色 + 12% 底）之后，
-   两者特指度相同（都是 0,2,0），**后写的赢** ——
-   于是 MAIN 这个当前页链接拿到了 0.6 的白，比邻居的 0.78 还淡。
-   （对比度本身不是问题：玻璃底上 0.6 白实测 6.90:1，远超 4.5。）
-   这里只补回「激活 = 最亮」这一层语义。 */
-.site-nav.overlay .nav-link.external.active {
-  color: var(--white);
-}
-
 /* 移动端抽屉里的跨站项：与站内项同样的排版 */
 .mobile-link.external {
   display: flex;
@@ -709,19 +679,6 @@ onUnmounted(() => {
   content: '↗';
   font-size: 13px;
   opacity: 0.6;
-}
-
-.site-nav.overlay .nav-link.active::after {
-  background: var(--white);
-}
-
-.site-nav.overlay .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--white);
-}
-
-.site-nav.overlay .hamburger span {
-  background: var(--white);
 }
 
 /* 滚下后就是浅色玻璃面，自身带阴影，无需再加描边 */
@@ -917,40 +874,6 @@ onUnmounted(() => {
   overflow: visible;
 }
 
-/* 浮在首页头图上：换深色玻璃，白字才压得住，头图也能透进玻璃里 */
-.ticker.overlay {
-  position: fixed;
-  /* 12px 导航上边距 + 导航高度 + 10px 间隔 + 状态栏避让。
-     这里必须多让出 11px，而不是刚好贴着导航下沿：
-     关闭按钮是 44×44 的热区、以 22px 圆点为中心，所以盒子会向上越界 11px。
-     实测原来的 22px 间隔（+ 状态栏）只留出 4px 余量，按钮热区的上沿
-     正好钻进导航条（z-index 100 > 公告条 99）下方，被导航吃掉 ——
-     表现为「公告右上角那个 × 的上半部分点不到」。
-     加 11px 让热区完整落在导航下方，视觉间距也仍然克制。 */
-  top: calc(var(--nav-h) + 33px + var(--sat));
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  z-index: calc(var(--z-nav) - 1);
-  background:
-    radial-gradient(120% 170% at 12% 0%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0) 60%),
-    linear-gradient(
-      160deg,
-      rgba(18, 15, 13, 0.44) 0%,
-      rgba(14, 12, 10, 0.32) 46%,
-      rgba(20, 17, 15, 0.48) 100%
-    );
-  border-color: rgba(255, 255, 255, 0.2);
-  color: rgba(255, 255, 255, 0.9);
-}
-
-/* 滚下头图后回到浅色玻璃 */
-.ticker.overlay.compact {
-  background: var(--sg-sheen), var(--sg-tint), var(--sg-surface);
-  border-color: var(--sg-edge);
-  color: var(--text-2);
-}
-
 .ticker-inner {
   display: flex;
   align-items: center;
@@ -979,18 +902,6 @@ onUnmounted(() => {
 
 .ticker-badge em {
   font-style: normal;
-}
-
-.ticker.overlay .ticker-badge {
-  color: var(--white);
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.3);
-}
-
-.ticker.overlay.compact .ticker-badge {
-  color: var(--accent-text);
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .ticker-text {
@@ -1040,18 +951,6 @@ onUnmounted(() => {
 
 .ticker-close:hover::before {
   background: var(--accent);
-}
-
-.ticker.overlay .ticker-close {
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.ticker.overlay .ticker-close:hover {
-  color: var(--white);
-}
-
-.ticker.overlay .ticker-close:hover::before {
-  background: rgba(255, 255, 255, 0.22);
 }
 
 .ticker-slide-enter-active,

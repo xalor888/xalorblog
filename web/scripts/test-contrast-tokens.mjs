@@ -362,19 +362,21 @@ console.log('\n【反向保护：这些地方必须继续用原色，不能也�
 
 
 // ============================================================
-// 激活态必须比普通态更亮（含跨站入口）
+// 跨站入口的取色来源与「无激活态」契约
 // ============================================================
-// 实测发现：.site-nav.overlay .nav-link.external 的 0.6 白写在
-// .nav-link.active 的白色之后，两者特指度相同（0,2,0），**后写的赢** ——
-// 于是「当前所在页面」反而比邻居更淡（0.6 vs 0.78）。
-// 补了一条 .external.active 白色规则把语义找回来。
-// 注意：对比度本身没问题（玻璃底上 0.6 白实测 6.90:1）——
-// 这是**层级语义**问题，不是对比度问题，别搞混。
+// 历史：顶栏曾有一套 .site-nav.overlay（深色头图上的白字反转），
+// 跨站入口在这里踩过「.external 的 0.6 白写在 .active 之后」的竞态，
+// 当时用一条 .external.active 纯白规则把「激活 = 最亮」找回来。
+// 暖纸刊物改版后顶栏不再反转（overlay 恒不存在），那套规则已整体删除，
+// 所以这里改钉两件真实的事，而不是断言一段已不存在的选择器：
+//   1. 跨站入口的 color 必须来自 token（亮/暗两套主题都由令牌决定，不写裸色）；
+//   2. isActive 对跨站项直接返回 false —— 否则「主页」会在博客域上
+//      错误地显示为当前页，那才是真正的层级语义错误。
 {
   const layout = readFileSync(resolve(here, '../src/views/site/Layout.vue'), 'utf8');
-  ok('跨站入口有显式的激活态颜色', /\.site-nav\.overlay \.nav-link\.external\.active/.test(layout));
-  const rule = (layout.match(/\.site-nav\.overlay \.nav-link\.external\.active \{[^}]*\}/) || [''])[0];
-  ok('激活态用纯白（比 0.6/0.78 都亮）', /color:\s*(?:var\(--white\)|#fff)/.test(rule), rule.slice(0, 50));
+  const extRule = (layout.match(/\.nav-link\.external \{[^}]*\}/) || [''])[0];
+  ok('跨站入口用 token 取色（不写裸色值）', /color:\s*var\(--[a-z0-9-]+\)/.test(extRule), extRule.slice(0, 60));
+  ok('跨站入口永不参与激活态', /if \(item\.external\) return false/.test(layout));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
