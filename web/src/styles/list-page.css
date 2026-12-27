@@ -1,36 +1,32 @@
-/* 收藏页与阅读足迹页共用：同一套液态玻璃外观，避免两份样式各自漂移 */
+/* 收藏页与阅读足迹页共用：暖纸刊物体系，与其余二级页同一套 --ed-* 令牌。
+   改这里会同时影响两个页面 —— 这是有意的，避免两份样式各自漂移。 */
 
 .bookmarks-page {
   padding-bottom: 60px;
 }
 
-.page-head .eyebrow {
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  color: var(--accent-text);
-  text-transform: uppercase;
-  margin-bottom: 12px;
-}
-
-/* 清空全部按钮（页头右侧） */
+/* 清空全部按钮：破坏性操作的次级按钮，hover 才染主色 */
 .bm-clear {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  min-height: 36px;
   margin-top: 14px;
-  padding: 6px 16px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--ed-border-strong);
+  background: var(--ed-card);
   color: var(--text-2);
   font-size: 0.82rem;
-  transition: all var(--dur) var(--ease);
+  font-weight: 500;
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
 }
 
 .bm-clear:hover {
-  color: var(--rose);
-  border-color: var(--rose);
-  background: color-mix(in srgb, var(--rose) 8%, transparent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .bm-grid {
@@ -39,31 +35,38 @@
   gap: 22px;
 }
 
-/* 收藏项：卡片 + 右上角删除按钮 */
+/* 收藏项：卡片 + 右上角移除按钮 */
 .bm-item {
   position: relative;
 }
 
+/* 移除按钮：浮在卡片封面上的磨砂圆钮。
+   背景用 --black 混出半透明深色（亮/暗两套主题都解析得到），
+   再叠 backdrop-filter，让封面从底下透出一点，而不是贴一颗死色圆点。 */
 .bm-remove {
   position: absolute;
   top: 10px;
   right: 10px;
   z-index: 5;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: rgba(29, 27, 22, 0.72);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--black) 58%, transparent);
   color: var(--white);
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--white) 20%, transparent);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   opacity: 0;
   transform: translateY(-3px);
-  transition: all var(--dur) var(--ease);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease),
+    background var(--dur) var(--ease);
 }
 
-.bm-item:hover .bm-remove {
+.bm-item:hover .bm-remove,
+.bm-item:focus-within .bm-remove {
   opacity: 1;
   transform: none;
 }
@@ -76,26 +79,39 @@
   }
 }
 
-.bm-remove:hover {
-  background: rgba(194, 75, 94, 0.9);
+/* 触屏：热区放大到 44px 的可点下限（视觉仍是 32px 圆钮，靠内边距不吃布局） */
+@media (pointer: coarse) {
+  .bm-remove {
+    width: 44px;
+    height: 44px;
+    top: 6px;
+    right: 6px;
+  }
 }
 
+.bm-remove:hover {
+  background: color-mix(in srgb, var(--rose) 92%, transparent);
+}
+
+/* 空态 CTA：与全站主按钮同色，不再用「描边反色」那套旧语言 */
 .bm-go {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  min-height: 40px;
   margin-top: 14px;
-  padding: 8px 20px;
+  padding: 9px 22px;
   border-radius: 999px;
-  border: 1px solid var(--text);
+  background: var(--accent-fill);
+  color: var(--accent-contrast);
   font-size: 0.88rem;
   font-weight: 600;
-  transition: all var(--dur) var(--ease);
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 
 .bm-go:hover {
-  background: var(--text);
-  color: var(--bg);
+  opacity: 0.92;
+  transform: translateY(-1px);
 }
 
 @media (max-width: 700px) {
@@ -119,9 +135,9 @@
   gap: 8px;
   min-height: 84px;
   padding: 16px 18px;
-  border-radius: 12px;
+  border-radius: var(--ed-radius-sm);
   border: 1px dashed var(--border);
-  background: var(--bg-soft);
+  background: var(--ed-wash);
   color: var(--text-2);
   font-size: 0.86rem;
   line-height: 1.5;
