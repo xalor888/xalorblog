@@ -26,8 +26,11 @@ mysql/
 # ============ 构建产物 ============
 node_modules/
 web/dist/
+server/dist/
+shared/dist/
 web/node_modules/
 server/node_modules/
+shared/node_modules/
 
 # ============ 测试辅助 ============
 gui-test-screenshots/
