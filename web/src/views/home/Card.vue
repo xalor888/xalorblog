@@ -105,7 +105,7 @@ watch(homeUrl, generateQr);
             }"
           />
           <div class="relative flex items-start justify-between gap-4">
-            <BrandWordmark :text="authorName" size-class="text-[2.15rem] sm:text-[2.65rem]" :progress="1" />
+            <BrandWordmark :text="authorName" size-class="text-[2.95rem] sm:text-[3.6rem]" :progress="1" />
             <img :src="avatarSrc" :alt="authorName" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover object-top ring-1 ring-[var(--rule)] shrink-0" />
           </div>
 
@@ -123,8 +123,8 @@ watch(homeUrl, generateQr);
         <!-- 背面：午夜海曜石 + 协调融框二维码 -->
         <div class="card-face card-face--back overflow-hidden rounded-[var(--r-lg)] bg-[var(--obsidian)] text-[var(--obsidian-ink)] shadow-[var(--shadow-sheet)] ring-1 ring-[var(--obsidian-rule)] p-6 sm:p-9 flex items-center justify-between gap-5 sm:gap-7">
           <div class="min-w-0 space-y-3">
-            <div class="font-display italic text-2xl sm:text-3xl leading-none">
-              {{ authorName }}<span class="text-[var(--seal)] not-italic">.</span>
+            <div class="font-logo text-[2.3rem] sm:text-[2.85rem] leading-[1.05] pr-[0.08em]">
+              {{ authorName }}<span class="font-display text-[0.72em] text-[var(--seal)] not-italic ml-[0.04em]">.</span>
             </div>
             <p class="text-xs text-[var(--obsidian-soft)] m-0 leading-relaxed">
               扫码访问个人主页，或经下方方式联络。

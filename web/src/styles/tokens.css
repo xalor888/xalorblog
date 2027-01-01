@@ -41,7 +41,8 @@
   --shadow-sheet: 0 24px 60px -28px rgba(18, 20, 23, 0.18), 0 6px 18px -10px rgba(18, 20, 23, 0.08);
   --shadow-float: 0 14px 36px -12px rgba(18, 20, 23, 0.20);
 
-  /* 统一字族：霞鹜文楷全平台切片 + Baskervville 斜体衬线 + JetBrains Mono */
+  /* 统一字族：Allura 手写签名 Logo + 霞鹜文楷全平台切片 + Baskervville 衬线 + JetBrains Mono */
+  --font-logo: 'Allura', 'LXGW WenKai Lite', cursive;
   --font-display: 'Baskervville', 'LXGW WenKai Lite', 'Songti SC', Georgia, serif;
   --font-serif: 'LXGW WenKai Lite', 'Songti SC', 'PingFang SC', Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', sans-serif;

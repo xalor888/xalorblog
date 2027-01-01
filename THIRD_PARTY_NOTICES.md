@@ -7,6 +7,7 @@
 - Originality: All photographs, hero artwork, avatars, copy, brand wordmark, cut-paper divider motifs, and project showcase data in Xalorblog are original or owner-provided assets.
 
 ## Fonts & Core Open-Source Libraries
+- **Allura** (`@fontsource/allura`) — SIL OFL 1.1 (handwritten signature logo wordmark)
 - **Baskervville** (`@fontsource/baskervville`) — SIL OFL 1.1
 - **LXGW WenKai Lite** (`lxgw-wenkai-lite-webfont`) — SIL OFL 1.1 (self-hosted, unicode-range sliced, zero external CDN)
 - **JetBrains Mono** (`@fontsource/jetbrains-mono`) — SIL OFL 1.1

@@ -126,6 +126,9 @@ button, input, textarea, select {
   padding-inline: clamp(20px, 4vw, 48px);
 }
 
+.font-logo {
+  font-family: var(--font-logo);
+}
 .font-display {
   font-family: var(--font-display);
 }

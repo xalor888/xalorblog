@@ -22,6 +22,12 @@ const quote = ref('');
 
 const leadArticle = computed(() => articles.value[0] || null);
 const restArticles = computed(() => articles.value.slice(1));
+const siteBrandParts = computed(() => {
+  const name = String(site.settings.site_name || 'Xalor的小站');
+  const m = name.match(/^([A-Za-z0-9._-]+)(.*)$/);
+  if (m) return { script: m[1], rest: m[2] };
+  return { script: '', rest: name };
+});
 
 async function load() {
   loading.value = true;
@@ -57,7 +63,11 @@ onMounted(() => {
     <header class="grid lg:grid-cols-12 gap-8 pb-10 border-b border-[var(--rule-strong)] items-end">
       <div class="lg:col-span-8">
         <h1 class="hero-display">
-          <HeadlineLines :lines="[String(site.settings.site_name || 'Xalor的小站')]" tag="span" />
+          <span v-if="siteBrandParts.script" class="inline-flex items-baseline">
+            <span class="font-logo text-[1.34em] leading-none pr-[0.08em]">{{ siteBrandParts.script }}</span>
+            <span v-if="siteBrandParts.rest" class="font-editorial text-[0.86em] leading-none">{{ siteBrandParts.rest }}</span>
+          </span>
+          <HeadlineLines v-else :lines="[siteBrandParts.rest]" tag="span" />
         </h1>
         <p class="mt-4 font-editorial text-lg text-[var(--ink-soft)] max-w-2xl m-0">
           {{ site.settings.site_desc || '记录技术、系统工程与日常思考的个人博客。' }}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { Sun, Moon, Monitor, Menu, Search } from 'lucide-vue-next';
 import { useThemeStore } from '@/stores/theme';
@@ -11,7 +11,7 @@ export interface NavLinkItem {
   href?: string;
 }
 
-defineProps<{
+const props = defineProps<{
   brand: string;
   brandTo: string;
   links: NavLinkItem[];
@@ -19,6 +19,12 @@ defineProps<{
   showClock?: boolean;
 }>();
 const emit = defineEmits<{ (e: 'open-search'): void }>();
+
+const brandParts = computed(() => {
+  const m = props.brand.match(/^([A-Za-z0-9._-]+)(.*)$/);
+  if (m) return { script: m[1], rest: m[2] };
+  return { script: '', rest: props.brand };
+});
 
 const route = useRoute();
 const theme = useThemeStore();
@@ -81,8 +87,9 @@ onBeforeUnmount(() => {
         :to="brandTo"
         class="inline-flex items-center gap-2.5 no-underline shrink-0 group"
       >
-        <span class="font-display italic text-[1.28rem] tracking-tight leading-none group-hover:opacity-70 transition-opacity">
-          {{ brand }}
+        <span class="inline-flex items-baseline leading-none group-hover:opacity-70 transition-opacity">
+          <span v-if="brandParts.script" class="font-logo text-[1.78rem] tracking-normal pr-[0.06em]">{{ brandParts.script }}</span>
+          <span v-if="brandParts.rest" class="font-editorial text-[1.02rem] tracking-[0.02em] ml-[0.04em]">{{ brandParts.rest }}</span>
         </span>
       </router-link>
 

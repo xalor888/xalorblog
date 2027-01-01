@@ -21,6 +21,7 @@
     "@codemirror/state": "^6.5.2",
     "@codemirror/theme-one-dark": "^6.1.2",
     "@codemirror/view": "^6.36.5",
+    "@fontsource/allura": "^6.0.3",
     "@fontsource/baskervville": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
     "@tanstack/vue-table": "^8.21.2",

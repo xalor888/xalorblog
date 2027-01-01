@@ -79,7 +79,10 @@ async function onLogout() {
     <aside class="hidden lg:flex flex-col w-60 shrink-0 border-r border-[var(--rule)] bg-[var(--paper-raised)] sticky top-0 h-svh overflow-y-auto">
       <div class="px-5 h-16 flex items-center gap-2.5 border-b border-[var(--rule)] shrink-0">
         <img src="/logo-256.webp" alt="Xalor" class="w-7 h-7 rounded-full object-cover" />
-        <span class="font-display text-lg">Xalor 后台</span>
+        <span class="inline-flex items-baseline gap-1 leading-none">
+          <span class="font-logo text-[1.72rem] pr-[0.04em]">Xalor</span>
+          <span class="font-editorial text-[0.95rem] text-[var(--ink-soft)]">后台</span>
+        </span>
       </div>
 
       <nav class="flex-1 p-3 space-y-5" aria-label="后台导航">

@@ -74,14 +74,17 @@ onBeforeUnmount(() => {
     <div
       class="relative z-10 pointer-events-none transition-opacity duration-500"
       :style="{
-        opacity: progress < 0.72 ? 1 - Math.max(0, progress - 0.48) * 2.8 : 0,
+        opacity: progress < 0.78 ? 1 - Math.max(0, progress - 0.52) * 3.0 : 0,
         transform: `translateY(${-progress * 14}px)`,
+        filter: theme.isDark
+          ? 'drop-shadow(0 6px 24px rgba(9,11,15,0.72)) drop-shadow(0 2px 6px rgba(9,11,15,0.55))'
+          : 'drop-shadow(0 6px 24px rgba(245,246,248,0.92)) drop-shadow(0 1px 4px rgba(245,246,248,0.85))',
       }"
     >
       <BrandWordmark
         text="Xalor"
-        :progress="Math.min(1, progress * 1.9)"
-        size-class="text-[3.4rem] sm:text-[4.6rem]"
+        :progress="Math.min(1, progress * 2.6)"
+        size-class="text-[4.6rem] sm:text-[6.2rem]"
       />
     </div>
     <button

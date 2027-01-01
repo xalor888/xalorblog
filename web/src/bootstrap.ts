@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import type { Router } from 'vue-router';
 import '@fontsource/baskervville/400.css';
 import '@fontsource/baskervville/400-italic.css';
+import '@fontsource/allura/latin-400.css';
 import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-regular.css';
 import 'lxgw-wenkai-lite-webfont/lxgwwenkailite-bold.css';
 import '@fontsource/jetbrains-mono/400.css';
