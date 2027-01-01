@@ -4,60 +4,40 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/icon-64.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- RSS 自动发现：主页域订阅源是「手记」摘要（由后端按 Host 派发） -->
     <link rel="alternate" type="application/rss+xml" title="Xalor 的手记" href="%VITE_API_PREFIX%/rss.xml" />
-    <!-- viewport-fit=cover：让页面画到刘海/灵动岛/Home 指示条区域，再用
-         env(safe-area-inset-*) 把内容避让回来（token 见 main.css 的 --sat/--sab）。
-         没有 cover 时 env() 全是 0，安全区形同虚设。
-         interactive-widget=resizes-content：安卓软键盘弹出时压小布局视口，
-         而不是盖住底部输入框（iOS 默认就是压小，这里只是对齐行为）。
-         不写 maximum-scale / user-scalable：禁缩放是拿缺陷掩盖缺陷。 -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="description" content="Xalor 的个人主页 - 手记、日常与朋友" />
-    <meta name="theme-color" content="#e4573d" />
-    <!-- 主页域独立的 manifest：安装到桌面时显示的是「Xalor 的个人主页」，而不是博客名。
-         两个域名的 start_url 都是 /，由各自的 nginx 默认文档决定落到哪个入口 -->
+    <meta name="description" content="Xalor 的个人主页 — 写代码、记手记、留住光影与朋友" />
+    <meta name="theme-color" content="#f5f6f8" />
     <link rel="manifest" href="/manifest-home.json" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Xalor" />
-    <!-- 页面级 CSP：与博客入口同一策略（同源脚本 + ESA 注入的 RUM 域名，无 unsafe-inline）。
-         原因见 web/index.html 顶部注释：ESA 回源会插入 rjsprbi.myalicdn.com 的 rum_common.js，
-         该脚本再请求 rumtc.myalicdn.com；只按域名放行这两处，其余策略不变。
+    <!-- 页面级 CSP：同源脚本 + ESA 回源注入的 RUM 域名，无 unsafe-inline。
          注释里不要写完整的外链 script 标签，否则 ESA 会认为页面已引用而跳过注入。 -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' https://rjsprbi.myalicdn.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://v1.hitokoto.cn https://*.myalicdn.com https://*.ialicdn.com; font-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Xalor 的个人主页" />
-    <meta property="og:description" content="留下手记、日常和朋友。" />
+    <meta property="og:title" content="Xalor" />
+    <meta property="og:description" content="留下手记、作品、思考和朋友。" />
     <meta property="og:site_name" content="Xalor" />
-    <!-- og:image 不在这里硬编码：相对路径会被社交平台忽略（要求绝对 URL），
-         改由 src/utils/pageMeta.js 在运行时按站点域名绝对化后写入。 -->
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Xalor 的个人主页" />
-    <meta name="twitter:description" content="留下手记、日常和朋友。" />
-    <title>Xalor 的个人主页</title>
-    <!-- 主题初始化（外部文件，同步阻塞加载防闪烁）；?v= 语义与 index.html 一致 -->
-    <script src="/theme-init.js?v=1ceee050"></script>
-    <!-- 反调试脚本已从入口移除（2026-11-29）：与 index.html 同一取舍，
-         首屏不再为它多付一次阻塞请求。 -->
+    <meta name="twitter:title" content="Xalor" />
+    <meta name="twitter:description" content="留下手记、作品、思考和朋友。" />
+    <title>Xalor</title>
+    <script src="/theme-init.js?v=20260101a"></script>
   </head>
   <body>
-    <!-- 启动骨架（同 index.html）：慢速网络下 #app 原本是纯空白，
-         读者看不到任何加载迹象。Vue 挂载时整体替换。只用内联样式。 -->
     <div id="app">
-      <div class="boot-skeleton" aria-hidden="true" style="max-width:620px;margin:0 auto;padding:96px 20px 40px;">
-        <div style="height:76px;width:76px;border-radius:50%;background:rgba(128,128,128,0.16);margin-bottom:22px;"></div>
-        <div style="height:24px;width:48%;border-radius:6px;background:rgba(128,128,128,0.16);margin-bottom:16px;"></div>
-        <div style="height:14px;width:88%;border-radius:5px;background:rgba(128,128,128,0.11);margin-bottom:10px;"></div>
-        <div style="height:14px;width:66%;border-radius:5px;background:rgba(128,128,128,0.11);margin-bottom:34px;"></div>
-        <div style="height:132px;width:100%;border-radius:14px;background:rgba(128,128,128,0.09);"></div>
+      <div class="boot-skeleton" aria-hidden="true" style="max-width:720px;margin:0 auto;padding:120px 24px 48px;">
+        <div style="height:44px;width:46%;border-radius:4px;background:rgba(128,128,128,0.14);margin-bottom:24px;"></div>
+        <div style="height:16px;width:82%;border-radius:3px;background:rgba(128,128,128,0.10);margin-bottom:12px;"></div>
+        <div style="height:16px;width:64%;border-radius:3px;background:rgba(128,128,128,0.10);margin-bottom:44px;"></div>
+        <div style="height:260px;width:100%;border-radius:10px;background:rgba(128,128,128,0.08);"></div>
       </div>
       <p role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">正在加载页面…</p>
     </div>
-    <div id="float-dock" class="float-dock"></div>
-    <script type="module" src="/src/main-home.js"></script>
+    <script type="module" src="/src/main-home.ts"></script>
     <script src="/boot-guard.js?v=0c3a7802"></script>
   </body>
 </html>

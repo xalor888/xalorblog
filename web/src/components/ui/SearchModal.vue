@@ -1,609 +1,104 @@
-<template>
-  <teleport to="body">
-    <!-- 遮罩。原先这里还挂了 @keydown.esc —— 遮罩自身不可聚焦、也包不住面板
-         （两者是兄弟节点），键盘事件永远不会落在它上面，是条死绑定。
-         Esc 现在由 useFocusTrap 在 document 级统一处理。 -->
-    <div v-if="open" class="search-overlay" @click.self="close"></div>
-
-    <!-- 弹窗 -->
-    <div v-if="open" ref="panelRef" class="search-modal" role="dialog" aria-modal="true" aria-label="全局搜索">
-      <div class="search-head">
-        <XIcon name="Search" :size="18" class="search-icon" />
-        <input
-          v-model="keyword"
-          class="search-input"
-          placeholder="搜索文章标题或内容…"
-          aria-label="搜索文章"
-          @input="debouncedSearch"
-        />
-        <!-- ESC 提示保留（告诉键盘用户怎么关），但**必须同时给一个可点的关闭按钮**：
-             只有 kbd 文字时，触屏用户和只用鼠标的人除了点遮罩没有别的出口，
-             而点遮罩关闭是隐式交互，不可预期。 -->
-        <button type="button" class="search-close" aria-label="关闭搜索" title="关闭搜索（Esc）" @click="close">
-          <XIcon name="X" :size="16" />
-        </button>
-        <kbd class="esc-key" aria-hidden="true">ESC</kbd>
-      </div>
-
-      <div class="search-body" aria-live="polite">
-        <div v-if="loading" class="search-state">
-          <span class="spinner"></span>
-          <span>搜索中…</span>
-        </div>
-
-        <template v-else-if="results.length">
-          <p class="result-label">共 {{ total }} 条结果</p>
-          <ul class="result-list">
-            <li v-for="(r, i) in results" :key="r.id">
-              <!-- 真实的 href：键盘用户 Enter 就能打开，读屏也会念成「链接」。
-                   原先是没有 href 的 <a> + @click —— 鼠标专用，Tab 根本到不了。 -->
-              <a
-                class="result-item"
-                :class="{ active: i === activeIndex }"
-                :href="'/#/article/' + r.slug"
-                @mouseenter="activeIndex = i"
-                @click.prevent="goto(r)"
-              >
-                <span class="ri-dot" :style="{ background: r.category_color || 'var(--accent)' }"></span>
-                <span class="ri-main">
-                  <span class="ri-title" v-html="highlight(r.title)"></span>
-                  <span v-if="r.summary" class="ri-summary" v-html="highlight(r.summary)"></span>
-                  <span class="ri-meta">
-                    <span v-if="r.category_name">{{ r.category_name }}</span>
-                    <span>{{ formatDate(r.published_at) }}</span>
-                    <span>{{ r.views }} 阅读</span>
-                  </span>
-                </span>
-                <span class="ri-enter">
-                  <XIcon name="ArrowUpRight" :size="15" />
-                </span>
-              </a>
-            </li>
-          </ul>
-        </template>
-
-        <div v-else-if="searched" class="search-state empty">
-          <XIcon name="FileSearch" :size="30" />
-          <span>没有找到「{{ lastKeyword }}」相关的文章</span>
-        </div>
-
-        <div v-else-if="history.length" class="history-block">
-          <div class="history-head">
-            <p class="result-label">最近搜索</p>
-            <button class="history-clear" @click="clearHistory">清除</button>
-          </div>
-          <div class="history-list">
-            <button v-for="h in history" :key="h" class="history-item" @click="useHistory(h)">
-              <XIcon name="Clock3" :size="14" />
-              <span>{{ h }}</span>
-            </button>
-          </div>
-        </div>
-
-        <div v-else class="search-state hint">
-          <XIcon name="Keyboard" :size="30" />
-          <span>输入关键词，回车搜索，↑↓ 选择，Enter 打开</span>
-        </div>
-      </div>
-
-      <div class="search-foot">
-        <span><kbd>↑</kbd><kbd>↓</kbd> 导航</span>
-        <span><kbd>Enter</kbd> 打开</span>
-        <span><kbd>ESC</kbd> 关闭</span>
-      </div>
-    </div>
-  </teleport>
-</template>
-
-<script setup>
-import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
-import XIcon from '@/components/ui/XIcon.vue';
+<script setup lang="ts">
+import { ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { Search, ArrowUpRight } from 'lucide-vue-next';
+import XDialog from './XDialog.vue';
 import { articleApi } from '@/api';
-import { formatDate } from '@/utils/format';
-import { highlightKeyword } from '@/utils/highlight';
-import { lockBodyScroll, unlockBodyScroll } from '@/utils/scrollLock';
-import { useFocusTrap } from '@/composables/useFocusTrap';
+import { formatShortDate } from '@/utils/format';
+
+const props = defineProps<{ open: boolean }>();
+const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>();
 
 const router = useRouter();
-const route = useRoute();
-
-const open = ref(false);
 const keyword = ref('');
-const results = ref([]);
-const total = ref(0);
+const results = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(false);
 const searched = ref(false);
-const lastKeyword = ref('');
-const activeIndex = ref(0);
-/** 面板根元素（焦点陷阱的作用域边界） */
-const panelRef = ref(null);
+let timer: ReturnType<typeof setTimeout> | null = null;
 
-// 搜索历史（localStorage 记忆最近 6 条）
-const HISTORY_KEY = 'xalor_search_history';
-const history = ref(loadHistory());
+watch(
+  () => props.open,
+  (val) => {
+    if (!val) {
+      keyword.value = '';
+      results.value = [];
+      searched.value = false;
+    }
+  },
+);
 
-/** 历史条数上限。saveHistory 写入时按它截断，loadHistory 读取时也按它截断。 */
-const HISTORY_MAX = 6;
-
-function loadHistory() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-    // ⚠ 读的时候也要收口，不能只靠写入时截断：
-    // 存储里的数据可能是旧版本写的、也可能是手动/别的标签页塞进去的。
-    // 实测注入 8 条后，页面上**把 8 条全渲染了出来**，而正常搜索只会留 6 条 ——
-    // 上限变成了「只在写入路径上成立」的约定。
-    // 顺带滤掉非字符串与空白项：`[null]` 会让 `h.trim()` 之类直接抛错、整块历史渲染不出来。
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((h) => typeof h === 'string' && h.trim())
-      .slice(0, HISTORY_MAX);
-  } catch (e) {
-    return [];
-  }
-}
-
-function saveHistory(k) {
-  const kw = k.trim();
-  if (!kw) return;
-  const next = [kw, ...history.value.filter((h) => h !== kw)].slice(0, HISTORY_MAX);
-  history.value = next;
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-  } catch (e) {
-    /* 忽略 */
-  }
-}
-
-function clearHistory() {
-  history.value = [];
-  try {
-    localStorage.removeItem(HISTORY_KEY);
-  } catch (e) {
-    /* 忽略 */
-  }
-}
-
-function useHistory(h) {
-  keyword.value = h;
-  search();
-}
-
-let debounceTimer = null;
-let searchSeq = 0; // 请求序号：丢弃过期响应（防快速输入时旧结果覆盖新结果）
-
-function debouncedSearch() {
-  clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(search, 300);
-}
-
-async function search() {
-  const seq = ++searchSeq;
-  const k = keyword.value.trim();
-  if (!k) {
+watch(keyword, (val) => {
+  if (timer) clearTimeout(timer);
+  const q = val.trim();
+  if (!q) {
     results.value = [];
     searched.value = false;
     return;
   }
-  loading.value = true;
-  try {
-    const res = await articleApi.list({ pageSize: 8, keyword: k });
-    if (seq !== searchSeq) return; // 已有更新的搜索，丢弃本次响应
-    results.value = res.list;
-    total.value = res.pagination.total;
-    searched.value = true;
-    lastKeyword.value = k;
-    activeIndex.value = 0;
-    saveHistory(k); // 记录搜索历史
-  } catch (e) {
-    /* 忽略 */
-  } finally {
-    loading.value = false;
-  }
-}
-
-function goto(r) {
-  close();
-  router.push(`/article/${r.slug}`);
-}
-
-/** 高亮走共用实现（见 @/utils/highlight），两处不再各写一份 */
-function highlight(text = '') {
-  return highlightKeyword(text, keyword.value);
-}
-
-function openSearch() {
-  // 已经打开就立刻返回 —— 这是**必须**的幂等守卫，不只是省一次赋值。
-  //
-  // 触发链：Ctrl+K（或 `/`）会同时命中两个监听器 ——
-  // 本组件的 document keydown，以及 Layout.vue 挂在 window 上的 onGlobalKeydown
-  // （后者是为了覆盖「SearchModal 还没挂载」的那一屏，见 Layout 里的注释）。
-  // 事件冒泡 document → window，于是 openSearch 被调用两次。
-  // lockBodyScroll 是**计数锁**：两次 lock 只配了一次 unlock（close 里那句），
-  // 计数永远停在 1 —— 关闭搜索后 body.style.overflow 一直是 'hidden'，
-  // 整页滚不动，只有刷新才恢复。实测：打开→Esc 之后 overflow 停在 hidden。
-  if (open.value) return;
-  open.value = true;
-  lockBodyScroll();
-  activeIndex.value = 0;
-}
-
-function close() {
-  if (open.value) unlockBodyScroll();
-  open.value = false;
-  keyword.value = '';
-  results.value = [];
-  searched.value = false;
-}
-
-/**
- * 焦点管理（打开移入 / Tab 首尾循环 / Esc 关闭 / 关闭还焦）统一交给
- * useFocusTrap。这里只声明本弹窗的两处差异：
- *   - 焦点落在搜索框上（而不是第一个可聚焦元素碰巧也是它，写明意图）；
- *   - 打开前焦点在 body（用 `/` 或 Ctrl+K 打开）时，退回顶栏那颗搜索按钮 ——
- *     那才是用户心里「搜索是从这儿打开的」。body 不是有效的返回点。
- */
-useFocusTrap(panelRef, open, {
-  onClose: () => close(),
-  initialFocus: '.search-input',
-  returnFocusTo: (opener) => opener || document.querySelector('.search-btn, [data-open-search]'),
-});
-
-/**
- * 全局键位：打开（Ctrl/Cmd K、`/`）+ 结果列表导航（↑↓ / Enter）。
- * Esc 与 Tab 不在这里 —— 它们是「模态约束」，由 useFocusTrap 在 document 级处理，
- * 否则弹窗一关就没人管，而弹窗开着时又和陷阱抢同一个事件。
- */
-function onKeydown(e) {
-  // Ctrl+K / Cmd+K 打开
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault();
-    openSearch();
-    return;
-  }
-  // 单独按 / 打开（输入框中除外）
-  if (!open.value && e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const tag = e.target?.tagName;
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !e.target?.isContentEditable) {
-      e.preventDefault();
-      openSearch();
-      return;
+  timer = setTimeout(async () => {
+    loading.value = true;
+    try {
+      const res = await articleApi.list({ keyword: q, pageSize: 8 });
+      results.value = Array.isArray(res?.items) ? res.items : [];
+      searched.value = true;
+    } catch {
+      results.value = [];
+      searched.value = true;
+    } finally {
+      loading.value = false;
     }
-  }
-  if (!open.value) return;
+  }, 240);
+});
 
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    activeIndex.value = Math.min(activeIndex.value + 1, results.value.length - 1);
-    scrollActiveIntoView();
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    activeIndex.value = Math.max(activeIndex.value - 1, 0);
-    scrollActiveIntoView();
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    if (results.value[activeIndex.value]) {
-      goto(results.value[activeIndex.value]);
-    }
-  }
+function go(slug: unknown) {
+  emit('update:open', false);
+  router.push(`/article/${String(slug)}`);
 }
-
-/** 键盘导航时保持选中项可见（结果超出弹窗高度时自动滚动） */
-function scrollActiveIntoView() {
-  nextTick(() => {
-    const el = document.querySelector('.result-item.active');
-    el?.scrollIntoView({ block: 'nearest' });
-  });
-}
-
-// 路由变化时自动关闭搜索浮层。
-// 之前在 onMounted 里还挂过第二份 `watch(router.currentRoute.fullPath)` ——
-// 和这份是同一个源，绑定在同一个组件作用域上，纯属重复注册。
-watch(() => route.fullPath, () => {
-  if (open.value) close();
-});
-
-onMounted(() => {
-  document.addEventListener('keydown', onKeydown);
-  window.addEventListener('xalor-open-search', openSearch);
-});
-
-onUnmounted(() => {
-  if (open.value) unlockBodyScroll();
-  document.removeEventListener('keydown', onKeydown);
-  window.removeEventListener('xalor-open-search', openSearch);
-  clearTimeout(debounceTimer); // 卸载后 300ms 内不再触发一次多余的搜索请求
-});
 </script>
 
-<style scoped>
-.search-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--lg-scrim);
-  backdrop-filter: var(--lg-scrim-blur);
-  -webkit-backdrop-filter: var(--lg-scrim-blur);
-  z-index: var(--z-scrim);
-  animation: fadeIn var(--dur-fast) ease;
-}
+<template>
+  <XDialog :open="open" title="搜索文章" max-width="580px" @update:open="emit('update:open', $event)">
+    <div class="relative">
+      <Search class="w-4 h-4 text-[var(--ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <input
+        v-model="keyword"
+        type="search"
+        autofocus
+        class="field-input pl-10"
+        placeholder="输入标题或关键词…"
+        aria-label="搜索关键词"
+      />
+    </div>
 
-.search-modal {
-  position: fixed;
-  top: 12vh;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(640px, calc(100vw - 32px));
-  /* 液态玻璃：底色渐变 + 左上角镜面高光（高光必须作为背景层，不能做成伪元素） */
-  background: var(--lg-sheen), var(--lg-surface);
-  border: 1px solid var(--lg-edge);
-  border-radius: var(--lg-radius);
-  box-shadow: var(--lg-inner), var(--lg-shadow);
-  z-index: var(--z-modal-2);
-  overflow: hidden;
-  backdrop-filter: var(--lg-blur);
-  -webkit-backdrop-filter: var(--lg-blur);
-  animation: slideDown var(--dur-base) var(--ease-out);
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slideDown {
-  from { opacity: 0; transform: translate(-50%, -8px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
-}
-
-/* 头部 */
-.search-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
-  /* 玻璃面上的分隔线要用极淡的半透明边，实色边框会把玻璃切成硬块 */
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
-}
-
-.search-icon {
-  color: var(--text-3);
-  flex-shrink: 0;
-}
-
-.search-input {
-  flex: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font-size: 1.02rem;
-  min-width: 0;
-}
-
-.search-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-
-.search-close:hover {
-  background: var(--bg-soft);
-  color: var(--text);
-}
-
-/* 触屏上 32px 偏小，按项目的触摸目标约定放到 40px */
-@media (pointer: coarse) {
-  .search-close {
-    width: 40px;
-    height: 40px;
-  }
-}
-
-.esc-key {
-  flex-shrink: 0;
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
-  color: var(--text-3);
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-  border-radius: 6px;
-  padding: 2px 8px;
-}
-
-/* 主体 */
-.search-body {
-  min-height: 180px;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding: 8px 0;
-}
-
-.result-label {
-  font-size: 0.76rem;
-  color: var(--text-3);
-  padding: 8px 18px 4px;
-}
-
-.result-list {
-  list-style: none;
-}
-
-.result-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 18px;
-  cursor: pointer;
-}
-
-.result-item:hover,
-.result-item.active {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-}
-
-.ri-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.ri-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.ri-title {
-  font-size: 0.95rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ri-title :deep(mark) {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-  border-radius: 3px;
-  padding: 0 2px;
-}
-
-/* 搜索结果摘要（2 行截断 + 关键词高亮） */
-.ri-summary {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: 0.8rem;
-  color: var(--text-2);
-  line-height: 1.55;
-}
-
-.ri-summary :deep(mark) {
-  background: var(--accent-soft);
-  color: var(--accent-deep);
-  border-radius: 3px;
-  padding: 0 2px;
-}
-
-.ri-meta {
-  display: flex;
-  gap: 12px;
-  font-size: 0.76rem;
-  color: var(--text-3);
-}
-
-.ri-enter {
-  color: var(--text-3);
-  flex-shrink: 0;
-}
-
-/* 状态 */
-.search-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 48px 20px;
-  color: var(--text-3);
-  font-size: 0.9rem;
-}
-
-/* 搜索历史 */
-.history-block {
-  padding-bottom: 8px;
-}
-
-.history-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 10px;
-}
-
-.history-clear {
-  font-size: 0.78rem;
-  color: var(--text-3);
-  padding: 2px 8px;
-  border-radius: 5px;
-  transition: all var(--dur) var(--ease);
-}
-
-.history-clear:hover {
-  color: var(--rose);
-  background: rgba(194, 75, 94, 0.08);
-}
-
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 10px;
-}
-
-.history-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  border-radius: 8px;
-  font-size: 0.9rem;
-  color: var(--text-2);
-  width: 100%;
-  text-align: left;
-  transition: all var(--dur) var(--ease);
-  border: none;
-  background: none;
-  cursor: pointer;
-}
-
-.history-item:hover {
-  color: var(--accent-text);
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-}
-
-.spinner {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2.5px solid var(--border);
-  border-top-color: var(--accent);
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* 底部 */
-.search-foot {
-  display: flex;
-  gap: 16px;
-  padding: 10px 18px;
-  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
-  color: var(--text-3);
-  font-size: 0.76rem;
-}
-
-.search-foot kbd {
-  font-family: var(--font-sans);
-  font-size: 0.7rem;
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-  border-radius: 4px;
-  padding: 1px 5px;
-  margin-right: 4px;
-}
-</style>
+    <div class="mt-4 max-h-[54svh] overflow-y-auto">
+      <p v-if="loading" class="text-sm text-[var(--ink-muted)] py-6 text-center">检索中…</p>
+      <p v-else-if="searched && !results.length" class="text-sm text-[var(--ink-muted)] py-6 text-center">
+        没有找到匹配的文章。
+      </p>
+      <ul v-else-if="results.length" class="divide-y divide-[var(--rule)]">
+        <li v-for="item in results" :key="String(item.id)">
+          <button
+            type="button"
+            class="w-full text-left py-3 px-2 rounded-[var(--r-sm)] hover:bg-[var(--paper-wash)] transition-colors flex items-baseline justify-between gap-4 cursor-pointer"
+            @click="go(item.slug)"
+          >
+            <div class="min-w-0">
+              <div class="font-display text-base text-[var(--ink)] truncate">{{ item.title }}</div>
+              <div v-if="item.summary" class="text-xs text-[var(--ink-muted)] mt-0.5 line-clamp-1">
+                {{ item.summary }}
+              </div>
+            </div>
+            <div class="shrink-0 flex items-center gap-1.5 font-data text-xs text-[var(--ink-muted)]">
+              <span>{{ formatShortDate(item.published_at as string) }}</span>
+              <ArrowUpRight class="w-3.5 h-3.5" />
+            </div>
+          </button>
+        </li>
+      </ul>
+      <p v-else class="text-xs text-[var(--ink-muted)] py-4">
+        按 <kbd class="px-1.5 py-0.5 rounded bg-[var(--paper-wash)] font-data">/</kbd> 或
+        <kbd class="px-1.5 py-0.5 rounded bg-[var(--paper-wash)] font-data">Cmd+K</kbd> 随时唤起搜索。
+      </p>
+    </div>
+  </XDialog>
+</template>

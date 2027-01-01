@@ -1,0 +1,117 @@
+/* 刊物级排版、油画框与章节舞台样式 */
+.hero-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.68rem, 4.2vw, 4rem);
+  line-height: 1.14;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.section-heading {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.85rem, 3.8vw, 3.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+/* 章节标题行逐字上浮（配合 HeadlineLines.vue） */
+.hl-mask {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+.hl-line {
+  display: block;
+  transform: translateY(108%);
+  opacity: 0;
+  transition: transform 820ms var(--ease-out-expo), opacity 620ms ease;
+}
+.hl-line.is-shown {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+/* 纸本下划线链接 */
+.ink-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  padding-bottom: 2px;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 1px;
+  transition: opacity var(--dur-fast) ease, background-size var(--dur-mid) var(--ease-out-expo);
+}
+.ink-link:hover {
+  opacity: 0.72;
+}
+
+/* 黑曜石极性反转舞台 */
+.polarity-band {
+  position: relative;
+  background: var(--obsidian);
+  color: var(--obsidian-ink);
+  --ink: var(--obsidian-ink);
+  --ink-soft: var(--obsidian-soft);
+  --ink-muted: var(--obsidian-muted);
+  --rule: var(--obsidian-rule);
+  --rule-strong: rgba(237, 233, 225, 0.28);
+  --paper: var(--obsidian);
+  --paper-raised: var(--obsidian-raised);
+  --paper-wash: rgba(237, 233, 225, 0.07);
+  overflow-x: clip;
+}
+
+/* 纸张/黑曜石弧线地平线 */
+.arch-horizon {
+  position: relative;
+  width: 100%;
+  height: clamp(64px, 10vw, 136px);
+  overflow: hidden;
+  pointer-events: none;
+  line-height: 0;
+}
+.arch-horizon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 3D 翻转名片容器 */
+.card-scene {
+  perspective: 1600px;
+}
+.card-body {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 820ms var(--ease-out-expo);
+}
+.card-body.is-flipped {
+  transform: rotateY(180deg);
+}
+.card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.card-face--back {
+  transform: rotateY(180deg);
+}
+
+/* 轨道穿梭门离屏与落位性能优化 */
+.portal-stage[data-offscreen='true'] * {
+  animation-play-state: paused !important;
+}
+.portal-stage[data-moved='true'] .portal-chip,
+.portal-stage[data-moved='true'] .portal-emblem {
+  will-change: auto;
+}

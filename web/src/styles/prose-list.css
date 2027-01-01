@@ -1,0 +1,71 @@
+/* 博客与管理列表通用细线排版 */
+.prose-list-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px 24px;
+  align-items: baseline;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--rule);
+  text-decoration: none;
+  transition: opacity var(--dur-fast) ease;
+}
+.prose-list-row:hover .prose-list-title {
+  color: var(--seal);
+}
+.prose-list-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.08rem, 1.35vw, 1.24rem);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--ink);
+  transition: color var(--dur-fast) ease;
+}
+.prose-list-meta {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .prose-list-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
+
+/* 后台极简数据表样式（配合 @tanstack/vue-table） */
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-md);
+  background: var(--paper-raised);
+}
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.admin-table th {
+  text-align: left;
+  padding: 11px 14px;
+  font-weight: 500;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  background: var(--paper-wash);
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.admin-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+.admin-table tr:last-child td {
+  border-bottom: 0;
+}
+.admin-table tbody tr:hover {
+  background: rgba(128, 120, 108, 0.045);
+}
