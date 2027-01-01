@@ -44,8 +44,10 @@ ssh -o BatchMode=yes -o ConnectTimeout=12 "$HOST" 'sudo -n true' \
   || die "无法免密 SSH 或以 sudo 执行（需要 ~/.ssh/config 里的 Host 和 NOPASSWD/已缓存的 sudo）"
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
-  log "1/6 构建 web（全部门禁）"
-  ( cd "$PROJECT_DIR/web" && npm run build )
+  log "1/6 构建 shared + server + web"
+  ( cd "$PROJECT_DIR/shared" && npm run build )
+  ( cd "$PROJECT_DIR/server" && npm run build )
+  ( cd "$PROJECT_DIR/web" && npm run typecheck && npm run build:fast )
 else
   log "1/6 跳过构建（--skip-build）"
 fi
@@ -53,11 +55,14 @@ fi
 
 log "2/6 部署前快照"
 ssh "$HOST" "sudo install -d -m 0700 /var/backups/xalor/releases && \
-  sudo tar -C '$APP' -czf /var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz web/dist server/src deploy && \
+  sudo tar -C '$APP' -czf /var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz web/dist server/dist deploy && \
   sudo ls -1t /var/backups/xalor/releases | head -3"
 
 log "3a/6 rsync（目标目录 root:www-data 0750，必须 sudo rsync）"
 rsync -az --delete --rsync-path="sudo rsync" "$PROJECT_DIR/web/dist/" "$HOST:$APP/web/dist/"
+rsync -az --delete --rsync-path="sudo rsync" \
+  --exclude node_modules --exclude src --exclude test \
+  "$PROJECT_DIR/shared/" "$HOST:$APP/shared/"
 rsync -az --delete --rsync-path="sudo rsync" \
   --exclude node_modules --exclude .env --exclude uploads \
   "$PROJECT_DIR/server/" "$HOST:$APP/server/"
@@ -77,7 +82,7 @@ ssh "$HOST" "sudo npm --prefix '$APP/server' ci --omit=dev --no-audit --no-fund"
 
 log "5/6 migrate → 权限 → restart"
 ssh "$HOST" "sudo -u www-data env NODE_ENV=production TZ=Asia/Shanghai bash -c \
-  'cd $APP/server && set -a && . ./.env && set +a && node src/migrate.js'"
+  'cd $APP/server && set -a && . ./.env && set +a && node dist/db/migrate.js'"
 ssh "$HOST" "sudo chown -R root:www-data '$APP' && \
   sudo chmod -R u=rwX,g=rX,o= '$APP' && \
   sudo chown -R www-data:www-data '$APP/server/uploads' && \

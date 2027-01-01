@@ -45,6 +45,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build shared package
+        working-directory: shared
+        run: npm ci && npm run build
       - name: Install web deps
         run: npm --prefix web ci
       - name: Web gates + build

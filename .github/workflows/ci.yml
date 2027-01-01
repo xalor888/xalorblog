@@ -3,32 +3,34 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/fullstack-rewrite]
 
 permissions:
   contents: read
 
 jobs:
-  offline-and-build:
+  verify-all:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install server deps
-        run: npm --prefix server ci
-      - name: Server offline suites
+
+      - name: Shared package build & test
+        working-directory: shared
+        run: npm ci && npm run build && npm test
+
+      - name: Server typecheck, build & offline tests
         working-directory: server
         env:
           DB_PASSWORD: unit-test-placeholder-password-32
           DB_HOST: 127.0.0.1
           DB_PORT: '1'
           DB_USER: nonexistent
-        run: npm test
-      - name: Install web deps
-        run: npm --prefix web ci
-      - name: Web gates + build
+        run: npm ci && npm run typecheck && npm run build && npm test
+
+      - name: Web typecheck, unit tests, build & gates
         working-directory: web
-        run: npm run build
+        run: npm ci && npm run typecheck && npm run test:unit && npm run build
