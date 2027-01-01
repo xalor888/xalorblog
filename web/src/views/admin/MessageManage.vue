@@ -3,8 +3,11 @@ import { onMounted, ref } from 'vue';
 import { Check, Trash2, Reply } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { messageApi } from '@/api';
+import { askConfirm } from '@/utils/confirm';
 import { formatShortDate } from '@/utils/format';
 import XDialog from '@/components/ui/XDialog.vue';
+
+const statusLabel: Record<string, string> = { approved: '已通过', pending: '待审', rejected: '已拒绝' };
 
 const items = ref<Array<Record<string, unknown>>>([]);
 const replyOpen = ref(false);
@@ -43,7 +46,7 @@ async function saveReply() {
 }
 
 async function remove(id: number) {
-  if (!window.confirm('确认删除？')) return;
+  if (!(await askConfirm({ title: '删除留言', message: '确认删除这条留言吗？', destructive: true }))) return;
   await messageApi.remove(id);
   toast.success('已删除');
   await load();
@@ -69,14 +72,15 @@ onMounted(load);
               <div class="text-[var(--ink-soft)]">{{ m.content }}</div>
               <div v-if="m.reply" class="text-[var(--seal)] mt-1">回复：{{ m.reply }}</div>
             </td>
-            <td><span class="badge-soft" :class="m.status === 'approved' ? 'badge-ok' : m.status === 'pending' ? 'badge-warn' : 'badge-danger'">{{ m.status }}</span></td>
+            <td><span class="badge-soft" :class="m.status === 'approved' ? 'badge-ok' : m.status === 'pending' ? 'badge-warn' : 'badge-danger'">{{ statusLabel[String(m.status)] || m.status }}</span></td>
             <td class="font-data text-xs text-[var(--ink-muted)]">{{ formatShortDate(m.created_at as string) }}</td>
             <td class="text-right whitespace-nowrap space-x-1.5">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" @click="openReply(m)"><Reply class="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" aria-label="回复留言" title="回复留言" @click="openReply(m)"><Reply class="w-3.5 h-3.5" /></button>
               <button v-if="m.status !== 'approved'" type="button" class="btn-ghost !py-1 !px-2 !text-xs" @click="setStatus(Number(m.id), 'approved')">通过</button>
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" @click="remove(Number(m.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除留言" title="删除留言" @click="remove(Number(m.id))"><Trash2 class="w-3.5 h-3.5" /></button>
             </td>
           </tr>
+          <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无留言记录</td></tr>
         </tbody>
       </table>
     </div>

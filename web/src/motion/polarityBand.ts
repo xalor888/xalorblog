@@ -39,9 +39,9 @@ export function mountPolarityBand(
       const mR = Math.round(95 + (152 - 95) * amt);
       const mG = Math.round(103 + (162 - 103) * amt);
       const mB = Math.round(117 + (178 - 117) * amt);
-      const bgR = Math.round(245 + (9 - 245) * amt);
-      const bgG = Math.round(246 + (11 - 246) * amt);
-      const bgB = Math.round(248 + (15 - 248) * amt);
+      const bgR = Math.round(245 + (5 - 245) * amt);
+      const bgG = Math.round(246 + (7 - 246) * amt);
+      const bgB = Math.round(248 + (10 - 248) * amt);
       root.style.setProperty('--nav-ink', `rgb(${r}, ${g}, ${b})`);
       root.style.setProperty('--nav-ink-muted', `rgb(${mR}, ${mG}, ${mB})`);
       root.style.setProperty('--nav-bg', `rgba(${bgR}, ${bgG}, ${bgB}, 0.84)`);
@@ -77,6 +77,7 @@ export function mountPolarityBand(
     root.style.removeProperty('--nav-ink');
     root.style.removeProperty('--nav-ink-muted');
     root.style.removeProperty('--nav-bg');
+    root.style.removeProperty('--nav-bg-solid');
     root.style.removeProperty('--nav-rule');
   };
 }

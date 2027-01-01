@@ -50,7 +50,7 @@ async function generateQr() {
     qrDataUrl.value = await QRCode.toDataURL(homeUrl.value, {
       margin: 2,
       width: 260,
-      color: { dark: '#0b0d11', light: '#f6f6f4' },
+      color: { dark: '#090b0f', light: '#f5f6f8' },
     });
   } catch { /* ignore */ }
 }
@@ -164,7 +164,7 @@ watch(homeUrl, generateQr);
             </div>
           </div>
 
-          <div class="shrink-0 bg-[#f6f6f4] p-2 rounded-[var(--r-md)]">
+          <div class="shrink-0 bg-[#f5f6f8] p-2 rounded-[var(--r-md)]">
             <img v-if="qrDataUrl" :src="qrDataUrl" alt="个人主页二维码" class="w-24 h-24 sm:w-32 sm:h-32 block rounded-[4px]" />
           </div>
         </div>

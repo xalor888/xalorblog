@@ -1,5 +1,5 @@
 /**
- * aipay.alipay.com pixel-blast 启发：原生轻量 WebGL Bayer 8×8 有序抖动点阵场，
+ * aipay.alipay.com pixel-blast 启发：原生轻量 WebGL Bayer 4×4 有序抖动点阵场，
  * 支持点击涟漪扩散，用于主页黑曜石章节背景（零 Three.js 体积）。
  */
 const VERT_SRC = `
@@ -71,9 +71,9 @@ void main() {
   float textCalm = smoothstep(0.18, 0.72, distance(cuv, vec2(0.32, 0.52)));
   float edgeBoost = mix(0.32, 1.0, textCalm);
 
-  // 朱砂微暖点光与象牙灰点交替（显式 premultiplied alpha，避免 WebGL 默认混合过亮）
-  vec3 ivory = vec3(0.92, 0.90, 0.85);
-  vec3 seal = vec3(0.87, 0.42, 0.33);
+  // 琥珀朱砂微光与冷丝灰点交替（显式 premultiplied alpha，避免 WebGL 默认混合过亮）
+  vec3 ivory = vec3(0.90, 0.93, 0.97);
+  vec3 seal = vec3(0.89, 0.47, 0.34);
   vec3 col = mix(ivory, seal, smoothstep(0.58, 0.95, field));
   float outA = mask * dot * 0.11 * edgeBoost;
   gl_FragColor = vec4(col * outA, outA);

@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Plus, Trash2, Edit3 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { projectApi } from '@/api';
+import { askConfirm } from '@/utils/confirm';
 import XDialog from '@/components/ui/XDialog.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
@@ -82,7 +83,7 @@ async function save() {
 }
 
 async function remove(id: number) {
-  if (!window.confirm('确认删除该项目展示位？')) return;
+  if (!(await askConfirm({ title: '删除项目', message: '确认删除该项目展示位？前台舞台将同步移除。', destructive: true }))) return;
   await projectApi.remove(id);
   toast.success('已删除');
   await load();
@@ -113,10 +114,11 @@ onMounted(load);
             <td><span class="badge-soft" :class="row.status === 'published' ? 'badge-ok' : 'badge-neutral'">{{ row.status === 'published' ? '展示中' : '草稿' }}</span></td>
             <td class="font-data text-xs">{{ row.sort }}</td>
             <td class="text-right space-x-2">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" @click="openEdit(row)"><Edit3 class="w-3.5 h-3.5" /></button>
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" @click="remove(Number(row.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" aria-label="编辑项目" title="编辑项目" @click="openEdit(row)"><Edit3 class="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除项目" title="删除项目" @click="remove(Number(row.id))"><Trash2 class="w-3.5 h-3.5" /></button>
             </td>
           </tr>
+          <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无项目展示位</td></tr>
         </tbody>
       </table>
     </div>

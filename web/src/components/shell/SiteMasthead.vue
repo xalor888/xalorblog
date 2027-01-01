@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { Sun, Moon, Monitor, Menu, Search } from 'lucide-vue-next';
 import { useThemeStore } from '@/stores/theme';
+import { splitBrandName } from '@/utils/format';
 import XDrawer from '@/components/ui/XDrawer.vue';
 
 export interface NavLinkItem {
@@ -20,11 +21,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (e: 'open-search'): void }>();
 
-const brandParts = computed(() => {
-  const m = props.brand.match(/^([A-Za-z0-9._-]+)(.*)$/);
-  if (m) return { script: m[1], rest: m[2] };
-  return { script: '', rest: props.brand };
-});
+const brandParts = computed(() => splitBrandName(props.brand));
 
 const route = useRoute();
 const theme = useThemeStore();

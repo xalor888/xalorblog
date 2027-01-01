@@ -3,13 +3,14 @@ import { onMounted, ref } from 'vue';
 import { Plus, Trash2, Edit3 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { categoryApi } from '@/api';
+import { askConfirm } from '@/utils/confirm';
 import XDialog from '@/components/ui/XDialog.vue';
 
 const items = ref<Array<Record<string, unknown>>>([]);
 const open = ref(false);
 const editingId = ref<number | null>(null);
 const dirty = ref(false);
-const form = ref({ name: '', slug: '', description: '', color: '#b83b2a', sort: 0 });
+const form = ref({ name: '', slug: '', description: '', color: '#b84426', sort: 0 });
 
 async function load() {
   items.value = await categoryApi.list().catch(() => []);
@@ -17,7 +18,7 @@ async function load() {
 
 function openCreate() {
   editingId.value = null;
-  form.value = { name: '', slug: '', description: '', color: '#b83b2a', sort: items.value.length };
+  form.value = { name: '', slug: '', description: '', color: '#b84426', sort: items.value.length };
   dirty.value = false;
   open.value = true;
 }
@@ -28,15 +29,15 @@ function openEdit(c: Record<string, unknown>) {
     name: String(c.name || ''),
     slug: String(c.slug || ''),
     description: String(c.description || ''),
-    color: String(c.color || '#b83b2a'),
+    color: String(c.color || '#b84426'),
     sort: Number(c.sort || 0),
   };
   dirty.value = false;
   open.value = true;
 }
 
-function handleOpenChange(next: boolean) {
-  if (!next && dirty.value && !window.confirm('有未保存的修改，确定关闭吗？')) return;
+async function handleOpenChange(next: boolean) {
+  if (!next && dirty.value && !(await askConfirm({ title: '放弃未保存修改', message: '有未保存的修改，确定关闭吗？' }))) return;
   open.value = next;
 }
 
@@ -51,7 +52,7 @@ async function save() {
 }
 
 async function remove(id: number) {
-  if (!window.confirm('确认删除该分类？其下文章将变为未分类。')) return;
+  if (!(await askConfirm({ title: '删除分类', message: '确认删除该分类？其下文章将变为未分类。', destructive: true }))) return;
   await categoryApi.remove(id);
   toast.success('已删除');
   await load();
@@ -76,10 +77,11 @@ onMounted(load);
             <td class="font-data text-xs text-[var(--ink-muted)]">{{ c.slug }}</td>
             <td class="font-data text-xs">{{ c.count ?? 0 }}</td>
             <td class="text-right space-x-2">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" @click="openEdit(c)"><Edit3 class="w-3.5 h-3.5" /></button>
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" @click="remove(Number(c.id))"><Trash2 class="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" aria-label="编辑分类" title="编辑分类" @click="openEdit(c)"><Edit3 class="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除分类" title="删除分类" @click="remove(Number(c.id))"><Trash2 class="w-3.5 h-3.5" /></button>
             </td>
           </tr>
+          <tr v-if="!items.length"><td colspan="4" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无分类</td></tr>
         </tbody>
       </table>
     </div>

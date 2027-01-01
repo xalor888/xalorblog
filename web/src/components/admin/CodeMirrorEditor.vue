@@ -25,11 +25,11 @@ let updatingFromProp = false;
 
 function buildTheme() {
   return theme.isDark
-    ? [oneDark, EditorView.theme({ '&': { backgroundColor: '#1a1815', fontSize: '14px' } })]
+    ? [oneDark, EditorView.theme({ '&': { backgroundColor: '#0d121a', fontSize: '14px' } })]
     : EditorView.theme({
-        '&': { backgroundColor: '#faf9f6', color: '#171614', fontSize: '14px' },
-        '.cm-gutters': { backgroundColor: '#f3f1ec', color: '#6c665d', borderRight: '1px solid rgba(23,22,20,0.1)' },
-        '.cm-activeLine': { backgroundColor: 'rgba(184,59,42,0.04)' },
+        '&': { backgroundColor: '#ffffff', color: '#111318', fontSize: '14px' },
+        '.cm-gutters': { backgroundColor: '#f5f6f8', color: '#5f6775', borderRight: '1px solid rgba(17,19,24,0.09)' },
+        '.cm-activeLine': { backgroundColor: 'rgba(184,68,38,0.05)' },
       });
 }
 

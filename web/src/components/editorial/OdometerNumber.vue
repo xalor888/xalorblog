@@ -38,7 +38,7 @@ onBeforeUnmount(() => io?.disconnect());
     <span
       v-for="(ch, i) in chars"
       :key="i"
-      class="inline-block overflow-hidden h-[1.05em] relative"
+      class="inline-block overflow-hidden h-[1.18em] relative"
       :aria-hidden="true"
     >
       <span
@@ -48,7 +48,7 @@ onBeforeUnmount(() => io?.disconnect());
           transitionDelay: `${i * 55}ms`,
         }"
       >
-        <span v-for="d in 10" :key="d" class="h-[1.05em] leading-[1.05em] block">
+        <span v-for="d in 10" :key="d" class="h-[1.18em] leading-[1.18em] block">
           {{ d - 1 }}
         </span>
       </span>

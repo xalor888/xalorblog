@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { tagApi } from '@/api';
+import { askConfirm } from '@/utils/confirm';
 
 const items = ref<Array<Record<string, unknown>>>([]);
 const name = ref('');
@@ -20,7 +21,7 @@ async function add() {
 }
 
 async function remove(id: number) {
-  if (!window.confirm('确认删除该标签？')) return;
+  if (!(await askConfirm({ title: '删除标签', message: '确认删除该标签？', destructive: true }))) return;
   await tagApi.remove(id);
   toast.success('已删除');
   await load();

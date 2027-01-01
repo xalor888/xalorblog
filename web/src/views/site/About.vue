@@ -7,7 +7,8 @@ const site = useSiteStore();
 const html = ref('');
 
 watchEffect(async () => {
-  const md = String(site.settings.about_content || '# 关于我\n\n这里正在整理中。');
+  const raw = String(site.settings.about_content || '这里正在整理中。');
+  const md = raw.replace(/^\s*#\s+关于[^\n]*\n+/, '');
   const rendered = await renderMarkdown(md);
   html.value = rendered.html;
 });

@@ -27,7 +27,7 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- 纯粹排印底部细线轮换，无廉价小胶囊外框 -->
-  <span class="inline-block relative align-[-0.24em] overflow-hidden h-[1.24em] min-w-[2.1em] border-b border-[var(--seal)]/55 text-[var(--seal)] px-0.5 text-center" aria-live="polite">
+  <span class="inline-block relative align-[-0.2em] overflow-hidden h-[1.24em] min-w-[2.1em] border-b border-[var(--seal)]/55 text-[var(--seal)] px-0.5 text-center">
     <Transition
       enter-active-class="transition-all duration-500 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
       leave-active-class="transition-all duration-350 [transition-timing-function:cubic-bezier(0.65,0,0.35,1)] absolute inset-x-0"

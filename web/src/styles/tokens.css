@@ -11,6 +11,7 @@
   --rule-strong: rgba(17, 19, 24, 0.19);
   --seal: #b84426;
   --seal-hover: #9b371d;
+  --seal-ink: #ffffff;
   --seal-soft: rgba(184, 68, 38, 0.08);
 
   /* 午夜海曜石反转章节（与 hero.webp 深海冷调和谐呼应） */
@@ -74,9 +75,9 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --paper: #090b0f;
-  --paper-raised: #11151d;
-  --paper-wash: #1a202c;
+  --paper: #0c1017;
+  --paper-raised: #131823;
+  --paper-wash: #1b2230;
   --ink: #f1f3f7;
   --ink-soft: #b6bfce;
   --ink-muted: #8a94a6;
@@ -84,12 +85,16 @@
   --rule-strong: rgba(241, 243, 247, 0.22);
   --seal: #e27856;
   --seal-hover: #ec9274;
+  --seal-ink: #0c1017;
   --seal-soft: rgba(226, 120, 86, 0.14);
+
+  --obsidian: #05070a;
+  --obsidian-raised: #0d121a;
 
   --nav-ink: #f1f3f7;
   --nav-ink-muted: #8a94a6;
-  --nav-bg: rgba(9, 11, 15, 0.84);
-  --nav-bg-solid: #090b0f;
+  --nav-bg: rgba(12, 16, 23, 0.84);
+  --nav-bg-solid: #0c1017;
   --nav-rule: rgba(241, 243, 247, 0.12);
 
   --ok: #6bbf91;

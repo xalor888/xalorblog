@@ -46,7 +46,7 @@ defineProps<{
       <img
         v-if="note.cover_thumb || note.cover"
         :src="note.cover_thumb || note.cover"
-        alt="手记缩略图"
+        :alt="note.excerpt ? note.excerpt.slice(0, 24) : '手记配图'"
         class="w-20 h-20 sm:w-24 sm:h-24 rounded-[var(--r-sm)] object-cover shrink-0 bg-[var(--paper-wash)]"
         loading="lazy"
       />

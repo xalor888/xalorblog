@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue';
 import { Toaster } from 'vue-sonner';
 import { useThemeStore } from '@/stores/theme';
 import { routeLoading } from '@/router/factory';
+import { confirmState } from '@/utils/confirm';
 
 defineProps<{ entry?: 'home' | 'blog' }>();
 const theme = useThemeStore();
+const XConfirmHost = defineAsyncComponent(() => import('@/components/ui/XConfirmHost.vue'));
 </script>
 
 <template>
@@ -19,11 +22,22 @@ const theme = useThemeStore();
 
   <router-view />
 
+  <XConfirmHost v-if="confirmState.open" />
+
   <Toaster
     :theme="theme.isDark ? 'dark' : 'light'"
     position="top-center"
     :offset="76"
-    rich-colors
     close-button
+    :toast-options="{
+      style: {
+        background: 'var(--paper-raised)',
+        color: 'var(--ink)',
+        border: '1px solid var(--rule-strong)',
+        boxShadow: 'var(--shadow-float)',
+        borderRadius: '14px',
+        fontFamily: 'var(--font-sans)',
+      },
+    }"
   />
 </template>

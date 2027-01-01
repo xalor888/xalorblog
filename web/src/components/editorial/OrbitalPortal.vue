@@ -20,6 +20,7 @@ const trackRef = ref<HTMLElement | null>(null);
 const seatRef = ref<HTMLElement | null>(null);
 const isOffscreen = ref(false);
 const isMobile = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+const viewportW = ref(typeof window !== 'undefined' ? window.innerWidth : 1280);
 const frame = ref<PortalMetrics>(computePortalFrame(0, 1440, 900, 84, null));
 const reduced = prefersReducedMotion();
 
@@ -36,7 +37,8 @@ function measureSeat(): { cx: number; cy: number; size: number } | null {
 }
 
 function update() {
-  isMobile.value = window.innerWidth < 768;
+  viewportW.value = window.innerWidth;
+  isMobile.value = viewportW.value < 768;
   const track = trackRef.value;
   if (!track) return;
   if (staticMode.value) {
@@ -61,8 +63,7 @@ function onScroll() {
 
 const chipPositions = computed(() => {
   const count = 6;
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-  const baseR = Math.min(230, Math.max(145, vw * 0.17));
+  const baseR = Math.min(220, Math.max(145, viewportW.value * 0.16));
   return Array.from({ length: count }, (_, i) => {
     const angle = (i / count) * Math.PI * 2 - Math.PI / 2 + frame.value.orbitTurns * Math.PI * 2;
     const rad = baseR * (0.9 + (frame.value.orbitScale - 0.85) * 0.55);
@@ -126,7 +127,7 @@ onBeforeUnmount(() => {
                 <span class="w-2.5 h-2.5 rounded-full bg-[var(--ink-muted)]/30" />
               </div>
               <span class="font-data text-[11px] text-[var(--ink-muted)] tracking-wide">
-                {{ authorName }} — 实时书桌
+                {{ authorName }} · 实时书桌
               </span>
               <span class="w-10" aria-hidden="true" />
             </div>
@@ -216,13 +217,13 @@ onBeforeUnmount(() => {
 
         <div
           v-show="frame.titleOpacity > 0.02"
-          class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
+          class="pointer-events-none absolute inset-x-0 top-[10vh] sm:top-[12vh] flex justify-center"
           :style="{
             opacity: frame.titleOpacity,
             transform: `translate3d(0, ${frame.titleY}px, 0)`,
           }"
         >
-          <p class="font-display text-[clamp(1.6rem,3.2vw,2.4rem)] text-[var(--ink)] mb-[310px] text-center px-6 tracking-tight">
+          <p class="font-display text-[clamp(1.5rem,3vw,2.3rem)] text-[var(--ink)] text-center px-6 tracking-tight m-0">
             向下滚动，推开书桌
           </p>
         </div>

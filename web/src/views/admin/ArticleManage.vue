@@ -2,7 +2,9 @@
 import { onMounted, ref } from 'vue';
 import { Plus, Trash2, Copy } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
+import { formatNumber } from '@xalor/shared';
 import { articleApi, categoryApi } from '@/api';
+import { askConfirm } from '@/utils/confirm';
 import { adminHref } from '@/utils/adminPath';
 import { formatShortDate } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
@@ -49,7 +51,7 @@ async function onDuplicate(id: number) {
 }
 
 async function onRemove(id: number) {
-  if (!window.confirm('确认删除这篇文章吗？删除后无法恢复。')) return;
+  if (!(await askConfirm({ title: '删除文章', message: '确认删除这篇文章吗？删除后无法恢复。', destructive: true }))) return;
   try {
     await articleApi.remove(id);
     toast.success('已删除');
@@ -114,17 +116,18 @@ onMounted(async () => {
               </span>
             </td>
             <td class="text-[var(--ink-muted)]">{{ row.category_name || '未分类' }}</td>
-            <td class="font-data text-xs">{{ row.views || 0 }}</td>
+            <td class="font-data text-xs">{{ formatNumber(row.views || 0) }}</td>
             <td class="font-data text-xs text-[var(--ink-muted)]">{{ formatShortDate((row.published_at || row.created_at) as string) }}</td>
             <td class="text-right whitespace-nowrap space-x-2">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" title="复制为草稿" @click="onDuplicate(Number(row.id))">
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" aria-label="复制为草稿" title="复制为草稿" @click="onDuplicate(Number(row.id))">
                 <Copy class="w-3.5 h-3.5" />
               </button>
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" title="删除" @click="onRemove(Number(row.id))">
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除文章" title="删除文章" @click="onRemove(Number(row.id))">
                 <Trash2 class="w-3.5 h-3.5" />
               </button>
             </td>
           </tr>
+          <tr v-if="!items.length"><td colspan="6" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无文章</td></tr>
         </tbody>
       </table>
     </div>

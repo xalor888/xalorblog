@@ -30,6 +30,7 @@ const current = computed(() => props.projects[activeIdx.value] || props.projects
         :key="proj.id"
         type="button"
         class="w-full text-left py-6 sm:py-7 px-1 transition-all cursor-pointer bg-transparent border-0 group"
+        :aria-pressed="activeIdx === idx"
         @click="activeIdx = idx"
       >
         <div class="flex items-baseline justify-between gap-4">
@@ -71,20 +72,19 @@ const current = computed(() => props.projects[activeIdx.value] || props.projects
               loading="lazy"
             />
             <template v-else>
-              <!-- 细腻十字基准线（建筑展板坐标感） -->
+              <!-- 画廊版画角标定位线（极简留白构图，零装饰性网格） -->
+              <span aria-hidden="true" class="pointer-events-none absolute top-4 left-4 w-3 h-3 border-t border-l border-white/15" />
+              <span aria-hidden="true" class="pointer-events-none absolute top-4 right-4 w-3 h-3 border-t border-r border-white/15" />
+              <span aria-hidden="true" class="pointer-events-none absolute bottom-4 left-4 w-3 h-3 border-b border-l border-white/15" />
+              <span aria-hidden="true" class="pointer-events-none absolute bottom-4 right-4 w-3 h-3 border-b border-r border-white/15" />
               <div
                 aria-hidden="true"
-                class="pointer-events-none absolute inset-0 opacity-[0.06]"
-                style="background-image: linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px); background-size: 64px 64px;"
-              />
-              <div
-                aria-hidden="true"
-                class="pointer-events-none absolute -right-16 -top-16 w-72 h-72 rounded-full opacity-25 blur-3xl"
+                class="pointer-events-none absolute -right-16 -top-16 w-72 h-72 rounded-full opacity-22 blur-3xl"
                 style="background: radial-gradient(circle, var(--seal), transparent 70%);"
               />
               <div
                 aria-hidden="true"
-                class="pointer-events-none absolute -left-20 -bottom-24 w-72 h-72 rounded-full opacity-20 blur-3xl"
+                class="pointer-events-none absolute -left-20 -bottom-24 w-72 h-72 rounded-full opacity-18 blur-3xl"
                 style="background: radial-gradient(circle, #4f6b8f, transparent 70%);"
               />
               <div class="relative z-10 flex items-center justify-between text-[11px] font-data text-[var(--obsidian-muted)]">
@@ -106,7 +106,7 @@ const current = computed(() => props.projects[activeIdx.value] || props.projects
             {{ current.description || current.tagline }}
           </p>
 
-          <ul v-if="current.highlights?.length" class="space-y-2.5 pt-4 border-t border-[var(--obsidian-rule)] text-sm text-[var(--obsidian-soft)] list-none p-0 m-0">
+          <ul v-if="current.highlights?.length" class="space-y-2.5 pt-5 border-t border-[var(--obsidian-rule)] text-sm text-[var(--obsidian-soft)] list-none pl-0 pr-0 pb-0 m-0">
             <li v-for="hl in current.highlights" :key="hl" class="flex items-start gap-2.5">
               <span class="w-1.5 h-1.5 rounded-full bg-[var(--seal)] mt-2 shrink-0" />
               <span>{{ hl }}</span>

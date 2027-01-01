@@ -56,10 +56,12 @@ const pairs = [
   ['light --ink-soft vs --paper', light['--ink-soft'], light['--paper'], 4.5],
   ['light --ink-muted vs --paper', light['--ink-muted'], light['--paper'], 4.5],
   ['light --seal vs --paper', light['--seal'], light['--paper'], 4.5],
+  ['light --seal-ink vs --seal', light['--seal-ink'], light['--seal'], 4.5],
   ['dark --ink vs --paper', dark['--ink'], dark['--paper'], 7],
   ['dark --ink-soft vs --paper', dark['--ink-soft'], dark['--paper'], 4.5],
   ['dark --ink-muted vs --paper', dark['--ink-muted'], dark['--paper'], 4.5],
   ['dark --seal vs --paper', dark['--seal'], dark['--paper'], 4.5],
+  ['dark --seal-ink vs --seal', dark['--seal-ink'], dark['--seal'], 4.5],
 ];
 
 for (const [label, fg, bg, min] of pairs) {

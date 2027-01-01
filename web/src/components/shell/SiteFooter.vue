@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import BrandWordmark from '@/components/editorial/BrandWordmark.vue';
+import { prefersReducedMotion } from '@/motion/lenis';
 
 defineProps<{
   footerText?: string;
@@ -11,33 +12,44 @@ defineProps<{
 }>();
 
 const footerRef = ref<HTMLElement | null>(null);
-const drawProgress = ref(0.2);
+const drawProgress = ref(prefersReducedMotion() ? 1 : 0.2);
+let io: IntersectionObserver | null = null;
 let rafId = 0;
 
-function updateProgress() {
-  const el = footerRef.value;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
-  const vh = window.innerHeight || 800;
-  const raw = (vh - rect.top) / Math.max(160, rect.height * 0.72);
-  drawProgress.value = Math.max(0.15, Math.min(1, raw));
-}
-
-function onScroll() {
-  if (rafId) return;
-  rafId = requestAnimationFrame(() => {
-    rafId = 0;
-    updateProgress();
-  });
+function animateReveal() {
+  cancelAnimationFrame(rafId);
+  if (prefersReducedMotion()) {
+    drawProgress.value = 1;
+    return;
+  }
+  const start = performance.now();
+  const dur = 680;
+  const tick = (now: number) => {
+    const t = Math.min(1, (now - start) / dur);
+    const eased = 1 - (1 - t) ** 3;
+    drawProgress.value = 0.15 + eased * 0.85;
+    if (t < 1) rafId = requestAnimationFrame(tick);
+  };
+  rafId = requestAnimationFrame(tick);
 }
 
 onMounted(() => {
-  updateProgress();
-  window.addEventListener('scroll', onScroll, { passive: true });
+  const el = footerRef.value;
+  if (!el) return;
+  io = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        animateReveal();
+        io?.disconnect();
+      }
+    },
+    { threshold: 0.05 },
+  );
+  io.observe(el);
 });
 onBeforeUnmount(() => {
   cancelAnimationFrame(rafId);
-  window.removeEventListener('scroll', onScroll);
+  io?.disconnect();
 });
 </script>
 
@@ -67,12 +79,12 @@ onBeforeUnmount(() => {
           </p>
         </div>
 
-        <nav class="md:col-span-5 flex flex-wrap md:justify-end gap-x-7 gap-y-2.5 text-sm text-[var(--ink-soft)]" aria-label="页脚链接">
-          <a v-if="homeUrl" :href="homeUrl" class="hover:text-[var(--ink)] no-underline transition-colors">个人主页</a>
-          <a v-if="blogUrl" :href="blogUrl" class="hover:text-[var(--ink)] no-underline transition-colors">技术博客</a>
-          <a v-if="cardHref" :href="cardHref" class="hover:text-[var(--ink)] no-underline transition-colors">名片</a>
-          <router-link v-else to="/card" class="hover:text-[var(--ink)] no-underline transition-colors">名片</router-link>
-          <a href="/api/rss.xml" target="_blank" rel="noopener" class="hover:text-[var(--ink)] no-underline transition-colors">RSS</a>
+        <nav class="md:col-span-5 flex flex-wrap md:justify-end gap-x-7 gap-y-2 text-sm text-[var(--ink-soft)]" aria-label="页脚链接">
+          <a v-if="homeUrl" :href="homeUrl" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">个人主页</a>
+          <a v-if="blogUrl" :href="blogUrl" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">技术博客</a>
+          <a v-if="cardHref" :href="cardHref" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">名片</a>
+          <router-link v-else to="/card" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">名片</router-link>
+          <a href="/api/rss.xml" target="_blank" rel="noopener" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">RSS</a>
         </nav>
       </div>
 

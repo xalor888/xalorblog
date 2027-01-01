@@ -4,6 +4,7 @@ import { prefersReducedMotion } from '@/motion/lenis';
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 let rafId = 0;
+let resizeHandler: (() => void) | null = null;
 
 onMounted(() => {
   if (prefersReducedMotion()) return;
@@ -12,12 +13,12 @@ onMounted(() => {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const resize = () => {
+  resizeHandler = () => {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
   };
-  resize();
-  window.addEventListener('resize', resize, { passive: true });
+  resizeHandler();
+  window.addEventListener('resize', resizeHandler, { passive: true });
 
   const particles = Array.from({ length: 24 }, () => ({
     x: Math.random() * canvas.width,
@@ -31,7 +32,6 @@ onMounted(() => {
   const tick = () => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const dark = document.documentElement.dataset.theme === 'dark';
-    ctx.fillStyle = dark ? '237, 233, 225' : '23, 22, 20';
     for (const p of particles) {
       p.x += p.vx;
       p.y += p.vy;
@@ -39,18 +39,18 @@ onMounted(() => {
       if (p.x < -10) p.x = canvas.width + 10;
       if (p.x > canvas.width + 10) p.x = -10;
       ctx.beginPath();
-      ctx.fillStyle = dark ? `rgba(237,233,225,${p.a})` : `rgba(23,22,20,${p.a * 0.72})`;
+      ctx.fillStyle = dark ? `rgba(241, 243, 247, ${p.a})` : `rgba(17, 19, 24, ${p.a * 0.65})`;
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
     }
     rafId = requestAnimationFrame(tick);
   };
   rafId = requestAnimationFrame(tick);
+});
 
-  onBeforeUnmount(() => {
-    cancelAnimationFrame(rafId);
-    window.removeEventListener('resize', resize);
-  });
+onBeforeUnmount(() => {
+  cancelAnimationFrame(rafId);
+  if (resizeHandler) window.removeEventListener('resize', resizeHandler);
 });
 </script>
 
@@ -58,6 +58,6 @@ onMounted(() => {
   <canvas
     ref="canvasRef"
     aria-hidden="true"
-    class="fixed inset-0 z-0 pointer-events-none w-full h-full opacity-75"
+    class="fixed inset-0 z-0 pointer-events-none w-full h-full opacity-70"
   />
 </template>

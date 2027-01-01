@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router';
 import { formatNumber } from '@xalor/shared';
 import { articleApi, hitokotoApi } from '@/api';
 import { useSiteStore } from '@/stores/site';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, splitBrandName } from '@/utils/format';
 import ArticleCard from '@/components/article/ArticleCard.vue';
 import HeadlineLines from '@/components/editorial/HeadlineLines.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
@@ -22,12 +22,7 @@ const quote = ref('');
 
 const leadArticle = computed(() => articles.value[0] || null);
 const restArticles = computed(() => articles.value.slice(1));
-const siteBrandParts = computed(() => {
-  const name = String(site.settings.site_name || 'Xalor的小站');
-  const m = name.match(/^([A-Za-z0-9._-]+)(.*)$/);
-  if (m) return { script: m[1], rest: m[2] };
-  return { script: '', rest: name };
-});
+const siteBrandParts = computed(() => splitBrandName(String(site.settings.site_name || 'Xalor的小站')));
 
 async function load() {
   loading.value = true;
@@ -52,7 +47,7 @@ async function randomPost() {
 onMounted(() => {
   void load();
   hitokotoApi.get().then((d) => {
-    if (d?.hitokoto) quote.value = d.from ? `${d.hitokoto} —— ${d.from}` : d.hitokoto;
+    if (d?.hitokoto) quote.value = d.from ? `${d.hitokoto}\u00a0——\u00a0${d.from}` : d.hitokoto;
   }).catch(() => {});
 });
 </script>
@@ -78,14 +73,14 @@ onMounted(() => {
         <p v-if="quote" class="text-sm text-[var(--ink-muted)] m-0 font-editorial leading-relaxed">
           “{{ quote }}”
         </p>
-        <div class="flex flex-wrap lg:justify-end items-center gap-x-5 gap-y-2 text-xs font-data text-[var(--ink-soft)]">
-          <button type="button" class="inline-flex items-center gap-1 hover:text-[var(--seal)] bg-transparent border-0 p-0 cursor-pointer" @click="randomPost">
+        <div class="flex flex-wrap lg:justify-end items-center gap-x-5 gap-y-1 text-xs font-data text-[var(--ink-soft)]">
+          <button type="button" class="inline-flex items-center gap-1 py-1.5 px-0 hover:text-[var(--seal)] bg-transparent border-0 cursor-pointer" @click="randomPost">
             <Shuffle class="w-3.5 h-3.5" /> 随机读一篇
           </button>
-          <router-link to="/bookmarks" class="inline-flex items-center gap-1 hover:text-[var(--seal)] no-underline">
+          <router-link to="/bookmarks" class="inline-flex items-center gap-1 py-1.5 hover:text-[var(--seal)] no-underline">
             <Bookmark class="w-3.5 h-3.5" /> 收藏
           </router-link>
-          <router-link to="/history" class="inline-flex items-center gap-1 hover:text-[var(--seal)] no-underline">
+          <router-link to="/history" class="inline-flex items-center gap-1 py-1.5 hover:text-[var(--seal)] no-underline">
             <History class="w-3.5 h-3.5" /> 历史
           </router-link>
         </div>
@@ -109,7 +104,7 @@ onMounted(() => {
             <span v-if="leadArticle.category_name" class="text-[var(--seal)]">{{ leadArticle.category_name }}</span>
             <span class="inline-flex items-center gap-1"><Eye class="w-3.5 h-3.5" /> {{ formatNumber(leadArticle.views || 0) }}</span>
           </div>
-          <h2 class="font-display text-[clamp(1.6rem,2.8vw,2.25rem)] font-normal leading-tight text-[var(--ink)] group-hover:text-[var(--seal)] transition-colors m-0">
+          <h2 class="font-display text-[clamp(1.32rem,2.8vw,2.25rem)] font-normal leading-tight text-[var(--ink)] group-hover:text-[var(--seal)] transition-colors m-0">
             {{ leadArticle.title }}
           </h2>
           <p v-if="leadArticle.summary" class="mt-3 font-editorial text-base leading-relaxed text-[var(--ink-soft)] m-0">

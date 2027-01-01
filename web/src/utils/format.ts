@@ -20,6 +20,12 @@ export function formatShortDate(input?: string | Date | null): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+export function splitBrandName(input: string): { script: string; rest: string } {
+  const m = input.match(/^([A-Za-z0-9._-]+)(.*)$/);
+  if (m) return { script: m[1], rest: m[2] };
+  return { script: '', rest: input };
+}
+
 export function setPageMeta(title: string, description?: string): void {
   if (typeof document === 'undefined') return;
   document.title = title;

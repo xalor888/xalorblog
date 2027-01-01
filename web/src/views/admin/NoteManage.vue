@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { noteApi } from '@/api';
+import { askConfirm } from '@/utils/confirm';
 import { adminHref } from '@/utils/adminPath';
 import { formatShortDate } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
@@ -32,7 +33,7 @@ async function load(p = 1) {
 }
 
 async function onRemove(id: number) {
-  if (!window.confirm('确认删除这条手记吗？')) return;
+  if (!(await askConfirm({ title: '删除手记', message: '确认删除这条手记吗？删除后无法恢复。', destructive: true }))) return;
   try {
     await noteApi.remove(id);
     toast.success('已删除');
@@ -76,11 +77,12 @@ onMounted(() => load(1));
             <td class="text-xs text-[var(--ink-muted)]">{{ [row.mood, row.location].filter(Boolean).join(' · ') || '—' }}</td>
             <td class="font-data text-xs text-[var(--ink-muted)]">{{ formatShortDate((row.published_at || row.created_at) as string) }}</td>
             <td class="text-right">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" @click="onRemove(Number(row.id))">
+              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除手记" title="删除手记" @click="onRemove(Number(row.id))">
                 <Trash2 class="w-3.5 h-3.5" />
               </button>
             </td>
           </tr>
+          <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无手记</td></tr>
         </tbody>
       </table>
     </div>

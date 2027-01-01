@@ -3,80 +3,84 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+    scroll-padding-top: calc(var(--masthead-h) + 24px);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100svh;
+    background: var(--paper);
+    color: var(--ink);
+    overflow-x: clip;
+    transition: background-color 280ms var(--ease-out-expo), color 280ms var(--ease-out-expo);
+  }
+
+  ::selection {
+    background: var(--seal-soft);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--seal);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+
+  /* 自定义柔和滚动条 */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--rule-strong);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-muted);
+  }
+
+  a {
+    color: inherit;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+  }
+
+  h1, h2, h3, h4 {
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  img, video, svg {
+    max-width: 100%;
+  }
+
+  button, input, textarea, select {
+    font: inherit;
+    color: inherit;
+  }
 }
 
-html {
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.65;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  overflow-x: clip;
-  scroll-padding-top: calc(var(--masthead-h) + 24px);
-}
-
-body {
-  margin: 0;
-  min-height: 100svh;
-  background: var(--paper);
-  color: var(--ink);
-  overflow-x: clip;
-  transition: background-color 280ms var(--ease-out-expo), color 280ms var(--ease-out-expo);
-}
-
-::selection {
-  background: var(--seal-soft);
-  color: var(--ink);
-}
-
-:focus-visible {
-  outline: 2px solid var(--seal);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-/* 自定义柔和滚动条 */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--rule-strong);
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-muted);
-}
-
-a {
-  color: inherit;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
-}
-
-h1, h2, h3, h4 {
-  margin: 0;
-  text-wrap: balance;
-}
-
-img, video, svg {
-  max-width: 100%;
-}
-
-button, input, textarea, select {
-  font: inherit;
-  color: inherit;
-}
+@layer components {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
@@ -212,7 +216,7 @@ button, input, textarea, select {
   padding: 9px 18px;
   border-radius: var(--r-pill);
   background: var(--seal);
-  color: #fff;
+  color: var(--seal-ink);
   border: 0;
   font-size: 0.875rem;
   font-weight: 500;
@@ -283,6 +287,7 @@ button, input, textarea, select {
 .badge-danger { background: var(--danger-soft); color: var(--danger); }
 .badge-seal { background: var(--seal-soft); color: var(--seal); }
 .badge-neutral { background: var(--paper-wash); color: var(--ink-soft); }
+}
 
 /* 减少动态偏好全局兜底 */
 @media (prefers-reduced-motion: reduce) {

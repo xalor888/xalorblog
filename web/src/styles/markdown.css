@@ -122,8 +122,8 @@
   margin: 1.5em 0;
   padding: 0;
   border-radius: var(--r-md);
-  background: #171614;
-  color: #ede9e1;
+  background: #0d1118;
+  color: #eef1f6;
   overflow: hidden;
   border: 1px solid var(--rule);
 }
@@ -147,15 +147,15 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   font-family: var(--font-mono);
   font-size: 0.72rem;
-  color: #b8b2a6;
+  color: #8a94a6;
 }
 
 .prose-article .code-copy-btn {
   padding: 2px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(241, 243, 247, 0.18);
   border-radius: var(--r-pill);
   background: transparent;
-  color: #ede9e1;
+  color: #eef1f6;
   font-size: 0.72rem;
   cursor: pointer;
 }

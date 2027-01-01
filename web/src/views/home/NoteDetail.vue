@@ -58,6 +58,7 @@ watch(() => route.params.id, load);
     <XSkeleton v-if="loading" :rows="4" height="72px" />
     <XErrorState v-else-if="error" :message="error" @retry="load" />
     <template v-else-if="note">
+      <h1 class="sr-only">手记 {{ formatShortDate(note.published_at as string) }}</h1>
       <header class="pb-6 border-b border-[var(--rule)] flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-data text-[var(--ink-muted)]">
         <time>{{ formatShortDate(note.published_at as string) }}</time>
         <span v-if="note.mood">{{ note.mood }}</span>

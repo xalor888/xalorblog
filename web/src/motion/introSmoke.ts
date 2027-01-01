@@ -1,6 +1,6 @@
 /**
  * 开场烟墨散开 WebGL 着色器（灵感参考 chimneys.ai，独立重写的 8 采样 FBM 羽化羽流）。
- * 浅色模式：宣纸底 #f3f1ec 上浓墨化开渐透；深色模式：黑曜石底 #11100e 上素烟微光散开。
+ * 浅色模式：丝白底 #f5f6f8 上浓墨化开渐透；深色模式：午夜海曜石底 #0c1017 上素烟微光散开。
  * - sessionStorage 标记二次访问加速 1.5x；
  * - 任意点击/滚轮/按键触发 3.2x 加速退场；
  * - 无 WebGL 或 reduced-motion 时优雅降级为回调立即完成。
@@ -79,10 +79,10 @@ void main() {
   // 轻微纸面抖动消色带
   float dither = (hash(gl_FragCoord.xy) - 0.5) / 255.0;
 
-  vec3 lightPaper = vec3(0.953, 0.945, 0.925);
-  vec3 lightInk = vec3(0.105, 0.098, 0.090);
-  vec3 darkPaper = vec3(0.067, 0.063, 0.055);
-  vec3 darkMist = vec3(0.24, 0.22, 0.19);
+  vec3 lightPaper = vec3(0.961, 0.965, 0.973);
+  vec3 lightInk = vec3(0.067, 0.075, 0.094);
+  vec3 darkPaper = vec3(0.047, 0.063, 0.090);
+  vec3 darkMist = vec3(0.18, 0.22, 0.29);
 
   vec3 base = mix(lightPaper, darkPaper, u_dark);
   vec3 pigment = mix(lightInk, darkMist, u_dark);

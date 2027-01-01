@@ -19,10 +19,10 @@ async function render() {
     chart = echarts.init(elRef.value);
   }
   const dark = theme.isDark;
-  const textCol = dark ? '#bfb8ab' : '#4e4a43';
-  const gridCol = dark ? 'rgba(237,233,225,0.1)' : 'rgba(23,22,20,0.08)';
-  const seal = dark ? '#df6b56' : '#b83b2a';
-  const ink = dark ? '#ede9e1' : '#171614';
+  const textCol = dark ? '#a7b0bf' : '#5f6775';
+  const gridCol = dark ? 'rgba(241,243,247,0.09)' : 'rgba(17,19,24,0.08)';
+  const seal = dark ? '#e27856' : '#b84426';
+  const ink = dark ? '#f1f3f7' : '#111318';
 
   chart.setOption({
     backgroundColor: 'transparent',
@@ -52,7 +52,7 @@ async function render() {
         data: props.series.map((s) => s.pv),
         itemStyle: { color: seal },
         lineStyle: { color: seal, width: 2 },
-        areaStyle: { color: dark ? 'rgba(223,107,86,0.16)' : 'rgba(184,59,42,0.10)' },
+        areaStyle: { color: dark ? 'rgba(226,120,86,0.16)' : 'rgba(184,68,38,0.10)' },
       },
       {
         name: 'UV',

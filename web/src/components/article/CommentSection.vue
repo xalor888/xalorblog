@@ -131,11 +131,11 @@ watch(() => props.articleId, load);
           <time class="font-data text-xs text-[var(--ink-muted)]">{{ formatShortDate(c.created_at as string) }}</time>
         </div>
         <p class="mt-2 text-sm text-[var(--ink-soft)] leading-relaxed whitespace-pre-wrap m-0">{{ c.content }}</p>
-        <div class="mt-3 flex items-center gap-4 text-xs text-[var(--ink-muted)]">
-          <button type="button" class="inline-flex items-center gap-1 hover:text-[var(--ink)] bg-transparent border-0 p-0 cursor-pointer" @click="onLike(c)">
+        <div class="mt-2 flex items-center gap-3 text-xs text-[var(--ink-muted)]">
+          <button type="button" class="inline-flex items-center gap-1 py-1.5 px-1.5 -ml-1.5 rounded hover:text-[var(--ink)] hover:bg-[var(--paper-wash)] bg-transparent border-0 cursor-pointer transition-colors" aria-label="点赞评论" @click="onLike(c)">
             <Heart class="w-3.5 h-3.5" /> {{ c.likes || 0 }}
           </button>
-          <button v-if="allowComment" type="button" class="inline-flex items-center gap-1 hover:text-[var(--ink)] bg-transparent border-0 p-0 cursor-pointer" @click="replyTarget = c">
+          <button v-if="allowComment" type="button" class="inline-flex items-center gap-1 py-1.5 px-1.5 rounded hover:text-[var(--ink)] hover:bg-[var(--paper-wash)] bg-transparent border-0 cursor-pointer transition-colors" @click="replyTarget = c">
             <Reply class="w-3.5 h-3.5" /> 回复
           </button>
         </div>

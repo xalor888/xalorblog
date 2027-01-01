@@ -91,17 +91,17 @@ onBeforeUnmount(() => {
             我是 {{ authorName }}，持续打磨值得停留的
             <SlotWordPill :words="['工具', '文字', '界面', '实验']" />。
           </p>
-          <nav class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.82rem] font-data text-[var(--ink-soft)]" aria-label="快捷入口">
-            <a :href="blogUrl" class="inline-flex items-center gap-0.5 hover:text-[var(--seal)] no-underline transition-colors" rel="noopener">
+          <nav class="flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.82rem] font-data text-[var(--ink-soft)]" aria-label="快捷入口">
+            <a :href="blogUrl" class="inline-flex items-center gap-0.5 py-1.5 hover:text-[var(--seal)] no-underline transition-colors" rel="noopener">
               博客 <ArrowUpRight class="w-3.5 h-3.5" />
             </a>
-            <router-link to="/notes" class="inline-flex items-center gap-0.5 hover:text-[var(--seal)] no-underline transition-colors">
+            <router-link to="/notes" class="inline-flex items-center gap-0.5 py-1.5 hover:text-[var(--seal)] no-underline transition-colors">
               手记 <ArrowUpRight class="w-3.5 h-3.5" />
             </router-link>
-            <router-link to="/card" class="inline-flex items-center gap-0.5 hover:text-[var(--seal)] no-underline transition-colors">
+            <router-link to="/card" class="inline-flex items-center gap-0.5 py-1.5 hover:text-[var(--seal)] no-underline transition-colors">
               名片 <ArrowUpRight class="w-3.5 h-3.5" />
             </router-link>
-            <a v-if="githubUrl" :href="githubUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 hover:text-[var(--seal)] no-underline transition-colors">
+            <a v-if="githubUrl" :href="githubUrl" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 py-1.5 hover:text-[var(--seal)] no-underline transition-colors">
               GitHub <ArrowUpRight class="w-3.5 h-3.5" />
             </a>
           </nav>
@@ -142,25 +142,25 @@ onBeforeUnmount(() => {
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.articles || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">公开文章（篇）</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">公开文章</div>
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.notes || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">日常手记（则）</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">日常手记</div>
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.projects || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">代表作品（件）</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">代表作品</div>
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.days || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">持续运行（天）</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">持续运行</div>
             </div>
           </div>
         </div>
@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-[var(--rule)]">
               <h3 class="font-display text-lg font-normal m-0">最新手记</h3>
-              <router-link to="/notes" class="text-xs text-[var(--seal)] no-underline hover:underline">全部</router-link>
+              <router-link to="/notes" class="inline-flex items-center py-1.5 px-1 text-xs text-[var(--seal)] no-underline hover:underline">全部</router-link>
             </div>
             <div v-if="notes.length" class="divide-y divide-[var(--rule)]">
               <router-link
@@ -208,7 +208,7 @@ onBeforeUnmount(() => {
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-[var(--rule)]">
               <h3 class="font-display text-lg font-normal m-0">近期文章</h3>
-              <a :href="`${blogUrl}#/articles`" class="text-xs text-[var(--seal)] no-underline hover:underline" rel="noopener">全部</a>
+              <a :href="`${blogUrl}#/articles`" class="inline-flex items-center py-1.5 px-1 text-xs text-[var(--seal)] no-underline hover:underline" rel="noopener">全部</a>
             </div>
             <div v-if="articles.length" class="divide-y divide-[var(--rule)]">
               <a
@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <FloraDivider motif="crane" class="mt-10" />
+      <FloraDivider motif="ridge" class="mt-10" />
     </section>
   </div>
 </template>

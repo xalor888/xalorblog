@@ -67,7 +67,7 @@ onMounted(load);
         </div>
       </div>
 
-      <section class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)]">
+      <section class="p-6 rounded-[var(--r-md)] bg-[var(--paper-raised)] shadow-[var(--shadow-sheet)]">
         <h2 class="font-display text-lg font-normal mb-4">访问趋势</h2>
         <TrafficChart :series="((data.visits || data.trend || []) as any[])" />
       </section>

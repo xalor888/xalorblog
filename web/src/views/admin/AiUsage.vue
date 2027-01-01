@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { formatNumber } from '@xalor/shared';
 import { aiApi } from '@/api';
 import XErrorState from '@/components/ui/XErrorState.vue';
 
@@ -39,21 +40,21 @@ onMounted(load);
 
     <XErrorState v-if="error" :message="error" @retry="load" />
     <div v-else-if="data" class="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <div class="p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)]">
+      <div class="p-5 rounded-[var(--r-md)] bg-[var(--paper-raised)] shadow-[var(--shadow-sheet)]">
         <div class="text-xs text-[var(--ink-muted)]">请求次数</div>
-        <div class="mt-2 font-display text-3xl tabular-nums">{{ (data.totals as any)?.calls ?? 0 }}</div>
+        <div class="mt-2 font-display text-3xl tabular-nums">{{ formatNumber((data.totals as any)?.calls ?? 0) }}</div>
       </div>
-      <div class="p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)]">
+      <div class="p-5 rounded-[var(--r-md)] bg-[var(--paper-raised)] shadow-[var(--shadow-sheet)]">
         <div class="text-xs text-[var(--ink-muted)]">总 Tokens</div>
-        <div class="mt-2 font-display text-3xl tabular-nums">{{ (data.totals as any)?.total_tokens ?? 0 }}</div>
+        <div class="mt-2 font-display text-3xl tabular-nums">{{ formatNumber((data.totals as any)?.total_tokens ?? 0) }}</div>
       </div>
-      <div class="p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)]">
+      <div class="p-5 rounded-[var(--r-md)] bg-[var(--paper-raised)] shadow-[var(--shadow-sheet)]">
         <div class="text-xs text-[var(--ink-muted)]">成功次数</div>
-        <div class="mt-2 font-display text-3xl tabular-nums">{{ (data.totals as any)?.ok_calls ?? 0 }}</div>
+        <div class="mt-2 font-display text-3xl tabular-nums">{{ formatNumber((data.totals as any)?.ok_calls ?? 0) }}</div>
       </div>
-      <div class="p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)]">
+      <div class="p-5 rounded-[var(--r-md)] bg-[var(--paper-raised)] shadow-[var(--shadow-sheet)]">
         <div class="text-xs text-[var(--ink-muted)]">平均耗时</div>
-        <div class="mt-2 font-display text-3xl tabular-nums">{{ (data.totals as any)?.avg_ms ?? 0 }} ms</div>
+        <div class="mt-2 font-display text-3xl tabular-nums">{{ formatNumber((data.totals as any)?.avg_ms ?? 0) }} ms</div>
       </div>
     </div>
   </div>

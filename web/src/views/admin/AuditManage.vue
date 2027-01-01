@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Trash2 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { auditApi } from '@/api';
+import { askConfirm } from '@/utils/confirm';
 import { formatShortDate } from '@/utils/format';
 
 const items = ref<Array<Record<string, unknown>>>([]);
@@ -13,7 +14,7 @@ async function load() {
 }
 
 async function clearAll() {
-  if (!window.confirm('确认清空所有审计日志吗？')) return;
+  if (!(await askConfirm({ title: '清空审计日志', message: '确认清空所有审计日志吗？此操作无法撤销。', destructive: true }))) return;
   await auditApi.clear();
   toast.success('已清空');
   await load();
@@ -40,6 +41,7 @@ onMounted(load);
             <td class="font-data text-xs text-[var(--ink-muted)]">{{ l.ip || '—' }}</td>
             <td class="font-data text-xs text-[var(--ink-muted)]">{{ formatShortDate(l.created_at as string) }}</td>
           </tr>
+          <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无审计记录</td></tr>
         </tbody>
       </table>
     </div>

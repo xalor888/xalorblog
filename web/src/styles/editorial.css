@@ -62,10 +62,10 @@
   --ink-soft: var(--obsidian-soft);
   --ink-muted: var(--obsidian-muted);
   --rule: var(--obsidian-rule);
-  --rule-strong: rgba(237, 233, 225, 0.28);
+  --rule-strong: rgba(241, 243, 247, 0.24);
   --paper: var(--obsidian);
   --paper-raised: var(--obsidian-raised);
-  --paper-wash: rgba(237, 233, 225, 0.07);
+  --paper-wash: rgba(241, 243, 247, 0.07);
   overflow-x: clip;
 }
 
