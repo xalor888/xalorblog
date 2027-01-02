@@ -217,7 +217,7 @@ onBeforeUnmount(() => {
   }
   .dock-link {
     height: 34px;
-    padding: 0 9px;
+    padding: 0 8px;
     font-size: 0.75rem;
   }
   .dock-icon-btn {

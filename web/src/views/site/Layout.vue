@@ -32,14 +32,16 @@ const navLinks = computed(() => [
   { label: '友链', to: '/links' },
   { label: '留言', to: '/messages' },
   { label: '关于', to: '/about' },
+  { label: '个人主页', href: homeUrl.value },
 ]);
 
-const dockActions = [
+const dockActions = computed(() => [
   { label: '文章', to: '/articles' },
   { label: '归档', to: '/archive' },
   { label: '收藏', to: '/bookmarks' },
   { label: '留言', to: '/messages' },
-];
+  { label: '主页', href: homeUrl.value },
+]);
 
 function onKeydown(e: KeyboardEvent) {
   const tag = (e.target as HTMLElement | null)?.tagName;

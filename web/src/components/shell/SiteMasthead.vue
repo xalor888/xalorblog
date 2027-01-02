@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { Sun, Moon, Monitor, Menu, Search } from 'lucide-vue-next';
+import { Sun, Moon, Monitor, Menu, Search, ArrowUpRight } from 'lucide-vue-next';
 import { useThemeStore } from '@/stores/theme';
 import { splitBrandName } from '@/utils/format';
 import XDrawer from '@/components/ui/XDrawer.vue';
@@ -104,10 +104,12 @@ onBeforeUnmount(() => {
             <a
               v-else-if="item.href"
               :href="item.href"
-              class="text-[0.84rem] tracking-[0.02em] no-underline opacity-72 hover:opacity-100 transition-opacity whitespace-nowrap py-1"
+              class="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[0.82rem] tracking-[0.02em] no-underline opacity-85 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/10 transition-all whitespace-nowrap"
+              :style="{ borderColor: 'var(--nav-rule)' }"
               rel="noopener"
             >
               {{ item.label }}
+              <ArrowUpRight class="w-3.5 h-3.5" aria-hidden="true" />
             </a>
           </template>
         </nav>
@@ -170,11 +172,12 @@ onBeforeUnmount(() => {
           <a
             v-else-if="item.href"
             :href="item.href"
-            class="px-3.5 py-3 rounded-[var(--r-sm)] text-base font-editorial no-underline hover:bg-[var(--paper-wash)] transition-colors"
+            class="px-3.5 py-3 rounded-[var(--r-sm)] text-base font-editorial no-underline hover:bg-[var(--paper-wash)] transition-colors flex items-center justify-between"
             rel="noopener"
             @click="drawerOpen = false"
           >
-            {{ item.label }}
+            <span>{{ item.label }}</span>
+            <ArrowUpRight class="w-4 h-4 opacity-60" aria-hidden="true" />
           </a>
         </template>
       </nav>
