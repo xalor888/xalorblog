@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { ECharts } from 'echarts';
+import type { ECharts } from './echartsSetup';
 import { useThemeStore } from '@/stores/theme';
 
 const props = defineProps<{
@@ -11,12 +11,14 @@ const theme = useThemeStore();
 const elRef = ref<HTMLElement | null>(null);
 let chart: ECharts | null = null;
 let resizeObs: ResizeObserver | null = null;
+let disposed = false;
 
 async function render() {
-  if (!elRef.value) return;
+  if (disposed || !elRef.value || !props.series.length) return;
   if (!chart) {
-    const echarts = await import('echarts');
-    chart = echarts.init(elRef.value);
+    const { init } = await import('./echartsSetup');
+    if (disposed || !elRef.value) return;
+    chart = init(elRef.value);
   }
   const dark = theme.isDark;
   const textCol = dark ? '#a7b0bf' : '#5f6775';
@@ -35,7 +37,7 @@ async function render() {
     grid: { left: 42, right: 16, top: 36, bottom: 26 },
     xAxis: {
       type: 'category',
-      data: props.series.map((s) => s.day.slice(5)),
+      data: props.series.map((s) => String(s?.day || '').slice(5)),
       axisLine: { lineStyle: { color: gridCol } },
       axisLabel: { color: textCol, fontSize: 11 },
     },
@@ -49,7 +51,7 @@ async function render() {
         name: 'PV',
         type: 'line',
         smooth: true,
-        data: props.series.map((s) => s.pv),
+        data: props.series.map((s) => Number(s?.pv || 0)),
         itemStyle: { color: seal },
         lineStyle: { color: seal, width: 2 },
         areaStyle: { color: dark ? 'rgba(226,120,86,0.16)' : 'rgba(184,68,38,0.10)' },
@@ -58,7 +60,7 @@ async function render() {
         name: 'UV',
         type: 'line',
         smooth: true,
-        data: props.series.map((s) => s.uv),
+        data: props.series.map((s) => Number(s?.uv || 0)),
         itemStyle: { color: ink },
         lineStyle: { color: ink, width: 1.75, type: 'dashed' },
       },
@@ -73,8 +75,15 @@ onMounted(() => {
     resizeObs.observe(elRef.value);
   }
 });
-watch([() => props.series, () => theme.isDark], render, { deep: true });
+watch([() => props.series, () => theme.isDark], () => {
+  if (!props.series.length && chart) {
+    chart.clear();
+    return;
+  }
+  void render();
+}, { deep: true });
 onBeforeUnmount(() => {
+  disposed = true;
   resizeObs?.disconnect();
   chart?.dispose();
   chart = null;
@@ -82,5 +91,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="elRef" class="w-full h-[260px]" aria-label="访问趋势折线图" />
+  <div v-if="!series.length" class="w-full h-[200px] flex items-center justify-center text-sm text-[var(--ink-muted)]">
+    暂无访问趋势数据
+  </div>
+  <div v-else ref="elRef" class="w-full h-[260px]" aria-label="访问趋势折线图" />
 </template>

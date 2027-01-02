@@ -131,7 +131,8 @@ export const statsApi = {
 
 export const settingsApi = {
   get: () => client.get<unknown, Record<string, unknown>>('/settings'),
-  save: (data: Record<string, unknown>) => adminReq<{ saved: string[]; rejected: string[] }>('put', '/settings', data),
+  save: (data: Record<string, unknown>) =>
+    adminReq<{ saved: string[]; rejected: Array<string | { key: string; reason: string }> }>('put', '/settings', data),
   exportBackup: () => adminReq<Record<string, unknown>>('get', '/settings/export'),
   importBackup: (data: Record<string, unknown>) => adminReq('post', '/settings/import', data),
   testMail: () => adminReq<{ sent: boolean }>('post', '/settings/test-mail'),
@@ -163,7 +164,7 @@ export const uploadApi = {
     fd.append('file', file);
     return adminReq<{ url: string; name: string }>('post', '/upload', fd);
   },
-  list: () => adminReq<Array<{ name: string; url: string; size: number; mtime: string }>>('get', '/uploads/list'),
+  list: () => adminReq<Array<{ name: string; rel?: string; url: string; size: number; mtime: string; subdir?: string }>>('get', '/uploads/list'),
   remove: (name: string) => adminReq('delete', `/uploads/${name.split('/').map(encodeURIComponent).join('/')}`),
   cleanupOrphans: () => adminReq<{ removed: number }>('post', '/uploads/cleanup-orphans'),
 };

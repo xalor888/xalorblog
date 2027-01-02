@@ -94,9 +94,6 @@
   transform-style: preserve-3d;
   transition: transform 820ms var(--ease-out-expo);
 }
-.card-body.is-flipped {
-  transform: rotateY(180deg);
-}
 .card-face {
   position: absolute;
   inset: 0;

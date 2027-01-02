@@ -11,7 +11,7 @@ defineProps<{
   <nav v-if="prev || next" class="grid sm:grid-cols-2 gap-4 py-8 border-b border-[var(--rule)]" aria-label="上下篇">
     <router-link
       v-if="prev"
-      :to="`/article/${String(prev.slug)}`"
+      :to="`/article/${encodeURIComponent(String(prev.slug))}`"
       class="group p-4 rounded-[var(--r-md)] border border-[var(--rule)] hover:border-[var(--rule-strong)] no-underline transition-colors"
     >
       <span class="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)]">
@@ -25,7 +25,7 @@ defineProps<{
 
     <router-link
       v-if="next"
-      :to="`/article/${String(next.slug)}`"
+      :to="`/article/${encodeURIComponent(String(next.slug))}`"
       class="group p-4 rounded-[var(--r-md)] border border-[var(--rule)] hover:border-[var(--rule-strong)] no-underline text-right transition-colors"
     >
       <span class="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] justify-end w-full">

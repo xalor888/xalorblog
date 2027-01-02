@@ -4,7 +4,7 @@ import { Heart, Reply } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { commentApi } from '@/api';
 import { getFormTokenInfo, refreshFormToken } from '@/utils/formToken';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
 
 const props = defineProps<{ articleId: number; allowComment: boolean }>();
 
@@ -12,6 +12,7 @@ const list = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(false);
 const submitting = ref(false);
 const replyTarget = ref<Record<string, unknown> | null>(null);
+let reqId = 0;
 
 const nickname = ref('');
 const email = ref('');
@@ -21,14 +22,17 @@ const hpField = ref('hp_contact_note');
 const hpValue = ref('');
 
 async function load() {
+  const currentReq = ++reqId;
   loading.value = true;
   try {
     const data = await commentApi.list(props.articleId);
+    if (currentReq !== reqId) return;
     list.value = Array.isArray(data) ? data : [];
-  } catch {
+  } catch (e) {
+    if (currentReq !== reqId || isCanceledError(e)) return;
     list.value = [];
   } finally {
-    loading.value = false;
+    if (currentReq === reqId) loading.value = false;
   }
 }
 
@@ -80,7 +84,10 @@ onMounted(() => {
     getFormTokenInfo('/comments', { silent: true }).then((i) => { hpField.value = i.hpField; }).catch(() => {});
   }
 });
-watch(() => props.articleId, load);
+watch(() => props.articleId, () => {
+  replyTarget.value = null;
+  void load();
+});
 </script>
 
 <template>

@@ -94,11 +94,21 @@ export function mountPixelField(canvas: HTMLCanvasElement): () => void {
   const vs = make(gl.VERTEX_SHADER, VERT_SRC);
   const fs = make(gl.FRAGMENT_SHADER, FRAG_SRC);
   const prog = gl.createProgram();
-  if (!vs || !fs || !prog) return () => {};
+  if (!vs || !fs || !prog) {
+    if (vs) gl.deleteShader(vs);
+    if (fs) gl.deleteShader(fs);
+    if (prog) gl.deleteProgram(prog);
+    return () => {};
+  }
   gl.attachShader(prog, vs);
   gl.attachShader(prog, fs);
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return () => {};
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    gl.deleteProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return () => {};
+  }
   gl.useProgram(prog);
 
   const buf = gl.createBuffer();
@@ -127,36 +137,46 @@ export function mountPixelField(canvas: HTMLCanvasElement): () => void {
     clickY = 1 - (e.clientY - rect.top) / Math.max(1, rect.height);
     clickTime = (performance.now() - start) * 0.001;
   };
-  canvas.parentElement?.addEventListener('pointerdown', onClick);
+  canvas.parentElement?.addEventListener('pointerdown', onClick, { passive: true });
+
+  const draw = () => {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.max(10, Math.floor(rect.width * dpr));
+    const h = Math.max(10, Math.floor(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(uRes, w, h);
+    gl.uniform1f(uTime, (performance.now() - start) * 0.001);
+    gl.uniform2f(uClick, clickX, clickY);
+    gl.uniform1f(uClickTime, clickTime);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  };
+
+  const tick = () => {
+    if (dead || !visible) {
+      rafId = 0;
+      return;
+    }
+    draw();
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const startLoop = () => {
+    if (!dead && visible && !rafId) rafId = requestAnimationFrame(tick);
+  };
 
   const io = new IntersectionObserver((entries) => {
     visible = entries.some((en) => en.isIntersecting);
+    if (visible) startLoop();
   }, { rootMargin: '120px' });
   io.observe(canvas);
-
-  const tick = () => {
-    if (dead) return;
-    if (visible) {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const w = Math.max(10, Math.floor(rect.width * dpr));
-      const h = Math.max(10, Math.floor(rect.height * dpr));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-        gl.viewport(0, 0, w, h);
-      }
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform2f(uRes, w, h);
-      gl.uniform1f(uTime, (performance.now() - start) * 0.001);
-      gl.uniform2f(uClick, clickX, clickY);
-      gl.uniform1f(uClickTime, clickTime);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    }
-    rafId = requestAnimationFrame(tick);
-  };
-  rafId = requestAnimationFrame(tick);
+  startLoop();
 
   return () => {
     dead = true;

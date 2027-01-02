@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { formatNumber } from '@xalor/shared';
 import { statsApi } from '@/api';
 import { adminHref } from '@/utils/adminPath';
+import { isCanceledError } from '@/utils/format';
 import TrafficChart from '@/components/admin/TrafficChart.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
@@ -11,17 +12,22 @@ const data = ref<Record<string, unknown> | null>(null);
 const days = ref(14);
 const loading = ref(true);
 const error = ref('');
+let reqId = 0;
 
 async function load() {
+  const currentReq = ++reqId;
   loading.value = true;
   error.value = '';
   try {
-    data.value = await statsApi.dashboard(days.value);
+    const res = await statsApi.dashboard(days.value);
+    if (currentReq !== reqId) return;
+    data.value = res;
   } catch (e) {
+    if (currentReq !== reqId || isCanceledError(e)) return;
     error.value = (e as Error).message || '仪表盘数据加载失败';
     data.value = null; // 绝不伪造 0 指标
   } finally {
-    loading.value = false;
+    if (currentReq === reqId) loading.value = false;
   }
 }
 

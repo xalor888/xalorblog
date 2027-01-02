@@ -34,15 +34,15 @@ const notes = computed(() => homeStore.summary?.recent_notes || []);
 const articles = computed(() => homeStore.summary?.recent_articles || []);
 const links = computed(() => homeStore.summary?.links || []);
 const projects = computed(() => homeStore.summary?.projects || []);
-const blogUrl = computed(() => String(profile.value.blog_site_url || 'https://blog.xalor.cn').replace(/\/+$/, ''));
+const blogUrl = computed(() => safeHttpUrl(profile.value.blog_site_url) || 'https://blog.xalor.cn');
 const heroSrc = computed(() => String(profile.value.home_hero_image || '') || heroDefault);
 // 使用 512px 原图 /logo.png，避免 256px 缩略图在「关于」栏被拉伸发糊
 const avatarSrc = computed(() => {
-  const configured = String(profile.value.author_avatar || '');
+  const configured = String(profile.value.author_avatar || (profile.value as Record<string, unknown>).avatar || '');
   if (!configured || configured === '/logo-256.webp') return '/logo.png';
   return configured;
 });
-const authorName = computed(() => String(profile.value.author_name || 'Xalor'));
+const authorName = computed(() => String(profile.value.author_name || profile.value.site_name || 'Xalor'));
 const githubUrl = computed(() => safeHttpUrl(profile.value.social_github));
 
 const chapters = [

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { noteApi } from '@/api';
+import { isCanceledError } from '@/utils/format';
 import NoteCard from '@/components/home/NoteCard.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
@@ -22,6 +23,7 @@ async function load(p = 1) {
     total.value = Number(res?.total || 0);
     page.value = p;
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '手记列表加载失败';
   } finally {
     loading.value = false;

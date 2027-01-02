@@ -33,11 +33,10 @@ export function bootstrapApp(router: Router, entry: 'home' | 'blog'): void {
     if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
-      const old = btn.textContent;
       btn.textContent = '已复制';
-      setTimeout(() => { btn.textContent = old; }, 1600);
     } catch {
       btn.textContent = '复制失败';
     }
+    setTimeout(() => { btn.textContent = '复制'; }, 1600);
   });
 }

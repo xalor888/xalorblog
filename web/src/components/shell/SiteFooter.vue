@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import BrandWordmark from '@/components/editorial/BrandWordmark.vue';
 import { prefersReducedMotion } from '@/motion/lenis';
+import { safeHttpUrl } from '@/utils/format';
 
-defineProps<{
+const props = defineProps<{
   footerText?: string;
   icp?: string;
   blogUrl?: string;
   homeUrl?: string;
   cardHref?: string;
 }>();
+
+const safeHomeUrl = computed(() => safeHttpUrl(props.homeUrl));
+const safeBlogUrl = computed(() => safeHttpUrl(props.blogUrl));
+const safeCardHref = computed(() => safeHttpUrl(props.cardHref));
+const rssHref = `${(import.meta.env.VITE_API_PREFIX || '/api').replace(/\/+$/, '')}/rss.xml`;
 
 const footerRef = ref<HTMLElement | null>(null);
 const drawProgress = ref(prefersReducedMotion() ? 1 : 0.2);
@@ -80,11 +86,11 @@ onBeforeUnmount(() => {
         </div>
 
         <nav class="md:col-span-5 flex flex-wrap md:justify-end gap-x-7 gap-y-2 text-sm text-[var(--ink-soft)]" aria-label="页脚链接">
-          <a v-if="homeUrl" :href="homeUrl" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">个人主页</a>
-          <a v-if="blogUrl" :href="blogUrl" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">技术博客</a>
-          <a v-if="cardHref" :href="cardHref" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">名片</a>
+          <a v-if="safeHomeUrl" :href="safeHomeUrl" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">个人主页</a>
+          <a v-if="safeBlogUrl" :href="safeBlogUrl" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">技术博客</a>
+          <a v-if="safeCardHref" :href="safeCardHref" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">名片</a>
           <router-link v-else to="/card" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">名片</router-link>
-          <a href="/api/rss.xml" target="_blank" rel="noopener" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">RSS</a>
+          <a :href="rssHref" target="_blank" rel="noopener noreferrer" class="inline-flex items-center py-1.5 hover:text-[var(--ink)] no-underline transition-colors">RSS</a>
         </nav>
       </div>
 

@@ -17,7 +17,6 @@ const CACHE_MAX = 60;
 const cache = new Map<string, RenderedMarkdown>();
 
 let depsPromise: Promise<{
-  marked: typeof import('marked').marked;
   Marked: typeof import('marked').Marked;
   hljs: typeof import('highlight.js').default;
   DOMPurify: typeof import('dompurify').default;
@@ -60,11 +59,22 @@ async function loadDeps() {
       hljs.registerLanguage('rust', rust.default);
       hljs.registerLanguage('yaml', yaml.default);
       hljs.registerLanguage('yml', yaml.default);
+      const DOMPurify = domPurifyMod.default;
+      DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+        if (node.tagName === 'A') {
+          const href = node.getAttribute('href') || '';
+          if (/^\/\//.test(href)) {
+            node.setAttribute('href', '#');
+          }
+          if (node.getAttribute('target') === '_blank') {
+            node.setAttribute('rel', 'noopener noreferrer');
+          }
+        }
+      });
       return {
-        marked: markedMod.marked,
         Marked: markedMod.Marked,
         hljs,
-        DOMPurify: domPurifyMod.default,
+        DOMPurify,
       };
     });
   }
@@ -92,7 +102,11 @@ export async function renderMarkdown(source: string): Promise<RenderedMarkdown> 
   const raw = String(source || '');
   if (!raw.trim()) return { html: '', toc: [] };
   const hit = cache.get(raw);
-  if (hit) return hit;
+  if (hit) {
+    cache.delete(raw);
+    cache.set(raw, hit);
+    return hit;
+  }
 
   const { Marked, hljs, DOMPurify } = await loadDeps();
   const toc: TocItem[] = [];
@@ -118,7 +132,8 @@ export async function renderMarkdown(source: string): Promise<RenderedMarkdown> 
       },
       link({ href, title, tokens }) {
         const inner = this.parser.parseInline(tokens);
-        const safe = /^(?:https?:\/\/|mailto:|\/|#)/i.test(String(href || '')) ? String(href) : '#';
+        const rawHref = String(href || '').trim();
+        const safe = /^(?:https?:\/\/|mailto:|\/(?!\/)|#)/i.test(rawHref) ? rawHref : '#';
         const isExt = /^https?:\/\//i.test(safe);
         const attrs = isExt ? ' target="_blank" rel="noopener noreferrer"' : '';
         const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
@@ -130,7 +145,7 @@ export async function renderMarkdown(source: string): Promise<RenderedMarkdown> 
   const unsafeHtml = (await instance.parse(raw)) as string;
   const html = DOMPurify.sanitize(unsafeHtml, {
     ADD_ATTR: ['target', 'rel', 'data-copy-code'],
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
+    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'svg', 'math', 'base', 'meta', 'link'],
   });
 
   const result = { html, toc };

@@ -1,28 +1,36 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Search, ArrowUpRight } from 'lucide-vue-next';
 import XDialog from './XDialog.vue';
 import { articleApi } from '@/api';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>();
 
 const router = useRouter();
+const inputRef = ref<HTMLInputElement | null>(null);
 const keyword = ref('');
 const results = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(false);
 const searched = ref(false);
 let timer: ReturnType<typeof setTimeout> | null = null;
+let reqId = 0;
 
 watch(
   () => props.open,
-  (val) => {
+  async (val) => {
     if (!val) {
+      if (timer) clearTimeout(timer);
+      reqId += 1;
       keyword.value = '';
       results.value = [];
       searched.value = false;
+      loading.value = false;
+    } else {
+      await nextTick();
+      inputRef.value?.focus();
     }
   },
 );
@@ -31,28 +39,37 @@ watch(keyword, (val) => {
   if (timer) clearTimeout(timer);
   const q = val.trim();
   if (!q) {
+    reqId += 1;
     results.value = [];
     searched.value = false;
+    loading.value = false;
     return;
   }
+  const currentReq = ++reqId;
   timer = setTimeout(async () => {
     loading.value = true;
     try {
       const res = await articleApi.list({ keyword: q, pageSize: 8 });
+      if (currentReq !== reqId) return;
       results.value = Array.isArray(res?.items) ? res.items : [];
       searched.value = true;
-    } catch {
+    } catch (e) {
+      if (currentReq !== reqId || isCanceledError(e)) return;
       results.value = [];
       searched.value = true;
     } finally {
-      loading.value = false;
+      if (currentReq === reqId) loading.value = false;
     }
   }, 240);
 });
 
+onBeforeUnmount(() => {
+  if (timer) clearTimeout(timer);
+});
+
 function go(slug: unknown) {
   emit('update:open', false);
-  router.push(`/article/${String(slug)}`);
+  router.push(`/article/${encodeURIComponent(String(slug))}`);
 }
 </script>
 
@@ -61,9 +78,9 @@ function go(slug: unknown) {
     <div class="relative">
       <Search class="w-4 h-4 text-[var(--ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
       <input
+        ref="inputRef"
         v-model="keyword"
         type="search"
-        autofocus
         class="field-input pl-10"
         placeholder="输入标题或关键词…"
         aria-label="搜索关键词"

@@ -12,6 +12,7 @@ const homeStore = useHomeStore();
 
 const blogUrl = computed(() => String(homeStore.summary?.profile?.blog_site_url || 'https://blog.xalor.cn'));
 const homeUrl = computed(() => String(homeStore.summary?.profile?.home_site_url || ''));
+const brandName = computed(() => String(homeStore.summary?.profile?.author_name || homeStore.summary?.profile?.site_name || 'Xalor'));
 
 const navLinks = computed(() => [
   { label: '主页', to: '/' },
@@ -43,7 +44,7 @@ onBeforeUnmount(() => {
     <CustomCursor />
 
     <SiteMasthead
-      :brand="homeStore.summary?.profile?.author_name || 'Xalor'"
+      :brand="brandName"
       brand-to="/"
       :links="navLinks"
       show-clock

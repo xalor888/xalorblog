@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build web dist
+    name: Build shared, server & web
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -48,6 +48,9 @@ jobs:
       - name: Build shared package
         working-directory: shared
         run: npm ci && npm run build
+      - name: Build server package
+        working-directory: server
+        run: npm ci && npm run build
       - name: Install web deps
         run: npm --prefix web ci
       - name: Web gates + build
@@ -57,6 +60,18 @@ jobs:
         with:
           name: web-dist
           path: web/dist
+          retention-days: 7
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-dist
+          path: shared/dist
+          retention-days: 7
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-dist
+          path: server/dist
           retention-days: 7
           include-hidden-files: true
 
@@ -103,6 +118,14 @@ jobs:
         with:
           name: web-dist
           path: web/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-dist
+          path: shared/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-dist
+          path: server/dist
 
       - name: Preflight (secrets present?)
         id: preflight
@@ -161,7 +184,7 @@ jobs:
         run: |
           APP="${PATH_OPT:-/opt/xalorblog}"
           ssh deploy "sudo install -d -m 0700 /var/backups/xalor/releases && \
-            sudo tar -C '$APP' -czf /var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz web/dist server/src deploy && \
+            sudo sh -c 'cd \"\$1\" && targets=\"\"; for d in web/dist server/dist shared/dist deploy; do [ -e \"\$d\" ] && targets=\"\$targets \$d\"; done; [ -z \"\$targets\" ] || tar -czf \"/var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz\" \$targets' _ '$APP' && \
             sudo ls -1t /var/backups/xalor/releases | head -3"
 
       # 目标目录是 root:www-data 0750，普通用户 rsync 会 Permission denied，
@@ -173,6 +196,9 @@ jobs:
         run: |
           APP="${PATH_OPT:-/opt/xalorblog}"
           rsync -az --delete --rsync-path="sudo rsync" web/dist/ "deploy:$APP/web/dist/"
+          rsync -az --delete --rsync-path="sudo rsync" \
+            --exclude node_modules --exclude src --exclude test \
+            shared/ "deploy:$APP/shared/"
           rsync -az --delete --rsync-path="sudo rsync" \
             --exclude node_modules --exclude .env --exclude uploads \
             server/ "deploy:$APP/server/"
@@ -187,26 +213,19 @@ jobs:
           ssh deploy "sudo install -m 0644 -o root -g root /tmp/xalor-site.conf.new \
             /etc/nginx/sites-available/xalor.conf && sudo nginx -t && sudo nginx -s reload"
 
-      - name: Install server deps
+      # @xalor/shared 以 file:../shared 软链接入 server，ESM 运行时会从 shared/dist
+      # 的真实路径解析 zod，因此必须在 shared 与 server 两侧都安装生产依赖。
+      - name: Install shared & server deps
         if: steps.preflight.outputs.ready == 'true'
         env:
           PATH_OPT: ${{ secrets.DEPLOY_PATH }}
         run: |
           APP="${PATH_OPT:-/opt/xalorblog}"
-          ssh deploy "sudo npm --prefix '$APP/server' ci --omit=dev --no-audit --no-fund"
+          ssh deploy "sudo npm --prefix '$APP/shared' ci --omit=dev --no-audit --no-fund && \
+            sudo npm --prefix '$APP/server' ci --omit=dev --no-audit --no-fund"
 
-      # server.js 不会自动迁移；migrate 是幂等的，但必须排在 restart 之前，
-      # 否则新代码会跑在旧表结构上。
-      - name: Migrate
-        if: steps.preflight.outputs.ready == 'true'
-        env:
-          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          APP="${PATH_OPT:-/opt/xalorblog}"
-          ssh deploy "sudo -u www-data env NODE_ENV=production TZ=Asia/Shanghai bash -c \
-            'cd $APP/server && set -a && . ./.env && set +a && node src/migrate.js'"
-
-      - name: Fix perms, restart, health
+      # 权限修正必须排在 migrate 之前，否则 www-data 可能读不到新同步或 root 安装的产物。
+      - name: Fix perms
         if: steps.preflight.outputs.ready == 'true'
         env:
           PATH_OPT: ${{ secrets.DEPLOY_PATH }}
@@ -214,8 +233,23 @@ jobs:
           APP="${PATH_OPT:-/opt/xalorblog}"
           ssh deploy "sudo chown -R root:www-data '$APP' && \
             sudo chmod -R u=rwX,g=rX,o= '$APP' && \
-            sudo chown -R www-data:www-data '$APP/server/uploads' && \
-            sudo systemctl restart xalor-blog && sleep 3 && systemctl is-active xalor-blog"
+            sudo chown -R www-data:www-data '$APP/server/uploads'"
+
+      # dist/server.js 不会自动迁移；migrate 是幂等的，但必须排在 restart 之前，
+      # 否则新代码会跑在旧表结构上。
+      - name: Migrate
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          ssh deploy "sudo -u www-data env NODE_ENV=production TZ=Asia/Shanghai APP='$APP' bash -c \
+            'cd \"\$APP/server\" && set -a && . ./.env && set +a && node dist/db/migrate.js'"
+
+      - name: Restart & health
+        if: steps.preflight.outputs.ready == 'true'
+        run: |
+          ssh deploy "sudo systemctl restart xalor-blog && sleep 3 && systemctl is-active xalor-blog"
           # 源站 443 只放行带 ESA 回源密钥头的请求（直连返回 444），
           # 所以健康检查走「SSH 到本机 → 127.0.0.1:3000」，不依赖边缘。
           ssh deploy "curl -fsS --retry 5 --retry-delay 2 --retry-all-errors \

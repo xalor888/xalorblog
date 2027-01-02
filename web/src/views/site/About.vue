@@ -1,17 +1,26 @@
 <script setup lang="ts">
-import { ref, watchEffect } from 'vue';
+import { ref, watch } from 'vue';
 import { useSiteStore } from '@/stores/site';
 import { renderMarkdown } from '@/utils/markdown';
 
 const site = useSiteStore();
 const html = ref('');
+let renderSeq = 0;
 
-watchEffect(async () => {
-  const raw = String(site.settings.about_content || '这里正在整理中。');
-  const md = raw.replace(/^\s*#\s+关于[^\n]*\n+/, '');
-  const rendered = await renderMarkdown(md);
-  html.value = rendered.html;
-});
+watch(
+  () => String(site.settings.about_content || '这里正在整理中。'),
+  async (raw) => {
+    const seq = ++renderSeq;
+    const md = raw.replace(/^\s*#\s+关于[^\n]*\n+/, '');
+    try {
+      const rendered = await renderMarkdown(md);
+      if (seq === renderSeq) html.value = rendered.html;
+    } catch {
+      if (seq === renderSeq) html.value = '';
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

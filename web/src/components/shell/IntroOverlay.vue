@@ -12,6 +12,7 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 const progress = ref(0);
 const hidden = ref(false);
 let handle: IntroSmokeHandle | null = null;
+let disposed = false;
 
 function shouldSkip(): boolean {
   if (typeof window === 'undefined') return true;
@@ -44,6 +45,7 @@ onMounted(async () => {
   window.addEventListener('pointerdown', onHurry, { passive: true, once: true });
 
   const { startIntroSmoke } = await import('@/motion/introSmoke');
+  if (disposed) return;
   handle = startIntroSmoke(el, {
     dark: theme.isDark,
     durationMs: 1950,
@@ -53,6 +55,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   window.removeEventListener('wheel', onHurry);
   window.removeEventListener('keydown', onHurry);
   window.removeEventListener('pointerdown', onHurry);

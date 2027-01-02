@@ -3,8 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ArrowUpRight, Search, Feather, BookOpen } from 'lucide-vue-next';
 import { computePortalFrame, type PortalMetrics } from '@/motion/portalHandoff';
 import { prefersReducedMotion } from '@/motion/lenis';
+import { safeHttpUrl } from '@/utils/format';
 
-defineProps<{
+const props = defineProps<{
   avatarSrc: string;
   authorName: string;
   orbitLabels: string[];
@@ -15,6 +16,8 @@ defineProps<{
     projects?: number;
   } | null;
 }>();
+
+const safeBlogUrl = computed(() => safeHttpUrl(props.blogUrl) || 'https://blog.xalor.cn');
 
 const trackRef = ref<HTMLElement | null>(null);
 const seatRef = ref<HTMLElement | null>(null);
@@ -180,12 +183,12 @@ onBeforeUnmount(() => {
                     <router-link to="/notes" class="inline-flex items-center gap-1.5 hover:text-[var(--seal)] no-underline transition-colors">
                       <Feather class="w-3.5 h-3.5" /> 翻阅全部手记
                     </router-link>
-                    <a :href="`${blogUrl}#/articles`" class="inline-flex items-center gap-1.5 hover:text-[var(--seal)] no-underline transition-colors" rel="noopener">
+                    <a :href="`${safeBlogUrl}#/articles`" class="inline-flex items-center gap-1.5 hover:text-[var(--seal)] no-underline transition-colors" rel="noopener">
                       <BookOpen class="w-3.5 h-3.5" /> 浏览文章列表
                     </a>
                   </div>
                   <a
-                    :href="blogUrl"
+                    :href="safeBlogUrl"
                     rel="noopener"
                     class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--ink)] text-[var(--paper)] no-underline hover:opacity-88 transition-opacity"
                   >
