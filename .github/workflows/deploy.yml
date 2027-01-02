@@ -1,20 +1,27 @@
 name: Deploy
 
-# 为什么单独一个 workflow 而不是塞进 ci.yml：
-#   1. 部署需要 SSH 私钥，而 PR（尤其来自 fork 的）绝不能拿到它 —— 单独 workflow
-#      只在 push 到 main / 手动 / 定时时触发，PR 永远不会进入带密钥的 job；
-#   2. 部署和「线上是否落后」是两件事：定时跑 drift 能在没人部署的周末也报红。
+# 触发与分工：
+#   - push 到 main       → build job 先跑完整门禁（测试 / 类型检查 / 构建），红了就不部署；
+#                          通过后 deploy job 才 SSH 上线，并在末尾校验版本与线上一致性。
+#   - 每天 01:17 UTC     → 只跑 drift job（只读），线上落后于 main 即标红报警。
+#   - workflow_dispatch  → 默认只做漂移检查，勾选 deploy 才真正上线。
+#
+# 为什么与 ci.yml 分开：
+#   1. 部署需要 SSH 私钥，PR（尤其来自 fork 的）绝不能进入带密钥的 workflow；
+#   2. push main 的门禁已并入本 workflow 的 build job，所以 ci.yml 只跑 PR：
+#      同一次 push 不会把同样的测试跑两遍，也不会出现「CI 还没绿，deploy 已经发出去」；
+#   3. 定时漂移检查与部署是两件事：没人部署的周末也能靠定时任务发现线上落后。
 #
 # 需要的仓库 secrets（Settings → Secrets and variables → Actions）：
-#   DEPLOY_HOST      服务器地址（如 43.172.116.113）
-#   DEPLOY_USER      SSH 用户（如 ubuntu，需有 sudo）
-#   DEPLOY_SSH_KEY   私钥全文（ed25519，对应服务器 authorized_keys）
-#   DEPLOY_PORT      可选，默认 22
-#   DEPLOY_PATH      可选，默认 /opt/xalorblog
-#   DEPLOY_KNOWN_HOSTS 可选；缺省时用 ssh-keyscan 现场取
+#   DEPLOY_HOST        服务器地址（必填）
+#   DEPLOY_USER        SSH 用户（必填，需要能 sudo）
+#   DEPLOY_SSH_KEY     私钥全文（必填，ed25519，对应服务器 authorized_keys）
+#   DEPLOY_PORT        可选，默认 22
+#   DEPLOY_PATH        可选，默认 /opt/xalorblog
+#   DEPLOY_KNOWN_HOSTS 强烈建议配置：固定的服务器 host key；缺省时退回 ssh-keyscan
+#                      （存在首次信任窗口，日志会打 warning）
 #
-# 缺 secret 时 deploy job 不会失败：它输出一条 notice 并跳过，
-# 这样「CI 没有部署能力」这件事是显式的，而不是静默假装成功。
+# 缺 secret 时 deploy job 不会静默成功：输出一条 notice 并跳过。
 
 on:
   push:
@@ -31,75 +38,87 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
+  # push main 的唯一门禁：测试、类型检查、构建、打 release 标记一次完成。
   build:
-    name: Build shared, server & web
+    name: Verify, build & package
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Build shared package
+          cache: npm
+          cache-dependency-path: |
+            shared/package-lock.json
+            server/package-lock.json
+            web/package-lock.json
+
+      - name: Shared build & test
         working-directory: shared
-        run: npm ci && npm run build
-      - name: Build server package
+        run: npm ci && npm run build && npm test
+
+      - name: Server typecheck, build & offline tests
         working-directory: server
-        run: npm ci && npm run build
-      - name: Install web deps
-        run: npm --prefix web ci
-      - name: Web gates + build
+        env:
+          DB_PASSWORD: unit-test-placeholder-password-32
+          DB_HOST: 127.0.0.1
+          DB_PORT: '1'
+          DB_USER: nonexistent
+        run: npm ci && npm run typecheck && npm run build && npm test
+
+      - name: Web unit tests, typecheck, build & gates
         working-directory: web
-        run: npm run build
-      - uses: actions/upload-artifact@v4
+        run: npm ci && npm run test:unit && npm run build
+
+      # 把提交 SHA 写进服务端产物；部署末尾据此确认服务器上的后端确实换成了这一版，
+      # 弥补漂移检查只看前端资源的盲区（只改 server 的发布也能验出来）。
+      - name: Stamp server revision
+        run: |
+          mkdir -p server/dist
+          printf '%s\n' "$GITHUB_SHA" > server/dist/REVISION
+
+      - uses: actions/upload-artifact@v7
         with:
           name: web-dist
           path: web/dist
           retention-days: 7
           include-hidden-files: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: shared-dist
           path: shared/dist
           retention-days: 7
           include-hidden-files: true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: server-dist
           path: server/dist
           retention-days: 7
           include-hidden-files: true
 
-  # 只读：对比线上 HTML/资源/CSP 与本次构建。定时触发时它失败 = 线上落后。
+  # 只读：对比线上 HTML/资源/CSP 与本次构建。定时触发时失败 = 线上落后于 main。
   drift:
     name: Prod drift check
     needs: build
+    # push 时线上本来就该短暂落后，deploy 末尾会做同样的校验；
+    # 手动并勾选 deploy 时也由 deploy 末尾兜底。这里只保留真正的「纯检查」。
+    if: ${{ github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.deploy) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: web-dist
           path: web/dist
-      # push 到 main 时线上本来就该落后（部署还没跑），所以不 assert；
-      # 定时/手动时 assert：落后即红，这是「线上是否落后」的报警通道。
-      - name: Compare live vs dist
+      - name: Compare live vs dist (assert)
         working-directory: server
-        run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            node scripts/check-deploy-drift.js
-          else
-            node scripts/check-deploy-drift.js --assert
-          fi
+        run: node scripts/check-deploy-drift.js --assert
 
   deploy:
     name: Deploy to server
@@ -109,20 +128,26 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.deploy)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: production
+    # 同一时间只允许一个部署在跑，且不取消进行中的部署
+    # （rsync 中途被掐会留下半套文件）。放在 job 级，避免挡住定时漂移检查。
+    concurrency:
+      group: deploy-${{ github.ref }}
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: web-dist
           path: web/dist
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: shared-dist
           path: shared/dist
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: server-dist
           path: server/dist
@@ -162,6 +187,8 @@ jobs:
             printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
           else
             # 没有预置 known_hosts 时现场取：只取这一台主机的公钥。
+            # 这是 TOFU（首次信任），存在中间人窗口，所以显式告警而不是静默接受。
+            echo "::warning title=TOFU::DEPLOY_KNOWN_HOSTS 未配置，本次使用 ssh-keyscan 现场取主机指纹"
             ssh-keyscan -p "$PORT" -T 10 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
           fi
           cat >> ~/.ssh/config <<EOF
@@ -177,15 +204,27 @@ jobs:
           EOF
           chmod 600 ~/.ssh/config
 
+      # 快照包含旧 dist、deploy 配置与锁文件，供失败时回滚；只保留最近 10 份，避免只增不减。
       - name: Pre-deploy snapshot
+        id: snapshot
         if: steps.preflight.outputs.ready == 'true'
         env:
           PATH_OPT: ${{ secrets.DEPLOY_PATH }}
         run: |
           APP="${PATH_OPT:-/opt/xalorblog}"
-          ssh deploy "sudo install -d -m 0700 /var/backups/xalor/releases && \
-            sudo sh -c 'cd \"\$1\" && targets=\"\"; for d in web/dist server/dist shared/dist deploy; do [ -e \"\$d\" ] && targets=\"\$targets \$d\"; done; [ -z \"\$targets\" ] || tar -czf \"/var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz\" \$targets' _ '$APP' && \
-            sudo ls -1t /var/backups/xalor/releases | head -3"
+          SNAP=$(ssh deploy "APP='$APP' bash -s" <<'REMOTE'
+          set -euo pipefail
+          sudo install -d -m 0700 /var/backups/xalor/releases
+          SNAP="/var/backups/xalor/releases/pre-$(date +%Y%m%d_%H%M%S).tgz"
+          TARGETS=$(sudo bash -c 'cd "$1" && for d in web/dist server/dist shared/dist deploy server/package.json server/package-lock.json shared/package.json shared/package-lock.json; do [ -e "$d" ] && printf "%s\n" "$d"; done' _ "$APP")
+          sudo tar -czf "$SNAP" -C "$APP" $TARGETS
+          ls -1t /var/backups/xalor/releases 2>/dev/null | grep -E '^pre-.*\.tgz$' | tail -n +11 \
+            | while read -r old; do sudo rm -f "/var/backups/xalor/releases/$old"; done
+          printf '%s\n' "$SNAP"
+          REMOTE
+          )
+          echo "snap=$SNAP" >> "$GITHUB_OUTPUT"
+          echo "快照：$SNAP"
 
       # 目标目录是 root:www-data 0750，普通用户 rsync 会 Permission denied，
       # 所以必须 --rsync-path="sudo rsync"（与 deploy/README.md §7 一致）。
@@ -215,14 +254,28 @@ jobs:
 
       # @xalor/shared 以 file:../shared 软链接入 server，ESM 运行时会从 shared/dist
       # 的真实路径解析 zod，因此必须在 shared 与 server 两侧都安装生产依赖。
+      # 以锁文件哈希做标记：未变化则跳过 npm ci（省时间、少一次外网依赖）。
       - name: Install shared & server deps
         if: steps.preflight.outputs.ready == 'true'
         env:
           PATH_OPT: ${{ secrets.DEPLOY_PATH }}
         run: |
           APP="${PATH_OPT:-/opt/xalorblog}"
-          ssh deploy "sudo npm --prefix '$APP/shared' ci --omit=dev --no-audit --no-fund && \
-            sudo npm --prefix '$APP/server' ci --omit=dev --no-audit --no-fund"
+          ssh deploy "APP='$APP' bash -s" <<'REMOTE'
+          set -euo pipefail
+          sudo install -d -m 0755 /var/lib/xalorblog
+          for pkg in shared server; do
+            dir="$APP/$pkg"
+            want=$(sha256sum "$dir/package-lock.json" | awk '{print $1}')
+            have=$(sudo cat "/var/lib/xalorblog/lock-$pkg.sha256" 2>/dev/null || true)
+            if [ "$want" = "$have" ]; then
+              echo "$pkg: package-lock 未变化，跳过 npm ci"
+              continue
+            fi
+            sudo npm --prefix "$dir" ci --omit=dev --no-audit --no-fund
+            printf '%s\n' "$want" | sudo tee "/var/lib/xalorblog/lock-$pkg.sha256" >/dev/null
+          done
+          REMOTE
 
       # 权限修正必须排在 migrate 之前，否则 www-data 可能读不到新同步或 root 安装的产物。
       - name: Fix perms
@@ -249,17 +302,88 @@ jobs:
       - name: Restart & health
         if: steps.preflight.outputs.ready == 'true'
         run: |
-          ssh deploy "sudo systemctl restart xalor-blog && sleep 3 && systemctl is-active xalor-blog"
+          ssh deploy "bash -s" <<'REMOTE'
+          set -euo pipefail
+          sudo systemctl restart xalor-blog
+          ok=0
+          for _ in $(seq 1 15); do
+            if systemctl is-active --quiet xalor-blog \
+              && curl -fsS --max-time 2 http://127.0.0.1:3000/api/health/ready; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ok" != 1 ]; then
+            sudo journalctl -u xalor-blog -n 60 --no-pager || true
+            echo "服务重启后健康检查未通过" >&2
+            exit 1
+          fi
+          echo
+          REMOTE
           # 源站 443 只放行带 ESA 回源密钥头的请求（直连返回 444），
           # 所以健康检查走「SSH 到本机 → 127.0.0.1:3000」，不依赖边缘。
-          ssh deploy "curl -fsS --retry 5 --retry-delay 2 --retry-all-errors \
-            http://127.0.0.1:3000/api/health/ready"
-          echo
           # 公网侧由 ESA 回源，正常应 200；这里只做提示，不因边缘抖动阻断部署。
           curl -sS -o /dev/null -w 'public /api/health/ready → %{http_code}\n' \
             --retry 3 --retry-delay 2 "https://blog.xalor.cn/api/health/ready" || true
 
+      - name: Verify deployed revision
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          LIVE_SHA="$(ssh deploy "sudo cat '$APP/server/dist/REVISION'")"
+          echo "server/dist/REVISION = $LIVE_SHA"
+          echo "expected GITHUB_SHA  = $GITHUB_SHA"
+          test "$LIVE_SHA" = "$GITHUB_SHA"
+
       - name: Verify live == dist
         if: steps.preflight.outputs.ready == 'true'
         working-directory: server
-        run: node scripts/check-deploy-drift.js --assert
+        run: |
+          node scripts/check-deploy-drift.js --assert || {
+            echo "首次校验未通过，5 秒后重试一次（排除边缘缓存传播延迟）"
+            sleep 5
+            node scripts/check-deploy-drift.js --assert
+          }
+
+      # 任何一步失败都尽力把服务器恢复到部署前的快照，避免停在半套文件的状态。
+      # 数据库迁移不回滚（migrate 只向前走），这里只还原文件、依赖与服务。
+      - name: Rollback on failure
+        if: failure() && steps.preflight.outputs.ready == 'true' && steps.snapshot.outputs.snap != ''
+        env:
+          PATH_OPT: ${{ secrets.DEPLOY_PATH }}
+          SNAP: ${{ steps.snapshot.outputs.snap }}
+        run: |
+          APP="${PATH_OPT:-/opt/xalorblog}"
+          echo "::warning title=Rollback::部署失败，恢复快照 $SNAP"
+          ssh deploy "APP='$APP' SNAP='$SNAP' bash -s" <<'REMOTE'
+          set -euo pipefail
+          echo "--- 失败现场：最近 40 行服务日志 ---"
+          sudo journalctl -u xalor-blog -n 40 --no-pager || true
+          echo "--- 开始回滚 ---"
+          sudo tar -xzf "$SNAP" -C "$APP"
+          if [ -f "$APP/deploy/nginx-site.conf" ]; then
+            sudo install -m 0644 -o root -g root "$APP/deploy/nginx-site.conf" /etc/nginx/sites-available/xalor.conf
+            sudo nginx -t && sudo nginx -s reload \
+              || echo "nginx 恢复旧配置失败，保留现状" >&2
+          fi
+          # 锁文件可能随快照回到旧版本，把生产依赖同步装回旧版本（仅失败时执行）。
+          sudo npm --prefix "$APP/shared" ci --omit=dev --no-audit --no-fund
+          sudo npm --prefix "$APP/server" ci --omit=dev --no-audit --no-fund
+          sudo chown -R root:www-data "$APP"
+          sudo chmod -R u=rwX,g=rX,o= "$APP"
+          sudo chown -R www-data:www-data "$APP/server/uploads"
+          sudo systemctl restart xalor-blog
+          for _ in $(seq 1 15); do
+            if curl -fsS --max-time 2 http://127.0.0.1:3000/api/health/ready >/dev/null; then
+              echo "回滚完成，旧版本已恢复健康"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "回滚后健康检查仍未通过，需要人工介入" >&2
+          sudo journalctl -u xalor-blog -n 60 --no-pager || true
+          exit 1
+          REMOTE

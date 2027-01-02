@@ -143,10 +143,19 @@ curl -s  https://blog.xalor.cn/sitemap.xml | grep -c '#/notes'  # 应为 0
 
 ## CI 部署（GitHub Actions）
 
-`.github/workflows/deploy.yml`：push 到 `main` → 构建 → SSH 部署；每天 01:17 UTC 再跑一次
-**只读**的线上漂移检查（`server/scripts/check-deploy-drift.js`）。
+`.github/workflows/deploy.yml` 是 push 到 `main` 的唯一门禁与发布通道：
 
-需要先在仓库配好 secrets（`gh secret list -R xalor888/xalorblog` 确认，当前为空）：
+1. **build job**：先跑完整测试与类型检查（shared / server / web，与 `ci.yml` 相同），再构建三包、
+   把提交 SHA 写进 `server/dist/REVISION` 并上传 artifact；任何测试失败都不会进入部署。
+   `ci.yml` 只负责 PR，同一次 push 不会把检查跑两遍。
+2. **deploy job**（仅 push main 或手动勾选 `deploy`）：快照 → rsync / nginx 配置 → 安装生产依赖
+   （锁文件哈希未变则跳过 `npm ci`）→ migrate → 重启并轮询健康检查 → 校验服务器
+   `REVISION` 等于本次提交 SHA → 漂移校验（线上 == dist）。任一步失败会尽力回滚到部署前快照
+   （数据库迁移不回滚），只保留最近 10 份快照。
+3. **drift job**（每天 01:17 UTC 与手动纯检查）：只读比对线上 HTML、资源字节与 CSP，
+   线上落后于 main 即标红；push 时不再重复跑。
+
+需要先在仓库配好 secrets（`gh secret list -R xalor888/xalorblog` 可确认，当前已配置齐备）：
 
 | secret | 说明 |
 |---|---|
@@ -155,10 +164,11 @@ curl -s  https://blog.xalor.cn/sitemap.xml | grep -c '#/notes'  # 应为 0
 | `DEPLOY_SSH_KEY` | 私钥全文（ed25519），对应服务器 `authorized_keys` |
 | `DEPLOY_PORT` | 可选，默认 22 |
 | `DEPLOY_PATH` | 可选，默认 `/opt/xalorblog` |
-| `DEPLOY_KNOWN_HOSTS` | 可选；缺省时用 `ssh-keyscan` 现场取 |
+| `DEPLOY_KNOWN_HOSTS` | 强烈建议配置：固定的服务器 host key（已配置）；缺省时退回 `ssh-keyscan` 并打 TOFU 告警 |
 
 缺 secret 时 deploy job **不会失败**：它输出 `::notice` 并跳过 —— 避免「CI 看起来全绿，
-其实什么都没部署」。部署 job 只在 `push main` 或手动勾选 `deploy` 时进入，PR 永远拿不到私钥。
+其实什么都没部署」。部署 job 只在 `push main` 或手动勾选 `deploy` 时进入，PR 永远拿不到私钥；
+deploy job 绑定 `production` environment，可在 Deployments 里追溯每次发布与提交。
 
 没有 CI 凭据时用本地脚本，它复用 `~/.ssh/config` 里已有的 Host：
 

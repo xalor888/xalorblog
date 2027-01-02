@@ -1,9 +1,10 @@
 name: CI
 
+# 只负责 PR：push 到 main 的测试门禁已并入 deploy.yml 的 build job
+# （测试通过后才会进入 deploy），避免同一次 push 把同样的检查跑两遍，
+# 也避免出现「CI 与 Deploy 并行、测试还没绿就已经上线」。
 on:
   pull_request:
-  push:
-    branches: [main, feat/fullstack-rewrite]
 
 permissions:
   contents: read
@@ -13,10 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            shared/package-lock.json
+            server/package-lock.json
+            web/package-lock.json
 
       - name: Shared package build & test
         working-directory: shared
