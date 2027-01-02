@@ -37,7 +37,7 @@ onMounted(syncStale);
     <XEmptyState v-if="!items.length" title="还没有阅读记录" description="读过的文章会自动出现在这里。" class="mt-8" />
     <ul v-else class="divide-y divide-[var(--rule)] p-0 m-0 list-none mt-4">
       <li v-for="item in items" :key="item.slug">
-        <router-link :to="`/article/${item.slug}`" class="prose-list-row">
+        <router-link :to="`/article/${encodeURIComponent(item.slug)}`" class="prose-list-row">
           <span class="prose-list-title">{{ item.title }}</span>
           <span class="prose-list-meta">{{ formatShortDate(new Date(item.savedAt)) }}</span>
         </router-link>

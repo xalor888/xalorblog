@@ -4,9 +4,10 @@ import { ArrowUpRight } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { linkApi } from '@/api';
 import { getFormTokenInfo, refreshFormToken } from '@/utils/formToken';
-import { safeHttpUrl } from '@/utils/format';
+import { isCanceledError, safeCover, safeHttpUrl } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
+import XEmptyState from '@/components/ui/XEmptyState.vue';
 
 const links = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(true);
@@ -28,6 +29,7 @@ async function load() {
     const res = await linkApi.list();
     links.value = Array.isArray(res) ? res : [];
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '友链加载失败';
   } finally {
     loading.value = false;
@@ -77,6 +79,7 @@ onMounted(() => {
 
     <XSkeleton v-if="loading" :rows="3" height="72px" class="mt-6" />
     <XErrorState v-else-if="error" :message="error" class="mt-6" @retry="load" />
+    <XEmptyState v-else-if="!links.length" title="还没有友链" description="欢迎在下方提交申请。" class="mt-6" />
     <ul v-else class="mt-6 grid sm:grid-cols-2 gap-4 p-0 m-0 list-none">
       <li v-for="l in links" :key="String(l.id)">
         <a
@@ -88,8 +91,8 @@ onMounted(() => {
         >
           <div class="flex items-center gap-3 min-w-0">
             <img
-              v-if="l.avatar"
-              :src="String(l.avatar)"
+              v-if="safeCover(l.avatar)"
+              :src="safeCover(l.avatar)"
               :alt="String(l.name)"
               referrerpolicy="no-referrer"
               class="w-10 h-10 rounded-full object-cover bg-[var(--paper-wash)] ring-1 ring-[var(--rule)] shrink-0"

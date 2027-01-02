@@ -16,17 +16,17 @@ const sheenX = ref(50);
 const sheenY = ref(50);
 
 const profile = computed(() => homeStore.summary?.profile || {});
-const authorName = computed(() => String(profile.value.author_name || 'Xalor'));
+const authorName = computed(() => String(profile.value.author_name || profile.value.site_name || 'Xalor'));
 const role = computed(() => String(profile.value.home_card_role || '全栈工程师 · 独立写作者'));
 const location = computed(() => String(profile.value.home_card_location || 'Shanghai'));
 const email = computed(() => String(profile.value.home_email || profile.value.social_email || ''));
 const avatarSrc = computed(() => {
-  const configured = String(profile.value.author_avatar || '');
+  const configured = String(profile.value.author_avatar || (profile.value as Record<string, unknown>).avatar || '');
   if (!configured || configured === '/logo-256.webp') return '/logo.png';
   return configured;
 });
-const blogUrl = computed(() => String(profile.value.blog_site_url || 'https://blog.xalor.cn'));
-const homeUrl = computed(() => String(profile.value.home_site_url || window.location.origin));
+const blogUrl = computed(() => safeHttpUrl(profile.value.blog_site_url) || 'https://blog.xalor.cn');
+const homeUrl = computed(() => safeHttpUrl(profile.value.home_site_url) || window.location.origin);
 const githubUrl = computed(() => safeHttpUrl(profile.value.social_github));
 
 function onMove(e: PointerEvent) {
@@ -67,9 +67,10 @@ async function copyEmail() {
 
 onMounted(async () => {
   await homeStore.fetchSummary();
-  await generateQr();
 });
-watch(homeUrl, generateQr);
+watch(homeUrl, () => {
+  void generateQr();
+}, { immediate: true });
 </script>
 
 <template>
@@ -79,7 +80,7 @@ watch(homeUrl, generateQr);
 
     <div
       data-no-cursor
-      class="card-scene w-full max-w-[468px] aspect-[1.64/1] cursor-pointer"
+      class="card-scene w-full max-w-[468px] aspect-[1.42/1] sm:aspect-[1.64/1] cursor-pointer"
       role="button"
       tabindex="0"
       :aria-label="flipped ? '翻回名片正面' : '翻至名片背面查看二维码'"
@@ -143,7 +144,7 @@ watch(homeUrl, generateQr);
               <a
                 :href="blogUrl"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 class="inline-flex items-center gap-1 text-[var(--obsidian-soft)] hover:text-[var(--obsidian-ink)] no-underline"
                 @click.stop
               >

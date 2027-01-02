@@ -5,7 +5,7 @@ import { toast } from 'vue-sonner';
 import { noteApi } from '@/api';
 import { askConfirm } from '@/utils/confirm';
 import { adminHref } from '@/utils/adminPath';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
 
@@ -26,6 +26,7 @@ async function load(p = 1) {
     total.value = Number(res?.total || 0);
     page.value = p;
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '手记列表加载失败';
   } finally {
     loading.value = false;
@@ -37,7 +38,8 @@ async function onRemove(id: number) {
   try {
     await noteApi.remove(id);
     toast.success('已删除');
-    await load(page.value);
+    const nextPage = items.value.length <= 1 && page.value > 1 ? page.value - 1 : page.value;
+    await load(nextPage);
   } catch { /* handled */ }
 }
 
@@ -85,6 +87,12 @@ onMounted(() => load(1));
           <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无手记</td></tr>
         </tbody>
       </table>
+    </div>
+
+    <div v-if="total > pageSize" class="flex items-center justify-between text-sm">
+      <button type="button" class="btn-ghost" :disabled="page <= 1" @click="load(page - 1)">上一页</button>
+      <span class="font-data text-xs text-[var(--ink-muted)]">第 {{ page }} / {{ Math.ceil(total / pageSize) }} 页</span>
+      <button type="button" class="btn-ghost" :disabled="page * pageSize >= total" @click="load(page + 1)">下一页</button>
     </div>
   </div>
 </template>

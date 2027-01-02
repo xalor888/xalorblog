@@ -10,7 +10,7 @@ defineProps<{
 
 <template>
   <router-link
-    :to="`/article/${String(article.slug)}`"
+    :to="`/article/${encodeURIComponent(String(article.slug))}`"
     class="group block py-6 border-b border-[var(--rule)] no-underline"
   >
     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-5">

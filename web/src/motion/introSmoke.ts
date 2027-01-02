@@ -127,6 +127,9 @@ export function startIntroSmoke(
   const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
   const prog = gl.createProgram();
   if (!vs || !fs || !prog) {
+    if (vs) gl.deleteShader(vs);
+    if (fs) gl.deleteShader(fs);
+    if (prog) gl.deleteProgram(prog);
     opts.onDone();
     return { hurry: () => {}, destroy: () => {} };
   }
@@ -134,6 +137,9 @@ export function startIntroSmoke(
   gl.attachShader(prog, fs);
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    gl.deleteProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
     opts.onDone();
     return { hurry: () => {}, destroy: () => {} };
   }

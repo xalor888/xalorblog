@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { Send } from 'lucide-vue-next';
 import XDialog from '@/components/ui/XDialog.vue';
 import { aiApi } from '@/api';
 
-defineProps<{ open: boolean }>();
+const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>();
 
 interface Msg {
@@ -17,6 +17,13 @@ const messages = ref<Msg[]>([]);
 const sessionToken = ref('');
 const loading = ref(false);
 const error = ref('');
+
+watch(
+  () => props.open,
+  (val) => {
+    if (!val) error.value = '';
+  },
+);
 
 async function ask() {
   const q = input.value.trim();

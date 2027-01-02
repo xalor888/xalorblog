@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { articleApi } from '@/api';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
+import XEmptyState from '@/components/ui/XEmptyState.vue';
 
 const items = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(true);
@@ -26,6 +27,7 @@ async function load() {
     const res = await articleApi.archive();
     items.value = Array.isArray(res) ? res : [];
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '归档加载失败';
   } finally {
     loading.value = false;
@@ -44,6 +46,7 @@ onMounted(load);
 
     <XSkeleton v-if="loading" :rows="6" height="48px" class="mt-6" />
     <XErrorState v-else-if="error" :message="error" class="mt-6" @retry="load" />
+    <XEmptyState v-else-if="!items.length" title="还没有归档文章" description="文章发布后会按年份排列在这里。" class="mt-6" />
     <div v-else class="mt-10 space-y-12 border-l border-[var(--rule)] pl-6 sm:pl-8 ml-2">
       <div v-for="[year, list] in grouped" :key="year" class="relative">
         <span
@@ -56,7 +59,7 @@ onMounted(load);
         </h2>
         <ul class="divide-y divide-[var(--rule)] p-0 m-0 list-none">
           <li v-for="a in list" :key="String(a.id)">
-            <router-link :to="`/article/${String(a.slug)}`" class="prose-list-row">
+            <router-link :to="`/article/${encodeURIComponent(String(a.slug))}`" class="prose-list-row">
               <span class="prose-list-title">{{ a.title }}</span>
               <span class="prose-list-meta">{{ formatShortDate(a.published_at as string) }}</span>
             </router-link>

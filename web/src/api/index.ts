@@ -131,7 +131,8 @@ export const statsApi = {
 
 export const settingsApi = {
   get: () => client.get<unknown, Record<string, unknown>>('/settings'),
-  save: (data: Record<string, unknown>) => adminReq<{ saved: string[]; rejected: string[] }>('put', '/settings', data),
+  save: (data: Record<string, unknown>) =>
+    adminReq<{ saved: string[]; rejected: Array<string | { key: string; reason: string }> }>('put', '/settings', data),
   exportBackup: () => adminReq<Record<string, unknown>>('get', '/settings/export'),
   importBackup: (data: Record<string, unknown>) => adminReq('post', '/settings/import', data),
   testMail: () => adminReq<{ sent: boolean }>('post', '/settings/test-mail'),

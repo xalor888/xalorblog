@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { articleApi } from '@/api';
 import { useSiteStore } from '@/stores/site';
+import { isCanceledError } from '@/utils/format';
 import ArticleCard from '@/components/article/ArticleCard.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
@@ -21,8 +22,10 @@ const error = ref('');
 const keyword = ref(String(route.query.keyword || ''));
 const category = ref(String(route.query.category || ''));
 const tag = ref(String(route.query.tag || ''));
+let reqId = 0;
 
 async function load(p = 1) {
+  const currentReq = ++reqId;
   loading.value = true;
   error.value = '';
   try {
@@ -33,13 +36,15 @@ async function load(p = 1) {
       ...(category.value ? { category: category.value } : {}),
       ...(tag.value ? { tag: tag.value } : {}),
     });
+    if (currentReq !== reqId) return;
     items.value = Array.isArray(res?.items) ? res.items : [];
     total.value = Number(res?.total || 0);
     page.value = p;
   } catch (e) {
+    if (currentReq !== reqId || isCanceledError(e)) return;
     error.value = (e as Error).message || '文章列表加载失败';
   } finally {
-    loading.value = false;
+    if (currentReq === reqId) loading.value = false;
   }
 }
 

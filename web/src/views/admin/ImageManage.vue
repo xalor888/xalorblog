@@ -4,38 +4,66 @@ import { Upload, Trash2, Copy, Sparkles } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { uploadApi } from '@/api';
 import { askConfirm } from '@/utils/confirm';
+import { isCanceledError } from '@/utils/format';
+import XSkeleton from '@/components/ui/XSkeleton.vue';
+import XErrorState from '@/components/ui/XErrorState.vue';
+import XEmptyState from '@/components/ui/XEmptyState.vue';
 
 const items = ref<Array<{ name: string; url: string; size: number; mtime: string }>>([]);
+const loading = ref(true);
+const error = ref('');
 
 async function load() {
-  const res = await uploadApi.list().catch(() => []);
-  items.value = Array.isArray(res) ? res : [];
+  loading.value = true;
+  error.value = '';
+  try {
+    const res = await uploadApi.list();
+    items.value = Array.isArray(res) ? res : [];
+  } catch (e) {
+    if (isCanceledError(e)) return;
+    error.value = (e as Error).message || '媒体库加载失败';
+  } finally {
+    loading.value = false;
+  }
 }
 
 async function onUpload(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0];
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
   if (!file) return;
-  await uploadApi.upload(file);
-  toast.success('已上传');
-  await load();
+  try {
+    await uploadApi.upload(file);
+    toast.success('已上传');
+    await load();
+  } catch { /* handled */ } finally {
+    input.value = '';
+  }
 }
 
 async function copyUrl(url: string) {
-  await navigator.clipboard.writeText(url);
-  toast.success('链接已复制');
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success('链接已复制');
+  } catch {
+    toast.error('复制失败，请手动复制');
+  }
 }
 
 async function remove(name: string) {
   if (!(await askConfirm({ title: '删除图片', message: `确认删除 ${name}？已引用它的页面将无法显示该图。`, destructive: true }))) return;
-  await uploadApi.remove(name);
-  toast.success('已删除');
-  await load();
+  try {
+    await uploadApi.remove(name);
+    toast.success('已删除');
+    await load();
+  } catch { /* handled */ }
 }
 
 async function cleanup() {
-  const res = await uploadApi.cleanupOrphans();
-  toast.success(`已清理 ${res.removed ?? 0} 个未引用文件`);
-  await load();
+  try {
+    const res = await uploadApi.cleanupOrphans();
+    toast.success(`已清理 ${res?.removed ?? 0} 个未引用文件`);
+    await load();
+  } catch { /* handled */ }
 }
 
 onMounted(load);
@@ -54,7 +82,10 @@ onMounted(load);
       </div>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+    <XSkeleton v-if="loading" :rows="3" height="120px" />
+    <XErrorState v-else-if="error" :message="error" @retry="load" />
+    <XEmptyState v-else-if="!items.length" title="媒体库还是空的" description="点击右上角上传图片，或在编辑器中直接插入。" />
+    <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
       <div v-for="img in items" :key="img.name" class="rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] overflow-hidden flex flex-col">
         <div class="aspect-square bg-[var(--paper-wash)] overflow-hidden">
           <img :src="img.url" :alt="img.name" class="w-full h-full object-cover" loading="lazy" />

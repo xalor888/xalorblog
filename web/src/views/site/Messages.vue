@@ -3,9 +3,10 @@ import { onMounted, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import { messageApi } from '@/api';
 import { getFormTokenInfo, refreshFormToken } from '@/utils/formToken';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
+import XEmptyState from '@/components/ui/XEmptyState.vue';
 
 const items = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(true);
@@ -25,6 +26,7 @@ async function load() {
     const res = await messageApi.list({ page: 1, pageSize: 30 });
     items.value = Array.isArray(res?.items) ? res.items : [];
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '留言加载失败';
   } finally {
     loading.value = false;
@@ -100,6 +102,7 @@ onMounted(() => {
     <div class="mt-10">
       <XSkeleton v-if="loading" :rows="4" height="72px" />
       <XErrorState v-else-if="error" :message="error" @retry="load" />
+      <XEmptyState v-else-if="!items.length" title="还没有留言" description="留下第一句话吧。" />
       <ul v-else class="divide-y divide-[var(--rule)] p-0 m-0 list-none">
         <li v-for="m in items" :key="String(m.id)" class="py-5">
           <div class="flex items-baseline justify-between gap-4">

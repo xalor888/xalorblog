@@ -5,7 +5,7 @@ import { ArrowLeft, Heart, MapPin } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { noteApi } from '@/api';
 import { renderMarkdown } from '@/utils/markdown';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
 import NoteImages from '@/components/home/NoteImages.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
@@ -16,20 +16,27 @@ const html = ref('');
 const loading = ref(true);
 const error = ref('');
 const liking = ref(false);
+let reqId = 0;
 
 async function load() {
+  const currentReq = ++reqId;
   loading.value = true;
   error.value = '';
+  note.value = null;
+  html.value = '';
   try {
     const id = String(route.params.id || '');
     const data = await noteApi.detail(id);
+    if (currentReq !== reqId) return;
     note.value = data;
     const rendered = await renderMarkdown(String(data?.content || ''));
+    if (currentReq !== reqId) return;
     html.value = rendered.html;
   } catch (e) {
+    if (currentReq !== reqId || isCanceledError(e)) return;
     error.value = (e as Error).message || '手记加载失败';
   } finally {
-    loading.value = false;
+    if (currentReq === reqId) loading.value = false;
   }
 }
 

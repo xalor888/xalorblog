@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import { useAuthStore } from '@/stores/auth';
@@ -15,6 +15,7 @@ const totp = ref('');
 const needTotp = ref(false);
 const loading = ref(false);
 const errMsg = ref('');
+const totpRef = ref<HTMLInputElement | null>(null);
 
 async function submit() {
   if (!username.value.trim() || !password.value) {
@@ -32,6 +33,8 @@ async function submit() {
     if (err.errorCode === 'TOTP_REQUIRED') {
       needTotp.value = true;
       errMsg.value = '请输入两步验证 6 位动态码';
+      await nextTick();
+      totpRef.value?.focus();
     } else {
       errMsg.value = err.message || '登录失败';
     }
@@ -66,13 +69,14 @@ async function submit() {
         <label class="field-label" for="login-totp">两步验证码</label>
         <input
           id="login-totp"
+          ref="totpRef"
           v-model="totp"
           type="text"
           inputmode="numeric"
+          autocomplete="one-time-code"
           maxlength="6"
           class="field-input font-mono tracking-widest text-center"
           placeholder="000000"
-          autofocus
         />
       </div>
 

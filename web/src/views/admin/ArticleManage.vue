@@ -6,7 +6,7 @@ import { formatNumber } from '@xalor/shared';
 import { articleApi, categoryApi } from '@/api';
 import { askConfirm } from '@/utils/confirm';
 import { adminHref } from '@/utils/adminPath';
-import { formatShortDate } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
 
@@ -36,6 +36,7 @@ async function load(p = 1) {
     total.value = Number(res?.total || 0);
     page.value = p;
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '文章列表加载失败';
   } finally {
     loading.value = false;
@@ -55,7 +56,8 @@ async function onRemove(id: number) {
   try {
     await articleApi.remove(id);
     toast.success('已删除');
-    await load(page.value);
+    const nextPage = items.value.length <= 1 && page.value > 1 ? page.value - 1 : page.value;
+    await load(nextPage);
   } catch { /* handled */ }
 }
 

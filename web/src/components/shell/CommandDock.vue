@@ -225,4 +225,19 @@ onBeforeUnmount(() => {
     height: 34px;
   }
 }
+
+@media (max-width: 360px) {
+  .dock-pill {
+    padding: 4px;
+    gap: 2px;
+  }
+  .dock-link {
+    padding: 0 6.5px;
+    font-size: 0.72rem;
+  }
+  .dock-icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+}
 </style>

@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router';
 import { formatNumber } from '@xalor/shared';
 import { articleApi, hitokotoApi } from '@/api';
 import { useSiteStore } from '@/stores/site';
-import { formatShortDate, splitBrandName } from '@/utils/format';
+import { formatShortDate, isCanceledError, splitBrandName } from '@/utils/format';
 import ArticleCard from '@/components/article/ArticleCard.vue';
 import HeadlineLines from '@/components/editorial/HeadlineLines.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
@@ -31,6 +31,7 @@ async function load() {
     const res = await articleApi.list({ page: 1, pageSize: 10 });
     articles.value = Array.isArray(res?.items) ? res.items : [];
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '文章加载失败';
   } finally {
     loading.value = false;
@@ -40,7 +41,7 @@ async function load() {
 async function randomPost() {
   try {
     const res = await articleApi.random();
-    if (res?.slug) router.push(`/article/${res.slug}`);
+    if (res?.slug) router.push(`/article/${encodeURIComponent(res.slug)}`);
   } catch { /* handled */ }
 }
 

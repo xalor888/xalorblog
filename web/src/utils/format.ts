@@ -26,6 +26,27 @@ export function splitBrandName(input: string): { script: string; rest: string } 
   return { script: '', rest: input };
 }
 
+export function isCanceledError(err: unknown): boolean {
+  return Boolean(err && typeof err === 'object' && (err as { canceled?: boolean }).canceled);
+}
+
+export function formatRejectedSettings(rejected: unknown): string {
+  if (!Array.isArray(rejected) || !rejected.length) return '';
+  return rejected
+    .map((item) => {
+      if (typeof item === 'string') return item;
+      if (item && typeof item === 'object') {
+        const rec = item as { key?: unknown; reason?: unknown };
+        const key = String(rec.key || '').trim();
+        const reason = String(rec.reason || '').trim();
+        return reason ? `${key}（${reason}）` : key;
+      }
+      return '';
+    })
+    .filter(Boolean)
+    .join('、');
+}
+
 export function setPageMeta(title: string, description?: string): void {
   if (typeof document === 'undefined') return;
   document.title = title;

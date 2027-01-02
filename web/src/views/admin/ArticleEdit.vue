@@ -5,7 +5,10 @@ import { Save, Upload, ArrowLeft } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { articleApi, categoryApi, draftApi, tagApi, uploadApi } from '@/api';
 import { adminHref } from '@/utils/adminPath';
+import { isCanceledError, safeCover } from '@/utils/format';
 import CodeMirrorEditor from '@/components/admin/CodeMirrorEditor.vue';
+import XSkeleton from '@/components/ui/XSkeleton.vue';
+import XErrorState from '@/components/ui/XErrorState.vue';
 import { renderMarkdown } from '@/utils/markdown';
 
 const route = useRoute();
@@ -28,25 +31,35 @@ const tags = ref<Array<Record<string, unknown>>>([]);
 const previewMode = ref(false);
 const previewHtml = ref('');
 const saving = ref(false);
+const loading = ref(true);
+const error = ref('');
 
 async function togglePreview() {
   previewMode.value = !previewMode.value;
   if (previewMode.value) {
-    previewHtml.value = (await renderMarkdown(content.value)).html;
+    try {
+      previewHtml.value = (await renderMarkdown(content.value)).html;
+    } catch {
+      toast.error('预览渲染失败');
+    }
   }
 }
 
 async function onUpload(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0];
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
   if (!file) return;
   try {
     const res = await uploadApi.upload(file);
     cover.value = res.url;
     toast.success('封面已上传');
-  } catch { /* handled */ }
+  } catch { /* handled */ } finally {
+    input.value = '';
+  }
 }
 
 async function save() {
+  if (saving.value) return;
   if (!title.value.trim() || !content.value.trim()) {
     toast.warning('标题与正文不能为空');
     return;
@@ -74,29 +87,42 @@ async function save() {
       toast.success('已创建');
       router.replace(adminHref(`articles/${res.id}`));
     }
-  } finally {
+  } catch { /* handled */ } finally {
     saving.value = false;
   }
 }
 
-onMounted(async () => {
-  const [cats, tgs] = await Promise.all([categoryApi.list().catch(() => []), tagApi.list().catch(() => [])]);
-  categories.value = cats;
-  tags.value = tgs;
-  if (isEdit.value) {
-    const d = await articleApi.adminDetail(articleId.value);
-    title.value = String(d.title || '');
-    slug.value = String(d.slug || '');
-    summary.value = String(d.summary || '');
-    cover.value = String(d.cover || '');
-    content.value = String(d.content || '');
-    status.value = d.status === 'published' ? 'published' : 'draft';
-    isTop.value = Boolean(d.is_top);
-    allowComment.value = d.allow_comment !== false;
-    categoryId.value = d.category_id ? Number(d.category_id) : '';
-    selectedTagIds.value = Array.isArray(d.tags) ? (d.tags as Array<{ id: number }>).map((t) => Number(t.id)) : [];
+async function load() {
+  loading.value = true;
+  error.value = '';
+  try {
+    const [cats, tgs] = await Promise.all([categoryApi.list().catch(() => []), tagApi.list().catch(() => [])]);
+    categories.value = Array.isArray(cats) ? cats : [];
+    tags.value = Array.isArray(tgs) ? tgs : [];
+    if (isEdit.value) {
+      const d = await articleApi.adminDetail(articleId.value);
+      title.value = String(d.title || '');
+      slug.value = String(d.slug || '');
+      summary.value = String(d.summary || '');
+      cover.value = String(d.cover || '');
+      content.value = String(d.content || '');
+      status.value = d.status === 'published' ? 'published' : 'draft';
+      isTop.value = Boolean(d.is_top);
+      allowComment.value = d.allow_comment !== false;
+      categoryId.value = d.category_id ? Number(d.category_id) : '';
+      selectedTagIds.value = Array.isArray(d.tags)
+        ? (d.tags as Array<number | { id: number }>).map((t) => (typeof t === 'number' ? t : Number(t.id))).filter((n) => Number.isFinite(n) && n > 0)
+        : [];
+    }
+  } catch (e) {
+    if (isCanceledError(e)) return;
+    error.value = (e as Error).message || '文章加载失败';
+  } finally {
+    loading.value = false;
   }
-});
+}
+
+onMounted(load);
 </script>
 
 <template>
@@ -109,7 +135,7 @@ onMounted(async () => {
         <h1 class="font-display text-2xl font-normal">{{ isEdit ? '编辑文章' : '新建文章' }}</h1>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div v-if="!loading && !error" class="flex items-center gap-2">
         <button type="button" class="btn-ghost" @click="togglePreview">{{ previewMode ? '回到编辑' : '预览' }}</button>
         <button type="button" class="btn-ink" :disabled="saving" @click="save">
           <Save class="w-4 h-4" /> {{ saving ? '保存中…' : '保存' }}
@@ -117,45 +143,53 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="grid lg:grid-cols-12 gap-6">
+    <XSkeleton v-if="loading" :rows="6" height="60px" />
+    <XErrorState v-else-if="error" :message="error" @retry="load" />
+    <div v-else class="grid lg:grid-cols-12 gap-6">
       <div class="lg:col-span-8 space-y-4">
-        <input v-model="title" type="text" class="field-input !text-xl font-display" placeholder="文章标题" />
+        <input v-model="title" type="text" class="field-input !text-xl font-display" placeholder="文章标题" aria-label="文章标题" />
         <div v-if="previewMode" class="prose-article p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] min-h-[420px]" v-html="previewHtml" />
         <CodeMirrorEditor v-else v-model="content" min-height="460px" />
       </div>
 
       <div class="lg:col-span-4 space-y-4 p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] h-fit">
         <div>
-          <label class="field-label">状态</label>
-          <select v-model="status" class="field-select">
+          <label class="field-label" for="art-status">状态</label>
+          <select id="art-status" v-model="status" class="field-select">
             <option value="draft">草稿</option>
             <option value="published">已发布</option>
           </select>
         </div>
         <div>
-          <label class="field-label">URL Slug（可选）</label>
-          <input v-model="slug" type="text" class="field-input font-mono text-xs" placeholder="my-article" />
+          <label class="field-label" for="art-slug">URL Slug（可选）</label>
+          <input id="art-slug" v-model="slug" type="text" class="field-input font-mono text-xs" placeholder="my-article" />
         </div>
         <div>
-          <label class="field-label">分类</label>
-          <select v-model="categoryId" class="field-select">
+          <label class="field-label" for="art-cat">分类</label>
+          <select id="art-cat" v-model="categoryId" class="field-select">
             <option value="">未分类</option>
             <option v-for="c in categories" :key="String(c.id)" :value="Number(c.id)">{{ c.name }}</option>
           </select>
         </div>
         <div>
-          <label class="field-label">封面图 URL</label>
+          <label class="field-label" for="art-cover">封面图 URL</label>
           <div class="flex gap-2">
-            <input v-model="cover" type="text" class="field-input flex-1 text-xs" placeholder="/uploads/..." />
-            <label class="btn-ghost !px-3 cursor-pointer shrink-0">
+            <input id="art-cover" v-model="cover" type="text" class="field-input flex-1 text-xs" placeholder="/uploads/..." />
+            <label class="btn-ghost !px-3 cursor-pointer shrink-0" title="上传封面">
               <Upload class="w-4 h-4" />
               <input type="file" accept="image/*" class="hidden" @change="onUpload" />
             </label>
           </div>
+          <img
+            v-if="safeCover(cover)"
+            :src="safeCover(cover)"
+            alt="封面预览"
+            class="mt-2 w-full h-28 object-cover rounded-[var(--r-sm)] bg-[var(--paper-wash)]"
+          />
         </div>
         <div>
-          <label class="field-label">摘要</label>
-          <textarea v-model="summary" rows="3" class="field-textarea text-sm" />
+          <label class="field-label" for="art-summary">摘要</label>
+          <textarea id="art-summary" v-model="summary" rows="3" class="field-textarea text-sm" />
         </div>
         <div v-if="tags.length">
           <label class="field-label">标签</label>

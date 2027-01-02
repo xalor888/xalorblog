@@ -11,6 +11,8 @@ const props = defineProps<{
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const crisp = ref(prefersReducedMotion());
 let cancelPaint: (() => void) | null = null;
+let readyTimer: ReturnType<typeof setTimeout> | null = null;
+let disposed = false;
 
 onMounted(async () => {
   if (prefersReducedMotion() || !canvasRef.value) {
@@ -18,14 +20,20 @@ onMounted(async () => {
     return;
   }
   const { renderOilPainting } = await import('@/motion/oilPainter');
+  if (disposed || !canvasRef.value) return;
   cancelPaint = renderOilPainting(canvasRef.value, props.src, {
     onReady: () => {
-      setTimeout(() => { crisp.value = true; }, 220);
+      if (disposed) return;
+      readyTimer = setTimeout(() => { crisp.value = true; }, 220);
     },
   });
 });
 
-onBeforeUnmount(() => cancelPaint?.());
+onBeforeUnmount(() => {
+  disposed = true;
+  if (readyTimer) clearTimeout(readyTimer);
+  cancelPaint?.();
+});
 </script>
 
 <template>

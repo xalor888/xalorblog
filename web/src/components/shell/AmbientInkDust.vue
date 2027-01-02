@@ -5,6 +5,7 @@ import { prefersReducedMotion } from '@/motion/lenis';
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 let rafId = 0;
 let resizeHandler: (() => void) | null = null;
+let visHandler: (() => void) | null = null;
 
 onMounted(() => {
   if (prefersReducedMotion()) return;
@@ -30,6 +31,10 @@ onMounted(() => {
   }));
 
   const tick = () => {
+    if (document.hidden) {
+      rafId = 0;
+      return;
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const dark = document.documentElement.dataset.theme === 'dark';
     for (const p of particles) {
@@ -45,12 +50,23 @@ onMounted(() => {
     }
     rafId = requestAnimationFrame(tick);
   };
-  rafId = requestAnimationFrame(tick);
+
+  visHandler = () => {
+    if (document.hidden) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else if (!rafId) {
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+  document.addEventListener('visibilitychange', visHandler);
+  if (!document.hidden) rafId = requestAnimationFrame(tick);
 });
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(rafId);
   if (resizeHandler) window.removeEventListener('resize', resizeHandler);
+  if (visHandler) document.removeEventListener('visibilitychange', visHandler);
 });
 </script>
 

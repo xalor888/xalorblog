@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { Eye, Clock } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { articleApi } from '@/api';
 import { renderMarkdown, type TocItem } from '@/utils/markdown';
-import { estimateReadingStats, formatShortDate, setPageMeta } from '@/utils/format';
+import { estimateReadingStats, formatShortDate, isCanceledError, setPageMeta } from '@/utils/format';
 import { isBookmarked, recordHistory, toggleBookmark } from '@/utils/localStorageSets';
 import { readingFontSize, readingWidth } from '@/utils/readingPrefs';
 import ArticleToc from '@/components/article/ArticleToc.vue';
@@ -31,6 +31,7 @@ const bookmarked = ref(false);
 const lightboxOpen = ref(false);
 const lightboxSrc = ref('');
 const progress = ref(0);
+let reqId = 0;
 
 const readStats = computed(() => estimateReadingStats(String(article.value?.content || '')));
 const proseClass = computed(() => [
@@ -63,13 +64,22 @@ function onProseClick(e: MouseEvent) {
 async function load() {
   const slug = String(route.params.slug || '');
   if (!slug) return;
+  const currentReq = ++reqId;
   loading.value = true;
   error.value = '';
+  article.value = null;
+  html.value = '';
+  toc.value = [];
+  neighbors.value = { prev: null, next: null };
+  related.value = [];
+  progress.value = 0;
   try {
     const data = await articleApi.detail(slug);
+    if (currentReq !== reqId) return;
     article.value = data;
     setPageMeta(`${String(data.title || '')} · Xalor的小站`, String(data.summary || ''));
     const rendered = await renderMarkdown(String(data.content || ''));
+    if (currentReq !== reqId) return;
     html.value = rendered.html;
     toc.value = rendered.toc;
     bookmarked.value = isBookmarked(slug);
@@ -86,13 +96,17 @@ async function load() {
         articleApi.neighbors(id).catch(() => ({ prev: null, next: null })),
         articleApi.related(id).catch(() => []),
       ]);
+      if (currentReq !== reqId) return;
       neighbors.value = nb;
       related.value = Array.isArray(rel) ? rel : [];
     }
+    await nextTick();
+    onScroll();
   } catch (e) {
+    if (currentReq !== reqId || isCanceledError(e)) return;
     error.value = (e as Error).message || '文章加载失败';
   } finally {
-    loading.value = false;
+    if (currentReq === reqId) loading.value = false;
   }
 }
 

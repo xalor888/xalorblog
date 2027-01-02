@@ -4,6 +4,7 @@ import { Plus, Trash2, Edit3 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { projectApi } from '@/api';
 import { askConfirm } from '@/utils/confirm';
+import { isCanceledError } from '@/utils/format';
 import XDialog from '@/components/ui/XDialog.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
@@ -12,6 +13,7 @@ const items = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(true);
 const error = ref('');
 const open = ref(false);
+const saving = ref(false);
 const editingId = ref<number | null>(null);
 
 const form = ref({
@@ -35,6 +37,7 @@ async function load() {
     const res = await projectApi.adminList();
     items.value = Array.isArray(res) ? res : [];
   } catch (e) {
+    if (isCanceledError(e)) return;
     error.value = (e as Error).message || '项目列表加载失败';
   } finally {
     loading.value = false;
@@ -66,27 +69,35 @@ function openEdit(row: Record<string, unknown>) {
 }
 
 async function save() {
+  if (saving.value) return;
   if (!form.value.title.trim()) {
     toast.warning('请填写项目名称');
     return;
   }
+  saving.value = true;
   const payload = {
     ...form.value,
     tech_stack: form.value.tech_stack.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
     highlights: form.value.highlights.split('\n').map((s) => s.trim()).filter(Boolean),
   };
-  if (editingId.value) await projectApi.update(editingId.value, payload);
-  else await projectApi.create(payload);
-  toast.success('已保存');
-  open.value = false;
-  await load();
+  try {
+    if (editingId.value) await projectApi.update(editingId.value, payload);
+    else await projectApi.create(payload);
+    toast.success('已保存');
+    open.value = false;
+    await load();
+  } catch { /* handled */ } finally {
+    saving.value = false;
+  }
 }
 
 async function remove(id: number) {
   if (!(await askConfirm({ title: '删除项目', message: '确认删除该项目展示位？前台舞台将同步移除。', destructive: true }))) return;
-  await projectApi.remove(id);
-  toast.success('已删除');
-  await load();
+  try {
+    await projectApi.remove(id);
+    toast.success('已删除');
+    await load();
+  } catch { /* handled */ }
 }
 
 onMounted(load);
@@ -144,7 +155,7 @@ onMounted(load);
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="btn-ghost" @click="open = false">取消</button>
-          <button type="submit" class="btn-ink">保存</button>
+          <button type="submit" class="btn-ink" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
         </div>
       </form>
     </XDialog>

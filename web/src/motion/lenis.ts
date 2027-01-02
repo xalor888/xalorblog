@@ -3,6 +3,7 @@ import type Lenis from 'lenis';
 
 let instance: Lenis | null = null;
 let rafId = 0;
+let mountGen = 0;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined') return false;
@@ -12,8 +13,10 @@ export function prefersReducedMotion(): boolean {
 export async function mountLenis(onScroll?: (scrollY: number) => void): Promise<Lenis | null> {
   if (typeof window === 'undefined' || prefersReducedMotion()) return null;
   if (instance) return instance;
+  const gen = ++mountGen;
 
   const { default: LenisCtor } = await import('lenis');
+  if (gen !== mountGen) return null;
   const lenis = new LenisCtor({
     lerp: 0.09,
     smoothWheel: true,
@@ -53,6 +56,7 @@ export function scrollToTarget(target: string | number | HTMLElement): void {
 }
 
 export function destroyLenis(): void {
+  mountGen += 1;
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = 0;
