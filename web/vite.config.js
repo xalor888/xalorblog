@@ -43,6 +43,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           headers: proxyHeaders,
         },
+        '/share': {
+          target: API_PROXY_TARGET,
+          changeOrigin: true,
+          headers: proxyHeaders,
+        },
       },
     },
     preview: {
@@ -54,6 +59,11 @@ export default defineConfig(({ mode }) => {
           headers: proxyHeaders,
         },
         '/uploads': {
+          target: API_PROXY_TARGET,
+          changeOrigin: true,
+          headers: proxyHeaders,
+        },
+        '/share': {
           target: API_PROXY_TARGET,
           changeOrigin: true,
           headers: proxyHeaders,

@@ -71,6 +71,20 @@
         proxy_set_header Connection "";
     }
 
+    # 文章分享页（服务端渲染 OG 元信息）：根路径 /share/:slug 反代给后端。
+    # 用 ^~ 前缀匹配，优先于后面的 `location /` 静态兜底；不额外 add_header，
+    # 以便继承 server 级的 CSP / X-Frame-Options 等安全头。
+    location ^~ /share/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header Forwarded "";
+        proxy_set_header Connection "";
+    }
+
     # 列表缩略图：由 nginx 直接读盘，不经过 Node。
     #
     # 手记列表的封面只渲染 38–40px，原图动辄 840KB；`server/scripts/make-thumbs.js`

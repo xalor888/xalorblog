@@ -16,6 +16,15 @@ function escapeXml(s: string): string {
     .replace(/'/g, '&apos;');
 }
 
+/** 输出 RFC 822 时间（RSS 2.0 的 pubDate 要求）；无法解析时返回空串 */
+function rssDate(input: unknown): string {
+  if (!input) return '';
+  const d = input instanceof Date
+    ? input
+    : new Date(String(input).includes('T') ? String(input) : String(input).replace(' ', 'T'));
+  return Number.isNaN(d.getTime()) ? '' : d.toUTCString();
+}
+
 function isHomeHost(req: FastifyRequest): boolean {
   if (!env.homeSiteHost) return false;
   const host = String(req.headers.host || '').split(':')[0].toLowerCase();
@@ -109,8 +118,9 @@ export const feedRoutes: FastifyPluginAsync = async (app) => {
       for (const r of rows) {
         const s = noteSummary(r);
         const link = `${base}/#/notes/${r.id}`;
+        const pub = rssDate(r.published_at || r.created_at);
         items.push(
-          `<item><title>${escapeXml(s.excerpt.slice(0, 40) || `手记 #${r.id}`)}</title><link>${escapeXml(link)}</link><guid>${escapeXml(link)}</guid><description>${escapeXml(s.excerpt)}</description></item>`,
+          `<item><title>${escapeXml(s.excerpt.slice(0, 40) || `手记 #${r.id}`)}</title><link>${escapeXml(link)}</link><guid>${escapeXml(link)}</guid>${pub ? `<pubDate>${escapeXml(pub)}</pubDate>` : ''}<description>${escapeXml(s.excerpt)}</description></item>`,
         );
       }
     } else {
@@ -123,15 +133,16 @@ export const feedRoutes: FastifyPluginAsync = async (app) => {
       for (const r of rows) {
         const link = `${base}/#/article/${encodeURIComponent(r.slug)}`;
         const desc = full ? plainText(r.content) : r.summary || plainText(r.content).slice(0, 200);
+        const pub = rssDate(r.published_at || r.created_at);
         items.push(
-          `<item><title>${escapeXml(r.title)}</title><link>${escapeXml(link)}</link><guid>${escapeXml(link)}</guid><description>${escapeXml(desc)}</description></item>`,
+          `<item><title>${escapeXml(r.title)}</title><link>${escapeXml(link)}</link><guid>${escapeXml(link)}</guid>${pub ? `<pubDate>${escapeXml(pub)}</pubDate>` : ''}<description>${escapeXml(desc)}</description></item>`,
         );
       }
     }
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>${escapeXml(
       home ? `${siteName} · 手记` : siteName,
-    )}</title><link>${escapeXml(base)}</link><description>${escapeXml(siteDesc)}</description>${items.join('')}</channel></rss>`;
+    )}</title><link>${escapeXml(base)}</link><description>${escapeXml(siteDesc)}</description><language>zh-CN</language><lastBuildDate>${new Date().toUTCString()}</lastBuildDate>${items.join('')}</channel></rss>`;
     reply.header('Content-Type', 'application/rss+xml; charset=utf-8');
     reply.header('Cache-Control', 'public, max-age=1800');
     reply.header('Vary', 'Host');

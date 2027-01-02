@@ -225,6 +225,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   // 根路径 sitemap / rss 便捷访问
   await app.register(feedRoutes);
 
+  // 根路径分享页 /share/:slug：服务端渲染 OG 元信息，供社交平台抓取（nginx 把 /share/ 反代到后端）
+  await app.register(shareRoutes);
+
   // 统一 404（与 403 同形，防接口探测）
   app.setNotFoundHandler(async (req, reply) => {
     reply.header('Cache-Control', 'no-store');

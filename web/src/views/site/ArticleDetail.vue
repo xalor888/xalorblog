@@ -135,9 +135,13 @@ function onBookmark() {
 }
 
 async function onShare() {
+  const slug = String(article.value?.slug || route.params.slug || '');
+  // 复制服务端渲染的分享页地址：带完整 OG 标题/摘要/封面，社交平台抓取能出卡片；
+  // 直接复制带 # 的 SPA 地址时，抓取器只能看到站点首页的通用 meta。
+  const shareUrl = slug ? `${window.location.origin}/share/${encodeURIComponent(slug)}` : window.location.href;
   try {
-    await navigator.clipboard.writeText(window.location.href);
-    toast.success('文章链接已复制');
+    await navigator.clipboard.writeText(shareUrl);
+    toast.success('分享链接已复制');
   } catch {
     toast.error('复制失败');
   }
