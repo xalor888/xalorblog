@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useThemeStore } from '@/stores/theme';
 import { prefersReducedMotion } from '@/motion/lenis';
-import AlluraSignature from '@/components/editorial/AlluraSignature.vue';
+import PenSignature from '@/components/editorial/PenSignature.vue';
 import type { IntroSmokeHandle } from '@/motion/introSmoke';
 
 const emit = defineEmits<{
@@ -126,9 +126,9 @@ onBeforeUnmount(() => {
         class="relative z-10 pointer-events-none px-6"
         :style="signatureStyle"
       >
-        <AlluraSignature
+        <PenSignature
           :progress="writeProgress"
-          width-class="w-[240px] sm:w-[370px] md:w-[420px]"
+          width-class="w-[250px] sm:w-[340px] md:w-[390px]"
         />
       </div>
       <button
