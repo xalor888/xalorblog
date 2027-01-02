@@ -29,6 +29,23 @@
 #     return 444;
 # }
 # ──────────────────────────────────────────────────────────────────────────
+    # AI 流式接口（SSE）：关闭代理缓冲与缓存，延长读超时，保证前台 AskAiDialog
+    # 与后台 AiStudio 能逐 token 实时输出。
+    location ^~ /api/ai/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header Forwarded "";
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+
     # 若修改 API_PREFIX，请同步修改此 location。
     location ^~ /api/ {
         proxy_pass http://127.0.0.1:3000;
