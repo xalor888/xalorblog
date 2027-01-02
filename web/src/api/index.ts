@@ -164,7 +164,7 @@ export const uploadApi = {
     fd.append('file', file);
     return adminReq<{ url: string; name: string }>('post', '/upload', fd);
   },
-  list: () => adminReq<Array<{ name: string; url: string; size: number; mtime: string }>>('get', '/uploads/list'),
+  list: () => adminReq<Array<{ name: string; rel?: string; url: string; size: number; mtime: string; subdir?: string }>>('get', '/uploads/list'),
   remove: (name: string) => adminReq('delete', `/uploads/${name.split('/').map(encodeURIComponent).join('/')}`),
   cleanupOrphans: () => adminReq<{ removed: number }>('post', '/uploads/cleanup-orphans'),
 };

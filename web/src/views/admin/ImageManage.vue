@@ -9,7 +9,7 @@ import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
 import XEmptyState from '@/components/ui/XEmptyState.vue';
 
-const items = ref<Array<{ name: string; url: string; size: number; mtime: string }>>([]);
+const items = ref<Array<{ name: string; rel?: string; url: string; size: number; mtime: string; subdir?: string }>>([]);
 const loading = ref(true);
 const error = ref('');
 
@@ -49,10 +49,11 @@ async function copyUrl(url: string) {
   }
 }
 
-async function remove(name: string) {
-  if (!(await askConfirm({ title: '删除图片', message: `确认删除 ${name}？已引用它的页面将无法显示该图。`, destructive: true }))) return;
+async function remove(img: { name: string; rel?: string }) {
+  const target = img.rel || img.name;
+  if (!(await askConfirm({ title: '删除图片', message: `确认删除 ${target}？已引用它的页面将无法显示该图。`, destructive: true }))) return;
   try {
-    await uploadApi.remove(name);
+    await uploadApi.remove(target);
     toast.success('已删除');
     await load();
   } catch { /* handled */ }
@@ -86,15 +87,15 @@ onMounted(load);
     <XErrorState v-else-if="error" :message="error" @retry="load" />
     <XEmptyState v-else-if="!items.length" title="媒体库还是空的" description="点击右上角上传图片，或在编辑器中直接插入。" />
     <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-      <div v-for="img in items" :key="img.name" class="rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] overflow-hidden flex flex-col">
+      <div v-for="img in items" :key="img.rel || img.url" class="rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] overflow-hidden flex flex-col">
         <div class="aspect-square bg-[var(--paper-wash)] overflow-hidden">
-          <img :src="img.url" :alt="img.name" class="w-full h-full object-cover" loading="lazy" />
+          <img :src="img.url" :alt="img.rel || img.name" class="w-full h-full object-cover" loading="lazy" />
         </div>
         <div class="p-2.5 flex items-center justify-between gap-2 text-xs">
-          <span class="truncate text-[var(--ink-muted)] font-data">{{ img.name }}</span>
+          <span class="truncate text-[var(--ink-muted)] font-data" :title="img.rel || img.name">{{ img.rel || img.name }}</span>
           <div class="flex items-center gap-1 shrink-0">
             <button type="button" class="p-1.5 rounded hover:bg-[var(--paper-wash)] bg-transparent border-0 cursor-pointer" aria-label="复制图片地址" title="复制地址" @click="copyUrl(img.url)"><Copy class="w-3.5 h-3.5" /></button>
-            <button type="button" class="p-1.5 rounded hover:bg-[var(--danger-soft)] text-[var(--danger)] bg-transparent border-0 cursor-pointer" aria-label="删除图片" title="删除" @click="remove(img.name)"><Trash2 class="w-3.5 h-3.5" /></button>
+            <button type="button" class="p-1.5 rounded hover:bg-[var(--danger-soft)] text-[var(--danger)] bg-transparent border-0 cursor-pointer" aria-label="删除图片" title="删除" @click="remove(img)"><Trash2 class="w-3.5 h-3.5" /></button>
           </div>
         </div>
       </div>
