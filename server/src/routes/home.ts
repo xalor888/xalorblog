@@ -6,7 +6,7 @@ import { getAllSettings } from '../services/settings.js';
 import { plainText } from '../services/sanitize.js';
 import { noteSummary } from '../services/notes.js';
 import { serializeProject } from '../services/projects.js';
-import { calcRunningDays } from '../services/datetime.js';
+import { calcRunningDays, localDateTimeStr } from '../services/datetime.js';
 import { logger } from '../logger.js';
 
 let summaryCache: Record<string, unknown> | null = null;
@@ -101,7 +101,8 @@ export const homeRoutes: FastifyPluginAsync = async (app) => {
           .limit(8),
       ]);
 
-      const siteName = String(settings.site_name || 'Xalor');
+      const siteName = String(settings.site_name || 'Xalor的小站');
+      const authorName = siteName.replace(/的小站$/, '').trim() || 'Xalor';
       const siteDesc = String(settings.site_desc || '');
       const avatar = String(settings.avatar || '/logo-256.webp');
       const announcement = String(settings.announcement || '');
@@ -128,6 +129,15 @@ export const homeRoutes: FastifyPluginAsync = async (app) => {
       const linkCount = Number(approvedLinkCntRows[0]?.cnt || 0);
       const totalViews = Number(visitAggRows[0]?.total_pv || 0);
 
+      const rawTagline = String(settings.card_tagline || settings.home_hero_role || '').trim();
+      const cardTagline = !rawTagline || rawTagline === 'Independent Builder · Writer' ? '学生开发者' : rawTagline;
+      const rawLocation = String(settings.card_location || '').trim();
+      const cardLocation = rawLocation === 'UTC+8' ? '' : rawLocation;
+      const rawGreeting = String(settings.home_hero_greeting || '').trim();
+      const heroGreeting = !rawGreeting || rawGreeting === "Hi, I'm" ? '你好，我是' : rawGreeting;
+      const rawMotto = String(settings.card_motto || '').trim();
+      const cardMotto = !rawMotto || rawMotto === 'Ancora imparo.' ? '' : rawMotto;
+
       const recentArticles = postRows.map((p) => ({
         id: p.id,
         title: p.title,
@@ -136,20 +146,20 @@ export const homeRoutes: FastifyPluginAsync = async (app) => {
         cover: p.cover || '',
         views: Number(p.views || 0),
         category_name: p.category_name || '',
-        published_at: p.published_at ? String(p.published_at) : null,
+        published_at: p.published_at instanceof Date ? localDateTimeStr(p.published_at) : (p.published_at ? String(p.published_at) : null),
       }));
 
       const summary = {
         // 新版 HomeSummaryData (web/src/api/homePublic.ts)
         profile: {
           site_name: siteName,
-          author_name: siteName,
+          author_name: authorName,
           author_avatar: avatar,
           author_bio: aboutExcerpt,
           home_tagline: String(settings.home_hero_quote || siteDesc || ''),
           home_hero_image: String(settings.home_hero_image || ''),
-          home_card_role: String(settings.card_tagline || settings.home_hero_role || 'Independent Builder · Writer'),
-          home_card_location: String(settings.card_location || 'UTC+8'),
+          home_card_role: cardTagline,
+          home_card_location: cardLocation,
           home_email: socialEmail,
           social_github: socialGithub,
           social_weibo: socialWeibo,
@@ -172,18 +182,18 @@ export const homeRoutes: FastifyPluginAsync = async (app) => {
         icp,
         home_site_url: homeSiteUrl,
         hero: {
-          greeting: String(settings.home_hero_greeting || "Hi, I'm"),
+          greeting: heroGreeting,
           role: String(settings.home_hero_role || ''),
           quote: String(settings.home_hero_quote || ''),
           status: heroStatus,
           image: String(settings.home_hero_image || ''),
         },
         card: {
-          tagline: String(settings.card_tagline || 'Independent Builder · Writer'),
-          location: String(settings.card_location || 'UTC+8'),
+          tagline: cardTagline,
+          location: cardLocation,
           email: socialEmail,
           url: homeSiteUrl || blogSiteUrl || 'https://xalor.cn',
-          motto: String(settings.card_motto || 'Ancora imparo.'),
+          motto: cardMotto,
         },
         since_date: sinceDate,
         running_days: runningDays,

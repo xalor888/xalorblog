@@ -141,7 +141,8 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
       const rows = await fetchPublishedArchiveRows();
       const grouped = new Map<string, ArchiveArticleRow[]>();
       for (const r of rows) {
-        const year = String(r.published_at || r.created_at || '').slice(0, 4) || '未标注';
+        const ts = r.published_at || r.created_at;
+        const year = ts instanceof Date ? String(ts.getFullYear()) : (String(ts || '').match(/\b(19|20)\d{2}\b/)?.[0] || '未标注');
         const list = grouped.get(year) || [];
         list.push(r);
         grouped.set(year, list);

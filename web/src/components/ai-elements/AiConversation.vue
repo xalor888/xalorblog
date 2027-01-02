@@ -13,8 +13,8 @@ const props = withDefaults(
     isEmpty?: boolean;
   }>(),
   {
-    emptyTitle: '有什么可以帮你的？',
-    emptyDescription: '支持引用站内文章、显示思考链与流式输出。',
+    emptyTitle: '想问点什么？',
+    emptyDescription: '',
     isEmpty: false,
   },
 );

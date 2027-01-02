@@ -47,18 +47,29 @@ const avatarSrc = computed(() => {
   if (!configured || configured === '/logo-256.webp') return '/logo.png';
   return configured;
 });
-const authorName = computed(() => String(profile.value.author_name || profile.value.site_name || 'Xalor'));
+const authorName = computed(() => {
+  const raw = String(profile.value.author_name || profile.value.site_name || 'Xalor').trim();
+  return raw.replace(/的小站$/, '').trim() || 'Xalor';
+});
+const locationLabel = computed(() => {
+  const loc = String(profile.value.home_card_location || '').trim();
+  return loc && loc !== 'UTC+8' ? loc : '';
+});
+const brokenAvatars = ref<Record<string, boolean>>({});
+function markAvatarBroken(id: string | number) {
+  brokenAvatars.value = { ...brokenAvatars.value, [String(id)]: true };
+}
 const githubUrl = computed(() => safeHttpUrl(profile.value.social_github));
 
 const chapters = [
   { id: 'sec-hero', label: '序言' },
   { id: 'sec-about', label: '关于' },
-  { id: 'sec-portal', label: '书桌' },
-  { id: 'sec-projects', label: '造物' },
-  { id: 'sec-notes', label: '近况' },
+  { id: 'sec-portal', label: '近况' },
+  { id: 'sec-projects', label: '项目' },
+  { id: 'sec-notes', label: '手记' },
 ];
 
-const orbitLabels = ['手记', '技术博客', '全栈工程', '摄影光影', '交互实验', '朋友'];
+const orbitLabels = ['手记', '博客', '代码', '光影', '小实验', '朋友'];
 
 onMounted(async () => {
   if (bandRef.value) {
@@ -87,14 +98,14 @@ onBeforeUnmount(() => {
       <div class="grid lg:grid-cols-12 gap-7 lg:gap-12 items-end mb-7 sm:mb-10">
         <div class="lg:col-span-8">
           <h1 class="hero-display">
-            <HeadlineLines :lines="['在纸墨与代码之间', '写下值得回看的作品。']" tag="span" :active="heroReady" />
+            <HeadlineLines :lines="['写点代码，', '记点日常。']" tag="span" :active="heroReady" />
           </h1>
         </div>
 
         <div class="lg:col-span-4 space-y-4 lg:pb-2">
           <p class="font-editorial text-[0.95rem] sm:text-base leading-relaxed text-[var(--ink-soft)] m-0">
-            我是 {{ authorName }}，持续打磨值得停留的
-            <SlotWordPill :words="['工具', '文字', '界面', '实验']" />。
+            我是 {{ authorName }}，平时折腾
+            <SlotWordPill :words="['前端', '工具', '文字', '小实验']" />。
           </p>
           <nav class="flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.82rem] font-data text-[var(--ink-soft)]" aria-label="快捷入口">
             <a :href="blogUrl" class="inline-flex items-center gap-0.5 py-1.5 hover:text-[var(--seal)] no-underline transition-colors" rel="noopener">
@@ -129,14 +140,14 @@ onBeforeUnmount(() => {
               <img :src="avatarSrc" :alt="authorName" class="w-full h-full object-cover object-top" loading="lazy" />
             </div>
             <figcaption class="mt-3 text-xs font-data text-[var(--ink-muted)]">
-              {{ authorName }} · {{ profile.home_card_location || 'Shanghai' }}
+              {{ authorName }}<template v-if="locationLabel"> · {{ locationLabel }}</template>
             </figcaption>
           </figure>
         </div>
 
         <div class="md:col-span-8 lg:col-span-9 space-y-12">
           <ScrubManifesto
-            text="时代在加速，工具却不必冰冷。删掉多余装饰，让结构与内容本身说话。"
+            text="删掉花哨装饰，把页面留给真正想记录的东西。"
           />
 
           <div
@@ -163,9 +174,9 @@ onBeforeUnmount(() => {
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
-                <OdometerNumber :value="stats.days || 0" />
+                <OdometerNumber :value="stats.days || 0" suffix="天" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">持续运行</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">已运行</div>
             </div>
           </div>
         </div>
@@ -207,7 +218,7 @@ onBeforeUnmount(() => {
                 </p>
               </router-link>
             </div>
-            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">暂无已发布手记。</p>
+            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">暂无手记。</p>
           </div>
 
           <div>
@@ -229,7 +240,7 @@ onBeforeUnmount(() => {
                 </p>
               </a>
             </div>
-            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">暂无已发布文章。</p>
+            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">暂无文章。</p>
           </div>
         </div>
       </OrbitalPortal>
@@ -250,15 +261,12 @@ onBeforeUnmount(() => {
       />
       <div class="editorial-wide relative z-10">
         <div class="max-w-2xl mb-12 sm:mb-16">
-          <HeadlineLines :lines="['造物与实验']" tag="h2" class="section-heading !text-[var(--obsidian-ink)]" />
-          <p class="mt-4 text-base text-[var(--obsidian-soft)] m-0">
-            点按左侧目录切换作品。轻点背景，可见柔和像素涟漪。
-          </p>
+          <HeadlineLines :lines="['做过的小项目']" tag="h2" class="section-heading !text-[var(--obsidian-ink)]" />
         </div>
 
         <ProjectStage v-if="projects.length" :projects="projects" />
         <p v-else class="py-10 text-[var(--obsidian-soft)] text-sm m-0 border-t border-[var(--obsidian-rule)]">
-          代表项目展示位已在后台就绪，可在「项目展示」随时新增与排序。
+          暂无已公开的项目。
         </p>
       </div>
     </section>
@@ -274,9 +282,9 @@ onBeforeUnmount(() => {
             <router-link to="/notes" class="ink-link text-sm text-[var(--ink-soft)]">全部手记</router-link>
           </div>
           <div v-if="notes.length">
-            <NoteCard v-for="n in notes" :key="n.id" :note="n" />
+            <NoteCard v-for="n in notes" :key="n.id" :note="n" eager />
           </div>
-          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">暂时还没有发布新的手记。</p>
+          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">暂无手记。</p>
         </div>
 
         <div class="lg:col-span-5">
@@ -295,12 +303,13 @@ onBeforeUnmount(() => {
               >
                 <div class="flex items-center gap-3 min-w-0">
                   <img
-                    v-if="link.avatar"
+                    v-if="link.avatar && !brokenAvatars[String(link.id)]"
                     :src="link.avatar"
                     :alt="link.name"
                     referrerpolicy="no-referrer"
                     class="w-9 h-9 rounded-full object-cover bg-[var(--paper-wash)] shrink-0 ring-1 ring-[var(--rule)]"
                     loading="lazy"
+                    @error="markAvatarBroken(link.id)"
                   />
                   <span
                     v-else
@@ -322,7 +331,7 @@ onBeforeUnmount(() => {
               </a>
             </li>
           </ul>
-          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">友链正在整理中。</p>
+          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">暂无友链。</p>
         </div>
       </div>
 

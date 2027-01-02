@@ -121,11 +121,11 @@ onMounted(load);
           </div>
           <div>
             <label class="field-label" for="hs-tagline">名片职位 / 身份</label>
-            <input id="hs-tagline" v-model="form.card_tagline" class="field-input" placeholder="独立开发者 / 设计师" />
+            <input id="hs-tagline" v-model="form.card_tagline" class="field-input" placeholder="例如：学生开发者" />
           </div>
           <div>
-            <label class="field-label" for="hs-loc">所在城市 / 时区</label>
-            <input id="hs-loc" v-model="form.card_location" class="field-input" placeholder="Shanghai · UTC+8" />
+            <label class="field-label" for="hs-loc">所在城市 / 地区</label>
+            <input id="hs-loc" v-model="form.card_location" class="field-input" placeholder="例如：浙江" />
           </div>
           <div>
             <label class="field-label" for="hs-email">联系邮箱</label>

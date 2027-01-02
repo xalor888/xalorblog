@@ -18,7 +18,7 @@ function update() {
   if (!el) return;
   const rect = el.getBoundingClientRect();
   const vh = window.innerHeight || 800;
-  const raw = (vh * 0.85 - rect.top) / Math.max(180, rect.height + vh * 0.25);
+  const raw = (vh * 0.92 - rect.top) / Math.max(160, rect.height + vh * 0.12);
   progress.value = Math.max(0, Math.min(1, raw));
 }
 
@@ -47,7 +47,7 @@ onBeforeUnmount(() => {
       :key="i"
       class="transition-opacity duration-200"
       :style="{
-        opacity: progress >= i / Math.max(1, segments.length) ? 1 : 0.2,
+        opacity: progress >= i / Math.max(1, segments.length) ? 1 : 0.44,
       }"
     >
       {{ ch }}

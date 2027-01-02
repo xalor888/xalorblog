@@ -115,7 +115,7 @@ watch(() => props.articleId, () => {
         required
         maxlength="1800"
         class="field-textarea"
-        placeholder="写下你的想法…（Ctrl+Enter 直接提交）"
+        placeholder="写下评论（Ctrl+Enter 提交）"
         aria-label="评论内容"
         @keydown.ctrl.enter.prevent="onSubmit"
         @keydown.meta.enter.prevent="onSubmit"

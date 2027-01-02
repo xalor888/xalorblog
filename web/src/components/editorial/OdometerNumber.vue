@@ -13,6 +13,16 @@ let io: IntersectionObserver | null = null;
 
 const chars = computed(() => String(Math.max(0, Math.floor(props.value))).split(''));
 
+function checkVisible() {
+  const el = rootRef.value;
+  if (!el || active.value) return;
+  const r = el.getBoundingClientRect();
+  if (r.top < (window.innerHeight || 900) * 1.05) {
+    active.value = true;
+    io?.disconnect();
+  }
+}
+
 onMounted(() => {
   if (prefersReducedMotion()) {
     active.value = true;
@@ -25,12 +35,17 @@ onMounted(() => {
         io?.disconnect();
       }
     },
-    { threshold: 0.25 },
+    { threshold: 0.1, rootMargin: '100px 0px 100px 0px' },
   );
   if (rootRef.value) io.observe(rootRef.value);
+  checkVisible();
+  window.addEventListener('scroll', checkVisible, { passive: true });
 });
 
-onBeforeUnmount(() => io?.disconnect());
+onBeforeUnmount(() => {
+  io?.disconnect();
+  window.removeEventListener('scroll', checkVisible);
+});
 </script>
 
 <template>

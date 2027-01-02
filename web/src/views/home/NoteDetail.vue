@@ -46,7 +46,7 @@ async function onLike() {
   try {
     const res = await noteApi.like(String(note.value.id));
     note.value.likes = res.likes;
-    toast.success('已点亮');
+    toast.success('已赞');
   } catch { /* toast handled */ } finally {
     liking.value = false;
   }

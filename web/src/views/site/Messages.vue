@@ -74,7 +74,7 @@ onMounted(() => {
   <section class="editorial-container py-14 sm:py-20 max-w-3xl">
     <div class="pb-6 border-b border-[var(--rule-strong)]">
       <h1 class="section-heading">留言板</h1>
-      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">打个招呼、提个问题，或者留下任意一句话。</p>
+      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">打个招呼，或者留句话。</p>
     </div>
 
     <form class="mt-8 p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-4" @submit.prevent="submit">
@@ -89,7 +89,7 @@ onMounted(() => {
         required
         maxlength="1800"
         class="field-textarea"
-        placeholder="写点什么…（Ctrl+Enter 提交）"
+        placeholder="写点什么（Ctrl+Enter 提交）"
         aria-label="留言内容"
         @keydown.ctrl.enter.prevent="submit"
         @keydown.meta.enter.prevent="submit"

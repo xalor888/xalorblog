@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { tagApi } from '@/api';
 import { isCanceledError } from '@/utils/format';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
@@ -9,6 +9,10 @@ import XEmptyState from '@/components/ui/XEmptyState.vue';
 const tags = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(true);
 const error = ref('');
+
+const sortedTags = computed(() =>
+  [...tags.value].sort((a, b) => Number(b.article_count ?? b.count ?? 0) - Number(a.article_count ?? a.count ?? 0)),
+);
 
 async function load() {
   loading.value = true;
@@ -31,18 +35,18 @@ onMounted(load);
   <section class="editorial-container py-14 sm:py-20 max-w-3xl">
     <div class="pb-6 border-b border-[var(--rule-strong)]">
       <h1 class="section-heading">标签</h1>
-      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">按主题检索文章。</p>
     </div>
 
     <XSkeleton v-if="loading" :rows="3" height="54px" class="mt-6" />
     <XErrorState v-else-if="error" :message="error" class="mt-6" @retry="load" />
-    <XEmptyState v-else-if="!tags.length" title="还没有标签" description="为文章添加标签后会在这里汇总。" class="mt-6" />
+    <XEmptyState v-else-if="!tags.length" title="暂无标签" class="mt-6" />
     <div v-else class="mt-8 flex flex-wrap gap-3">
       <router-link
-        v-for="t in tags"
+        v-for="t in sortedTags"
         :key="String(t.id)"
         :to="`/articles?tag=${encodeURIComponent(String(t.slug))}`"
         class="inline-flex items-baseline gap-2 px-4 py-2 rounded-full border border-[var(--rule-strong)] bg-[var(--paper-raised)] text-[var(--ink)] hover:border-[var(--seal)] hover:text-[var(--seal)] transition-colors no-underline"
+        :class="Number(t.article_count ?? t.count ?? 0) === 0 ? 'opacity-55 hover:opacity-100' : ''"
       >
         <span class="font-display text-base">{{ t.name }}</span>
         <span class="font-data text-xs text-[var(--ink-muted)]">{{ t.article_count ?? t.count ?? 0 }}</span>

@@ -566,7 +566,7 @@ onMounted(load);
             <div class="flex items-center gap-2 text-sm font-medium text-[var(--ink-soft)]">
               <DatabaseBackup class="w-4 h-4 text-[var(--ink-muted)]" /> JSON 配置备份
             </div>
-            <p class="text-xs text-[var(--ink-muted)] m-0 leading-relaxed">导出当前全部站点配置与内容元数据，或从历史 JSON 恢复。</p>
+            <p class="text-xs text-[var(--ink-muted)] m-0 leading-relaxed">导出或恢复站点配置与元数据。</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <UiButton variant="default" size="sm" @click="exportBackup"><Download class="w-3.5 h-3.5" /> 导出备份</UiButton>
@@ -582,7 +582,7 @@ onMounted(load);
             <div class="flex items-center gap-2 text-sm font-medium text-[var(--ink-soft)]">
               <Mail class="w-4 h-4 text-[var(--ink-muted)]" /> SMTP 通知测试
             </div>
-            <p class="text-xs text-[var(--ink-muted)] m-0 leading-relaxed">向管理员邮箱发送一封测试邮件，检查评论与留言通知通道。</p>
+            <p class="text-xs text-[var(--ink-muted)] m-0 leading-relaxed">向管理员邮箱发一封测试邮件。</p>
           </div>
           <div>
             <UiButton variant="outline" size="sm" :disabled="testingMail" @click="testMail">

@@ -10,9 +10,14 @@ import XErrorState from '@/components/ui/XErrorState.vue';
 import XEmptyState from '@/components/ui/XEmptyState.vue';
 
 const links = ref<Array<Record<string, unknown>>>([]);
+const brokenAvatars = ref<Record<string, boolean>>({});
 const loading = ref(true);
 const error = ref('');
 const submitting = ref(false);
+
+function markBroken(id: unknown) {
+  brokenAvatars.value = { ...brokenAvatars.value, [String(id)]: true };
+}
 
 const name = ref('');
 const url = ref('');
@@ -74,7 +79,7 @@ onMounted(() => {
   <section class="editorial-container py-14 sm:py-20 max-w-4xl">
     <div class="pb-6 border-b border-[var(--rule-strong)]">
       <h1 class="section-heading">友链</h1>
-      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">一些常去串门、认真写东西的站点。</p>
+      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">常去逛的站点。</p>
     </div>
 
     <XSkeleton v-if="loading" :rows="3" height="72px" class="mt-6" />
@@ -91,12 +96,13 @@ onMounted(() => {
         >
           <div class="flex items-center gap-3 min-w-0">
             <img
-              v-if="safeCover(l.avatar)"
+              v-if="safeCover(l.avatar) && !brokenAvatars[String(l.id)]"
               :src="safeCover(l.avatar)"
               :alt="String(l.name)"
               referrerpolicy="no-referrer"
               class="w-10 h-10 rounded-full object-cover bg-[var(--paper-wash)] ring-1 ring-[var(--rule)] shrink-0"
               loading="lazy"
+              @error="markBroken(l.id)"
             />
             <span
               v-else

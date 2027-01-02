@@ -17,8 +17,20 @@ const safeBlogUrl = computed(() => safeHttpUrl(props.blogUrl));
 const safeCardHref = computed(() => safeHttpUrl(props.cardHref));
 const rssHref = `${(import.meta.env.VITE_API_PREFIX || '/api').replace(/\/+$/, '')}/rss.xml`;
 
+const hasCopyright = computed(() => String(props.footerText || '').includes('©'));
+const bottomCopy = computed(() => {
+  const txt = String(props.footerText || '').trim();
+  if (hasCopyright.value) return txt;
+  return `© ${new Date().getFullYear()} Xalor`;
+});
+const topTagline = computed(() => {
+  const txt = String(props.footerText || '').trim();
+  if (!txt || hasCopyright.value) return '写点代码，记点日常。';
+  return txt;
+});
+
 const footerRef = ref<HTMLElement | null>(null);
-const drawProgress = ref(prefersReducedMotion() ? 1 : 0.2);
+const drawProgress = ref(1);
 let io: IntersectionObserver | null = null;
 let rafId = 0;
 
@@ -29,11 +41,11 @@ function animateReveal() {
     return;
   }
   const start = performance.now();
-  const dur = 680;
+  const dur = 520;
   const tick = (now: number) => {
     const t = Math.min(1, (now - start) / dur);
     const eased = 1 - (1 - t) ** 3;
-    drawProgress.value = 0.15 + eased * 0.85;
+    drawProgress.value = 0.55 + eased * 0.45;
     if (t < 1) rafId = requestAnimationFrame(tick);
   };
   rafId = requestAnimationFrame(tick);
@@ -49,7 +61,7 @@ onMounted(() => {
         io?.disconnect();
       }
     },
-    { threshold: 0.05 },
+    { threshold: 0.02, rootMargin: '120px 0px' },
   );
   io.observe(el);
 });
@@ -80,8 +92,8 @@ onBeforeUnmount(() => {
       <div class="grid md:grid-cols-12 gap-10 items-end">
         <div class="md:col-span-7">
           <BrandWordmark text="Xalor" :progress="drawProgress" />
-          <p class="mt-4 text-sm text-[var(--ink-soft)] max-w-md m-0 leading-relaxed">
-            {{ footerText || '写下一些有用的代码，也留下一些不必有用的生活。' }}
+          <p class="mt-3 text-sm text-[var(--ink-soft)] max-w-md m-0 leading-relaxed">
+            {{ topTagline }}
           </p>
         </div>
 
@@ -96,7 +108,7 @@ onBeforeUnmount(() => {
 
       <div class="mt-10 pt-6 border-t border-[var(--rule)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>© {{ new Date().getFullYear() }} Xalor</span>
+          <span>{{ bottomCopy }}</span>
           <a
             v-if="icp"
             href="https://beian.miit.gov.cn/"
@@ -109,13 +121,13 @@ onBeforeUnmount(() => {
         </div>
         <!-- 遵守 chimneys-ai-site CC BY-NC-SA 4.0 署名要求 -->
         <p class="m-0">
-          版式与开场灵感参考自 chimney 的
+          致谢 chimney 的
           <a
             href="https://github.com/ccch1mneyyy/chimneys-ai-site"
             target="_blank"
             rel="noopener noreferrer"
             class="underline hover:text-[var(--ink)]"
-          >chimneys.ai</a>（CC BY-NC-SA 4.0），其余素材与代码均为原创。
+          >chimneys.ai</a>（CC BY-NC-SA 4.0）
         </p>
       </div>
     </div>

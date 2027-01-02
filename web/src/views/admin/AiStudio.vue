@@ -339,14 +339,14 @@ onMounted(loadMeta);
       <section class="rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] p-4 sm:p-5 flex flex-col h-[calc(100vh-220px)] min-h-[520px]">
         <div class="pb-3 border-b border-[var(--rule)] flex flex-wrap items-center justify-between gap-2">
           <UiTabs v-model="mode" :items="modeTabs" variant="pill" />
-          <span class="text-[11px] font-data text-[var(--ink-muted)]">37 项博客控制工具 · 全操作审计</span>
+          <span class="text-[11px] font-data text-[var(--ink-muted)]">管理助手</span>
         </div>
 
         <AiConversation
           :auto-scroll-key="scrollKey"
           :is-empty="!messages.length"
-          empty-title="全权管理 Agent 已就绪"
-          empty-description="可直接管理文章/手记/项目/分类/标签、审核评论与留言、更新站点配置或封禁 IP；删除与封禁等高危操作会先弹出确认卡片。"
+          empty-title="管理助手已就绪"
+          empty-description="可管理文章、手记、审核队列与站点设置；高危操作执行前会弹出确认。"
         >
           <AiMessage
             v-for="m in messages"

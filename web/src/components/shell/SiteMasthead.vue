@@ -85,8 +85,8 @@ onBeforeUnmount(() => {
         class="inline-flex items-center gap-2.5 no-underline shrink-0 group"
       >
         <span class="inline-flex items-baseline leading-none group-hover:opacity-70 transition-opacity">
-          <span v-if="brandParts.script" class="font-logo text-[1.78rem] tracking-normal pr-[0.06em]">{{ brandParts.script }}</span>
-          <span v-if="brandParts.rest" class="font-editorial text-[1.02rem] tracking-[0.02em] ml-[0.04em]">{{ brandParts.rest }}</span>
+          <span v-if="brandParts.script" class="font-logo text-[1.72rem] tracking-normal pr-[0.02em]">{{ brandParts.script }}</span>
+          <span v-if="brandParts.rest" class="font-editorial text-[0.98rem] tracking-[0.02em] ml-[0.02em]">{{ brandParts.rest }}</span>
         </span>
       </router-link>
 

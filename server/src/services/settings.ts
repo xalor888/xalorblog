@@ -51,17 +51,17 @@ export const DEFAULT_SETTINGS: Record<string, string | boolean | Array<{ label: 
   copyright_text: '',
   icp: '',
   home_site_url: '',
-  home_hero_greeting: "Hi, I'm",
-  home_hero_role: '在代码与文字之间写字的人',
-  home_hero_quote: '慢一点写，认真一点做东西。',
+  home_hero_greeting: '你好，我是',
+  home_hero_role: '学生开发者',
+  home_hero_quote: '写点代码，记点日常。',
   home_hero_image: '',
   home_status: 'online',
   home_since_date: '2024-01-01',
   home_social_extra: [],
   home_about_excerpt: '',
-  card_tagline: 'Independent Builder · Writer',
-  card_location: 'UTC+8',
-  card_motto: 'Ancora imparo.',
+  card_tagline: '学生开发者',
+  card_location: '',
+  card_motto: '',
 };
 
 export const SECRET_KEY_RE = /(api_key|apikey|secret_key|access_key|private_key|secret|password|passwd|token)$/i;

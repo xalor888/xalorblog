@@ -16,9 +16,18 @@ const sheenX = ref(50);
 const sheenY = ref(50);
 
 const profile = computed(() => homeStore.summary?.profile || {});
-const authorName = computed(() => String(profile.value.author_name || profile.value.site_name || 'Xalor'));
-const role = computed(() => String(profile.value.home_card_role || '全栈工程师 · 独立写作者'));
-const location = computed(() => String(profile.value.home_card_location || 'Shanghai'));
+const authorName = computed(() => {
+  const raw = String(profile.value.author_name || profile.value.site_name || 'Xalor').trim();
+  return raw.replace(/的小站$/, '').trim() || 'Xalor';
+});
+const role = computed(() => {
+  const raw = String(profile.value.home_card_role || '').trim();
+  return !raw || raw === 'Independent Builder · Writer' ? '学生开发者' : raw;
+});
+const location = computed(() => {
+  const raw = String(profile.value.home_card_location || '').trim();
+  return raw === 'UTC+8' ? '' : raw;
+});
 const email = computed(() => String(profile.value.home_email || profile.value.social_email || ''));
 const avatarSrc = computed(() => {
   const configured = String(profile.value.author_avatar || (profile.value as Record<string, unknown>).avatar || '');
@@ -76,7 +85,7 @@ watch(homeUrl, () => {
 <template>
   <section class="editorial-container py-14 sm:py-24 flex flex-col items-center">
     <h1 class="section-heading mb-2">个人名片</h1>
-    <p class="text-sm text-[var(--ink-muted)] mb-10 m-0 text-center">点击或按空格翻面，移动鼠标可轻晃观感。</p>
+    <p class="text-sm text-[var(--ink-muted)] mb-10 m-0 text-center">点击或按空格翻面</p>
 
     <div
       data-no-cursor
@@ -115,7 +124,7 @@ watch(homeUrl, () => {
               <div class="text-sm font-medium text-[var(--ink)] truncate">{{ role }}</div>
               <div v-if="email" class="text-xs font-data text-[var(--ink-muted)] mt-1 truncate">{{ email }}</div>
             </div>
-            <div class="text-[11px] sm:text-xs font-data text-[var(--ink-muted)] inline-flex items-center gap-1 shrink-0">
+            <div v-if="location" class="text-[11px] sm:text-xs font-data text-[var(--ink-muted)] inline-flex items-center gap-1 shrink-0">
               <MapPin class="w-3.5 h-3.5" /> {{ location }}
             </div>
           </div>
@@ -128,7 +137,7 @@ watch(homeUrl, () => {
               {{ authorName }}<span class="font-display text-[0.72em] text-[var(--seal)] not-italic ml-[0.04em]">.</span>
             </div>
             <p class="text-xs text-[var(--obsidian-soft)] m-0 leading-relaxed">
-              扫码访问个人主页，或经下方方式联络。
+              扫码打开主页
             </p>
             <div class="flex flex-col gap-2 pt-1 text-xs">
               <button

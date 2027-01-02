@@ -41,12 +41,12 @@ onMounted(load);
   <section class="editorial-container py-14 sm:py-20 max-w-3xl">
     <div class="pb-6 border-b border-[var(--rule-strong)]">
       <h1 class="section-heading">归档</h1>
-      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">按年份整理的全部公开文章（{{ items.length }} 篇）。</p>
+      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">共 {{ items.length }} 篇。</p>
     </div>
 
     <XSkeleton v-if="loading" :rows="6" height="48px" class="mt-6" />
     <XErrorState v-else-if="error" :message="error" class="mt-6" @retry="load" />
-    <XEmptyState v-else-if="!items.length" title="还没有归档文章" description="文章发布后会按年份排列在这里。" class="mt-6" />
+    <XEmptyState v-else-if="!items.length" title="暂无文章" class="mt-6" />
     <div v-else class="mt-10 space-y-12 border-l border-[var(--rule)] pl-6 sm:pl-8 ml-2">
       <div v-for="[year, list] in grouped" :key="year" class="relative">
         <span

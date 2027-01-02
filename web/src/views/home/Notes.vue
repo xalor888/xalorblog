@@ -37,13 +37,13 @@ onMounted(() => load(1));
   <section class="editorial-container py-14 sm:py-20">
     <div class="pb-6 border-b border-[var(--rule-strong)]">
       <h1 class="section-heading">手记</h1>
-      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">零碎想法、现场切片与未成篇的记录。</p>
+      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">日常碎碎念与随手记。</p>
     </div>
 
     <div class="mt-6">
       <XSkeleton v-if="loading" :rows="5" height="92px" />
       <XErrorState v-else-if="error" :message="error" @retry="load(page)" />
-      <XEmptyState v-else-if="!items.length" title="还没有手记" description="过段时间再来看看吧。" />
+      <XEmptyState v-else-if="!items.length" title="暂无手记" />
       <template v-else>
         <NoteCard v-for="n in items" :key="String(n.id)" :note="n as never" />
         <div v-if="total > pageSize" class="mt-10 flex items-center justify-between text-sm">

@@ -34,7 +34,7 @@ onMounted(syncStale);
       </button>
     </div>
 
-    <XEmptyState v-if="!items.length" title="还没有收藏文章" description="阅读时点击收藏，内容保存在本地浏览器。" class="mt-8" />
+    <XEmptyState v-if="!items.length" title="暂无收藏" class="mt-8" />
     <ul v-else class="divide-y divide-[var(--rule)] p-0 m-0 list-none mt-4">
       <li v-for="item in items" :key="item.slug">
         <router-link :to="`/article/${encodeURIComponent(item.slug)}`" class="prose-list-row">

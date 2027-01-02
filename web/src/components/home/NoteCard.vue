@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import { Pin, Heart, MapPin } from 'lucide-vue-next';
 import { formatShortDate } from '@/utils/format';
 
-defineProps<{
+const props = defineProps<{
   note: {
     id: number;
     excerpt: string;
@@ -15,7 +16,30 @@ defineProps<{
     is_pinned?: boolean;
     published_at?: string | null;
   };
+  eager?: boolean;
 }>();
+
+const failedThumb = ref(false);
+const failedCover = ref(false);
+watch(() => [props.note.cover_thumb, props.note.cover], () => {
+  failedThumb.value = false;
+  failedCover.value = false;
+});
+
+const displayImg = computed(() => {
+  if (!failedThumb.value && props.note.cover_thumb) return props.note.cover_thumb;
+  if (!failedCover.value && props.note.cover) return props.note.cover;
+  return '';
+});
+
+function onImgError() {
+  if (!failedThumb.value && props.note.cover_thumb) {
+    failedThumb.value = true;
+    if (props.note.cover === props.note.cover_thumb) failedCover.value = true;
+  } else {
+    failedCover.value = true;
+  }
+}
 </script>
 
 <template>
@@ -44,11 +68,12 @@ defineProps<{
       </div>
 
       <img
-        v-if="note.cover_thumb || note.cover"
-        :src="note.cover_thumb || note.cover"
+        v-if="displayImg"
+        :src="displayImg"
         :alt="note.excerpt ? note.excerpt.slice(0, 24) : '手记配图'"
         class="w-20 h-20 sm:w-24 sm:h-24 rounded-[var(--r-sm)] object-cover shrink-0 bg-[var(--paper-wash)]"
-        loading="lazy"
+        :loading="eager ? 'eager' : 'lazy'"
+        @error="onImgError"
       />
     </div>
   </router-link>

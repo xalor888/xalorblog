@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSignPath } from '../../src/utils/requestSignature';
 import { adminHref, getCachedAdminPath } from '../../src/utils/adminPath';
-import { formatRejectedSettings, formatShortDate, isCanceledError, safeHttpUrl, splitBrandName } from '../../src/utils/format';
+import { cleanSummary, formatRejectedSettings, formatShortDate, isCanceledError, safeHttpUrl, splitBrandName } from '../../src/utils/format';
 import { askConfirm, confirmState, settleConfirm } from '../../src/utils/confirm';
 import { readingFontSize, readingWidth } from '../../src/utils/readingPrefs';
 import { normalizeHomeSummary } from '../../src/api/homePublic';
@@ -25,9 +25,16 @@ describe('frontend core utilities', () => {
     expect(safeHttpUrl('https://github.com/ccch1mneyyy/chimneys-ai-site')).toBe('https://github.com/ccch1mneyyy/chimneys-ai-site');
   });
 
-  it('formats ISO and MySQL datetime strings stably', () => {
+  it('formats ISO, MySQL, and JS Date.toString() strings stably', () => {
     expect(formatShortDate('2027-01-01 22:30:00')).toBe('2027-01-01');
+    expect(formatShortDate('Sun Nov 29 2026 00:00:00 GMT+0800 (China Standard Time)')).toBe('2026-11-29');
     expect(formatShortDate(null)).toBe('');
+  });
+
+  it('cleans truncated article summaries without hanging characters', () => {
+    expect(cleanSummary('大家好。 申请方式：留下站点名 就')).toBe('大家好。 申请方式：留下站点名…');
+    expect(cleanSummary('完整一句话。')).toBe('完整一句话。');
+    expect(cleanSummary('')).toBe('');
   });
 
   it('splits brand names into script prefix and CJK suffix', () => {

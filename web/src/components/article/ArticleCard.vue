@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Eye, Heart, Pin } from 'lucide-vue-next';
 import { formatNumber } from '@xalor/shared';
-import { formatShortDate } from '@/utils/format';
+import { cleanSummary, formatShortDate } from '@/utils/format';
 
 defineProps<{
   article: Record<string, unknown>;
@@ -26,7 +26,7 @@ defineProps<{
           {{ article.title }}
         </h3>
         <p v-if="article.summary" class="mt-2 text-sm text-[var(--ink-soft)] line-clamp-2 m-0 leading-relaxed">
-          {{ article.summary }}
+          {{ cleanSummary(article.summary) }}
         </p>
         <div class="mt-3 flex items-center gap-4 text-xs font-data text-[var(--ink-muted)]">
           <span class="inline-flex items-center gap-1"><Eye class="w-3.5 h-3.5" /> {{ formatNumber(article.views || 0) }}</span>

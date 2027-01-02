@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router';
 import { formatNumber } from '@xalor/shared';
 import { articleApi, hitokotoApi } from '@/api';
 import { useSiteStore } from '@/stores/site';
-import { formatShortDate, isCanceledError, splitBrandName } from '@/utils/format';
+import { cleanSummary, formatShortDate, isCanceledError, splitBrandName } from '@/utils/format';
 import ArticleCard from '@/components/article/ArticleCard.vue';
 import HeadlineLines from '@/components/editorial/HeadlineLines.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
@@ -60,13 +60,13 @@ onMounted(() => {
       <div class="lg:col-span-8">
         <h1 class="hero-display">
           <span v-if="siteBrandParts.script" class="inline-flex items-baseline">
-            <span class="font-logo text-[1.34em] leading-none pr-[0.08em]">{{ siteBrandParts.script }}</span>
-            <span v-if="siteBrandParts.rest" class="font-editorial text-[0.86em] leading-none">{{ siteBrandParts.rest }}</span>
+            <span class="font-logo text-[1.24em] leading-none pr-[0.02em]">{{ siteBrandParts.script }}</span>
+            <span v-if="siteBrandParts.rest" class="font-editorial text-[0.78em] leading-none ml-[0.02em]">{{ siteBrandParts.rest }}</span>
           </span>
           <HeadlineLines v-else :lines="[siteBrandParts.rest]" tag="span" />
         </h1>
         <p class="mt-4 font-editorial text-lg text-[var(--ink-soft)] max-w-2xl m-0">
-          {{ site.settings.site_desc || '记录技术、系统工程与日常思考的个人博客。' }}
+          {{ site.settings.site_desc || '记录代码、工具与日常想法。' }}
         </p>
       </div>
 
@@ -90,7 +90,7 @@ onMounted(() => {
 
     <XSkeleton v-if="loading" :rows="5" height="96px" class="mt-8" />
     <XErrorState v-else-if="error" :message="error" class="mt-8" @retry="load" />
-    <XEmptyState v-else-if="!articles.length" title="还没有已发布的文章" description="去后台写下第一篇吧。" class="mt-8" />
+    <XEmptyState v-else-if="!articles.length" title="暂无文章" class="mt-8" />
 
     <div v-else class="mt-10 grid lg:grid-cols-12 gap-12 lg:gap-16">
       <div class="lg:col-span-8 space-y-10">
@@ -109,14 +109,14 @@ onMounted(() => {
             {{ leadArticle.title }}
           </h2>
           <p v-if="leadArticle.summary" class="mt-3 font-editorial text-base leading-relaxed text-[var(--ink-soft)] m-0">
-            {{ leadArticle.summary }}
+            {{ cleanSummary(leadArticle.summary) }}
           </p>
           <span class="mt-5 inline-flex items-center gap-1 text-sm font-medium text-[var(--ink)] group-hover:text-[var(--seal)] transition-colors">
             阅读全文 <ArrowUpRight class="w-4 h-4" />
           </span>
         </router-link>
 
-        <section aria-label="更多文章">
+        <section v-if="restArticles.length" aria-label="更多文章">
           <div class="flex items-baseline justify-between pb-3 border-b border-[var(--rule)]">
             <h2 class="font-display text-xl font-normal m-0">近期文章</h2>
             <router-link to="/articles" class="ink-link text-xs text-[var(--ink-soft)]">全部文章</router-link>

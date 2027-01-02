@@ -102,10 +102,10 @@ onBeforeUnmount(() => {
   <section
     ref="trackRef"
     class="portal-stage relative"
-    :class="staticMode ? 'py-14 sm:py-20' : 'h-[230svh] lg:h-[250svh]'"
+    :class="staticMode ? 'py-14 sm:py-20' : 'h-[185svh] lg:h-[200svh]'"
     :data-offscreen="isOffscreen"
     :data-moved="frame.landed"
-    aria-label="进入实时书桌"
+    aria-label="近况与文章"
   >
     <div
       class="flex items-center justify-center overflow-hidden"
@@ -130,7 +130,7 @@ onBeforeUnmount(() => {
                 <span class="w-2.5 h-2.5 rounded-full bg-[var(--ink-muted)]/30" />
               </div>
               <span class="font-data text-[11px] text-[var(--ink-muted)] tracking-wide">
-                {{ authorName }} · 实时书桌
+                {{ authorName }}
               </span>
               <span class="w-10" aria-hidden="true" />
             </div>
@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
                   </div>
                   <div>
                     <h2 class="font-display text-xl font-normal text-[var(--ink)] m-0">{{ authorName }}</h2>
-                    <p class="text-xs text-[var(--ink-muted)] m-0 mt-1">实时数据工作台</p>
+                    <p class="text-xs text-[var(--ink-muted)] m-0 mt-1">近期动态</p>
                   </div>
                 </div>
 
@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
                     <dd class="m-0 font-data text-[var(--ink)]">{{ stats.notes ?? '—' }}</dd>
                   </div>
                   <div class="flex md:justify-between flex-col md:flex-row gap-0.5">
-                    <dt class="text-[var(--ink-muted)]">代表造物</dt>
+                    <dt class="text-[var(--ink-muted)]">公开项目</dt>
                     <dd class="m-0 font-data text-[var(--ink)]">{{ stats.projects ?? '—' }}</dd>
                   </div>
                 </dl>
@@ -181,10 +181,10 @@ onBeforeUnmount(() => {
                 <div class="px-6 sm:px-8 py-4 border-t border-[var(--rule)] bg-[var(--paper)]/55 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ink-soft)]">
                   <div class="flex flex-wrap items-center gap-4">
                     <router-link to="/notes" class="inline-flex items-center gap-1.5 hover:text-[var(--seal)] no-underline transition-colors">
-                      <Feather class="w-3.5 h-3.5" /> 翻阅全部手记
+                      <Feather class="w-3.5 h-3.5" /> 全部手记
                     </router-link>
                     <a :href="`${safeBlogUrl}#/articles`" class="inline-flex items-center gap-1.5 hover:text-[var(--seal)] no-underline transition-colors" rel="noopener">
-                      <BookOpen class="w-3.5 h-3.5" /> 浏览文章列表
+                      <BookOpen class="w-3.5 h-3.5" /> 全部文章
                     </a>
                   </div>
                   <a
@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
                     class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--ink)] text-[var(--paper)] no-underline hover:opacity-88 transition-opacity"
                   >
                     <Search class="w-3 h-3" />
-                    <span>打开博客检索</span>
+                    <span>去博客</span>
                     <ArrowUpRight class="w-3 h-3" />
                   </a>
                 </div>
@@ -227,7 +227,7 @@ onBeforeUnmount(() => {
           }"
         >
           <p class="font-display text-[clamp(1.5rem,3vw,2.3rem)] text-[var(--ink)] text-center px-6 tracking-tight m-0">
-            向下滚动，推开书桌
+            近况与文章
           </p>
         </div>
 

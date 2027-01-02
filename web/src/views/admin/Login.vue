@@ -98,7 +98,7 @@ async function submit() {
       <div class="relative z-10 max-w-md space-y-6" style="--ink: #f1f3f7; --seal: #e27856;">
         <AlluraSignature :progress="sigProgress" width-class="w-[290px]" />
         <p class="font-editorial text-lg leading-relaxed text-[#b6bfce] m-0">
-          写作、手记、项目舞台与安全策略的统一工作台。
+          文章、手记与站点管理。
         </p>
       </div>
 
@@ -119,7 +119,6 @@ async function submit() {
             <AlluraSignature :progress="1" width-class="w-[150px]" />
           </div>
           <h1 class="font-display text-3xl font-normal tracking-tight text-[var(--ink)]">登录后台</h1>
-          <p class="text-sm text-[var(--ink-muted)] m-0">输入管理员账号继续。</p>
         </div>
 
         <div class="space-y-4">

@@ -4,6 +4,7 @@ import { getDb, schema } from '../db/client.js';
 import { env } from '../env.js';
 import { getAllSettings } from '../services/settings.js';
 import { noteSummary } from '../services/notes.js';
+import { localDateStr } from '../services/datetime.js';
 import { plainText } from '../services/sanitize.js';
 
 function escapeXml(s: string): string {
@@ -59,7 +60,8 @@ export const feedRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(desc(schema.notes.published_at))
         .limit(200);
       for (const r of rows) {
-        urls.push({ loc: `${base}/#/notes/${r.id}`, lastmod: r.updated_at ? String(r.updated_at).slice(0, 10) : undefined });
+        const lastmod = r.updated_at instanceof Date ? localDateStr(r.updated_at) : (r.updated_at ? String(r.updated_at).slice(0, 10) : undefined);
+        urls.push({ loc: `${base}/#/notes/${r.id}`, lastmod });
       }
     } else {
       urls.push({ loc: `${base}/#/articles` }, { loc: `${base}/#/archive` }, { loc: `${base}/#/tags` }, { loc: `${base}/#/about` });
@@ -70,9 +72,10 @@ export const feedRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(desc(schema.articles.published_at))
         .limit(500);
       for (const r of rows) {
+        const lastmod = r.updated_at instanceof Date ? localDateStr(r.updated_at) : (r.updated_at ? String(r.updated_at).slice(0, 10) : undefined);
         urls.push({
           loc: `${base}/#/article/${encodeURIComponent(r.slug)}`,
-          lastmod: r.updated_at ? String(r.updated_at).slice(0, 10) : undefined,
+          lastmod,
         });
       }
     }

@@ -116,7 +116,7 @@ async function onLike() {
   try {
     const res = await articleApi.like(Number(article.value.id));
     article.value.likes = res.likes;
-    toast.success('感谢喜欢');
+    toast.success('已赞');
   } catch { /* handled */ } finally {
     liking.value = false;
   }

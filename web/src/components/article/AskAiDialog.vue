@@ -34,8 +34,8 @@ const effectiveSlug = computed(() => (props.slug && useArticleScope.value ? prop
 
 const defaultSuggestions = computed(() =>
   effectiveSlug.value
-    ? ['用通俗语言总结这篇文章', '文中的方案有什么取舍和适用边界？', '站里还有哪些可以延伸阅读的文章？']
-    : ['站里有哪些关于全栈重构的文章？', 'Xalor 最近在手记里记录了什么？', '介绍一下这个博客的开源项目与技术栈'],
+    ? ['总结这篇文章', '文中的做法有什么需要注意的？', '站里还有哪些相关内容？']
+    : ['最近发布了哪些文章？', 'Xalor 最近在手记里写了什么？', '怎么申请交换友链？'],
 );
 
 const activeSuggestions = computed(() =>
@@ -171,8 +171,8 @@ async function ask(preset?: string) {
 <template>
   <XDialog
     :open="open"
-    :title="slug ? '问问文章助手' : '问问 AI 助手'"
-    :description="articleTitle ? `基于《${articleTitle}》与本站公开文章流式作答` : '基于本站公开文章检索与流式作答（含引用溯源）'"
+    :title="slug ? '问问文章助手' : '问问 AI'"
+    :description="articleTitle ? `关于《${articleTitle}》` : '基于本站公开文章回答'"
     max-width="680px"
     @update:open="emit('update:open', $event)"
   >
@@ -180,8 +180,8 @@ async function ask(preset?: string) {
       <AiConversation
         :auto-scroll-key="scrollKey"
         :is-empty="!messages.length"
-        empty-title="试着问一个问题"
-        empty-description="支持流式输出、思考过程折叠、站内检索工具与来源引用。"
+        empty-title="想问点什么？"
+        empty-description=""
       >
         <AiMessage v-for="m in messages" :key="m.id" :message="m" />
       </AiConversation>
@@ -214,7 +214,6 @@ async function ask(preset?: string) {
             >
               <Trash2 class="w-3.5 h-3.5" /> 清空对话
             </button>
-            <span v-else-if="!slug" class="text-[11px] font-data text-[var(--ink-muted)] px-1">防反代保护 · 站内知识与项目探索</span>
           </template>
         </AiPromptInput>
       </div>

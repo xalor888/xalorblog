@@ -30,6 +30,17 @@ function sync() {
 
 watch(() => props.active, sync);
 
+function checkAlreadyVisible() {
+  const el = rootRef.value;
+  if (!el || shown.value) return;
+  const r = el.getBoundingClientRect();
+  const vh = window.innerHeight || 900;
+  if (r.top < vh * 1.05) {
+    inView.value = true;
+    sync();
+  }
+}
+
 onMounted(() => {
   if (prefersReducedMotion()) {
     shown.value = true;
@@ -42,12 +53,17 @@ onMounted(() => {
         sync();
       }
     },
-    { threshold: 0.12 },
+    { threshold: 0.05, rootMargin: '80px 0px 80px 0px' },
   );
   if (rootRef.value) io.observe(rootRef.value);
+  checkAlreadyVisible();
+  window.addEventListener('scroll', checkAlreadyVisible, { passive: true });
 });
 
-onBeforeUnmount(() => io?.disconnect());
+onBeforeUnmount(() => {
+  io?.disconnect();
+  window.removeEventListener('scroll', checkAlreadyVisible);
+});
 </script>
 
 <template>
