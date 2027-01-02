@@ -193,6 +193,10 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
         return fail(reply, '本小时提问过于频繁，请稍后再试', 429, 'HOURLY_FP_CAP');
       }
 
+      if (!question) {
+        return fail(reply, '请输入想问的问题', 400, 'EMPTY_QUESTION');
+      }
+
       const settings = await getAllSettings();
       const preGuard = checkPublicQueryGuard(question, {
         scopeGuard: settings.ai_scope_guard !== false,
