@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
 
         <div class="md:col-span-8 lg:col-span-9 space-y-12">
           <ScrubManifesto
-            text="删掉花哨装饰，把页面留给真正想记录的东西。"
+            text="删掉多余装饰，把页面留给内容。"
           />
 
           <div
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.projects || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">代表作品</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">公开项目</div>
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">

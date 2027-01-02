@@ -27,12 +27,13 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- 纯粹排印底部细线轮换，无廉价小胶囊外框 -->
-  <span class="inline-block relative align-[-0.2em] overflow-hidden h-[1.24em] min-w-[2.1em] border-b border-[var(--seal)]/55 text-[var(--seal)] px-0.5 text-center">
+  <span class="inline-grid align-[-0.2em] overflow-hidden h-[1.24em] min-w-[2.1em] border-b border-[var(--seal)]/55 text-[var(--seal)] px-0.5 text-center">
     <Transition
-      enter-active-class="transition-all duration-500 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
-      leave-active-class="transition-all duration-350 [transition-timing-function:cubic-bezier(0.65,0,0.35,1)] absolute inset-x-0"
-      enter-from-class="translate-y-[90%] opacity-0"
-      leave-to-class="-translate-y-[90%] opacity-0"
+      mode="out-in"
+      enter-active-class="transition-all duration-280 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)]"
+      leave-active-class="transition-all duration-180 [transition-timing-function:cubic-bezier(0.65,0,0.35,1)]"
+      enter-from-class="translate-y-[70%] opacity-0"
+      leave-to-class="-translate-y-[70%] opacity-0"
     >
       <span :key="words[idx]" class="block leading-[1.18] whitespace-nowrap">
         {{ words[idx] }}

@@ -105,7 +105,7 @@ onMounted(() => {
             <span v-if="leadArticle.category_name" class="text-[var(--seal)]">{{ leadArticle.category_name }}</span>
             <span class="inline-flex items-center gap-1"><Eye class="w-3.5 h-3.5" /> {{ formatNumber(leadArticle.views || 0) }}</span>
           </div>
-          <h2 class="font-display text-[clamp(1.32rem,2.8vw,2.25rem)] font-normal leading-tight text-[var(--ink)] group-hover:text-[var(--seal)] transition-colors m-0">
+          <h2 class="font-display text-[clamp(1.32rem,2.8vw,2.25rem)] font-normal leading-tight text-[var(--ink)] group-hover:text-[var(--seal)] transition-colors m-0 [text-wrap:pretty]">
             {{ leadArticle.title }}
           </h2>
           <p v-if="leadArticle.summary" class="mt-3 font-editorial text-base leading-relaxed text-[var(--ink-soft)] m-0">

@@ -22,7 +22,7 @@ defineProps<{
             <Pin class="w-3 h-3" /> 置顶
           </span>
         </div>
-        <h3 class="font-display text-xl sm:text-2xl font-normal text-[var(--ink)] group-hover:text-[var(--seal)] transition-colors m-0 leading-snug">
+        <h3 class="font-display text-xl sm:text-2xl font-normal text-[var(--ink)] group-hover:text-[var(--seal)] transition-colors m-0 leading-snug [text-wrap:pretty]">
           {{ article.title }}
         </h3>
         <p v-if="article.summary" class="mt-2 text-sm text-[var(--ink-soft)] line-clamp-2 m-0 leading-relaxed">

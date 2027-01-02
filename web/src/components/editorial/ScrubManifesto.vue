@@ -41,13 +41,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <p ref="rootRef" class="font-display text-[clamp(1.55rem,3.3vw,2.65rem)] leading-[1.48] tracking-tight m-0">
+  <p ref="rootRef" class="font-display text-[clamp(1.55rem,3.3vw,2.65rem)] leading-[1.48] tracking-tight m-0 [text-wrap:balance]">
     <span
       v-for="(ch, i) in segments"
       :key="i"
       class="transition-opacity duration-200"
       :style="{
-        opacity: progress >= i / Math.max(1, segments.length) ? 1 : 0.44,
+        opacity: progress >= i / Math.max(1, segments.length) ? 1 : 0.52,
       }"
     >
       {{ ch }}

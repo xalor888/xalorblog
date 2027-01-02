@@ -14,15 +14,32 @@ export function estimateReadingStats(input: string): { words: number; minutes: n
 export function formatShortDate(input?: string | Date | null): string {
   if (!input) return '';
   let d: Date;
+  let hasExplicitTz = false;
   if (input instanceof Date) {
     d = input;
+    hasExplicitTz = true;
   } else {
     const raw = String(input).trim();
+    hasExplicitTz = /(?:GMT|UTC|[zZ]|[+-]\d{2}:?\d{2})/.test(raw);
     // 兼容 MySQL "YYYY-MM-DD HH:mm:ss" 与 JS Date.toString() ("Sun Nov 29 2026 ...")
     const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw) ? raw.replace(' ', 'T') : raw;
     d = new Date(normalized);
   }
   if (Number.isNaN(d.getTime())) return String(input).slice(0, 10);
+  if (hasExplicitTz) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Shanghai',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(d);
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      const day = parts.find((p) => p.type === 'day')?.value;
+      if (y && m && day) return `${y}-${m}-${day}`;
+    } catch { /* fallback to local */ }
+  }
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${m}-${day}`;
