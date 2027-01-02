@@ -72,6 +72,7 @@ const chapters = [
 const aboutBio = computed(() => {
   const raw = String(profile.value.about_content || profile.value.author_bio || '')
     .replace(/^\s*#+\s*[^\n]*\n*/g, '')
+    .replace(/^\s*关于我[：:\s]*/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return raw || '一个普通的学生开发者，想到什么就记下来。';
