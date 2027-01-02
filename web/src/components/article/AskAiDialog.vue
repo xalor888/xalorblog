@@ -26,13 +26,16 @@ const messages = ref<AiChatMessage[]>([]);
 const sessionToken = ref('');
 const streaming = ref(false);
 const followUps = ref<string[]>([]);
+const useArticleScope = ref(true);
 let abortCtrl: AbortController | null = null;
 let seq = 0;
 
+const effectiveSlug = computed(() => (props.slug && useArticleScope.value ? props.slug : ''));
+
 const defaultSuggestions = computed(() =>
-  props.slug
-    ? ['用三句话总结这篇文章的核心结论', '文中的架构或方案有什么取舍？', '站里还有哪些相关文章？']
-    : ['站里有哪些关于全栈重构的文章？', '介绍一下这个博客的架构设计', '站里目前有多少篇文章和手记？'],
+  effectiveSlug.value
+    ? ['用通俗语言总结这篇文章', '文中的方案有什么取舍和适用边界？', '站里还有哪些可以延伸阅读的文章？']
+    : ['站里有哪些关于全栈重构的文章？', 'Xalor 最近在手记里记录了什么？', '介绍一下这个博客的开源项目与技术栈'],
 );
 
 const activeSuggestions = computed(() =>
@@ -104,7 +107,7 @@ async function ask(preset?: string) {
       '/ai/ask',
       {
         question: q,
-        slug: props.slug || undefined,
+        slug: effectiveSlug.value || undefined,
         stream: true,
         session_token: sessionToken.value || undefined,
         history,
@@ -196,6 +199,14 @@ async function ask(preset?: string) {
         >
           <template #tools>
             <button
+              v-if="slug"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[var(--rule)] px-2 py-1 text-[11px] text-[var(--ink-soft)] hover:text-[var(--ink)] bg-transparent cursor-pointer transition-colors"
+              @click="useArticleScope = !useArticleScope"
+            >
+              {{ useArticleScope ? '仅当前文章' : '全站探索' }}
+            </button>
+            <button
               v-if="messages.length"
               type="button"
               class="inline-flex items-center gap-1 rounded-[var(--r-sm)] px-2 py-1 text-xs text-[var(--ink-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-soft)] bg-transparent border-0 cursor-pointer transition-colors"
@@ -203,7 +214,7 @@ async function ask(preset?: string) {
             >
               <Trash2 class="w-3.5 h-3.5" /> 清空对话
             </button>
-            <span v-else class="text-[11px] font-data text-[var(--ink-muted)] px-1">只读检索 · ai-elements-vue</span>
+            <span v-else-if="!slug" class="text-[11px] font-data text-[var(--ink-muted)] px-1">防反代保护 · 站内知识与项目探索</span>
           </template>
         </AiPromptInput>
       </div>

@@ -10,6 +10,7 @@ import AiReasoning from './AiReasoning.vue';
 import AiToolCall, { type AiToolEntry } from './AiToolCall.vue';
 import AiSources, { type AiCitation } from './AiSources.vue';
 import AiShimmer from './AiShimmer.vue';
+import AiConfirmation, { type AiPendingConfirmation } from './AiConfirmation.vue';
 
 export interface AiChatMessage {
   id: string;
@@ -20,6 +21,7 @@ export interface AiChatMessage {
   isStreaming?: boolean;
   tools?: AiToolEntry[];
   citations?: AiCitation[];
+  confirmations?: AiPendingConfirmation[];
   error?: string;
 }
 
@@ -31,7 +33,11 @@ const props = withDefaults(
   { showInsert: false },
 );
 
-const emit = defineEmits<{ (e: 'insert', text: string): void }>();
+const emit = defineEmits<{
+  (e: 'insert', text: string): void;
+  (e: 'confirm-action', id: string): void;
+  (e: 'cancel-action', id: string): void;
+}>();
 
 const renderedHtml = ref('');
 const copied = ref(false);
@@ -105,6 +111,17 @@ async function copyText() {
         <p v-else-if="message.isStreaming && !message.reasoning" class="m-0 py-1">
           <AiShimmer :text="message.tools?.some((t) => t.state === 'running') ? '正在检索相关资料…' : '正在生成回答…'" />
         </p>
+
+        <!-- 高危操作二次确认卡片 -->
+        <div v-if="message.confirmations?.length" class="space-y-2 mb-2.5">
+          <AiConfirmation
+            v-for="c in message.confirmations"
+            :key="c.id"
+            :item="c"
+            @confirm="(id) => emit('confirm-action', id)"
+            @cancel="(id) => emit('cancel-action', id)"
+          />
+        </div>
 
         <p v-if="message.error" class="mt-2 mb-0 text-xs text-[var(--danger)]">{{ message.error }}</p>
 

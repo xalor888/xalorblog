@@ -53,6 +53,7 @@ const aiForm = ref<Record<string, string>>({
   ai_max_tokens: '',
   ai_reasoning_effort: '',
   ai_system_prompt: '',
+  ai_visitor_daily_limit: '100',
   websearch_provider: 'tavily',
   websearch_base_url: '',
   websearch_api_key: '',
@@ -60,6 +61,7 @@ const aiForm = ref<Record<string, string>>({
 const aiToggles = ref({
   ai_moderation: true,
   ai_llm_moderation: true,
+  ai_scope_guard: true,
   comment_moderation: false,
   message_moderation: false,
   websearch_enabled: false,
@@ -295,6 +297,7 @@ async function load() {
     aiToggles.value = {
       ai_moderation: s.ai_moderation !== false,
       ai_llm_moderation: s.ai_llm_moderation !== false,
+      ai_scope_guard: s.ai_scope_guard !== false,
       comment_moderation: Boolean(s.comment_moderation),
       message_moderation: Boolean(s.message_moderation),
       websearch_enabled: Boolean(s.websearch_enabled),
@@ -393,6 +396,14 @@ onMounted(load);
               <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
                 <span>留言强制人工复核</span>
                 <UiSwitch v-model="aiToggles.message_moderation" aria-label="留言强制人工复核" />
+              </div>
+              <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
+                <span>前台防反代作用域锁</span>
+                <UiSwitch v-model="aiToggles.ai_scope_guard" aria-label="前台防反代作用域锁" />
+              </div>
+              <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
+                <span>访客每日总配额</span>
+                <input v-model="aiForm.ai_visitor_daily_limit" type="number" min="10" max="5000" class="field-input !h-8 !w-24 font-data text-xs text-right" aria-label="访客每日总配额" />
               </div>
             </div>
           </div>

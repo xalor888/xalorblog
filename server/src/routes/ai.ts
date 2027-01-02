@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import { and, asc, desc, eq, gt, like, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, like, or } from 'drizzle-orm';
 import { escapeLike } from '@xalor/shared';
 import { getDb, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { runReaderAgent } from '../services/aiAgent.js';
+import { checkPublicQueryGuard, runReaderAgent } from '../services/aiAgent.js';
 import { chatOnce, recordAiUsage, resolveAiConfig } from '../services/aiService.js';
 import { normalizeIpKey } from '../services/reputation.js';
 import { fail, ok, retryAfter } from '../services/response.js';
@@ -12,9 +12,45 @@ import { getAllSettings } from '../services/settings.js';
 import { resolveWebSearchReady } from '../services/webSearch.js';
 
 const inflightIps = new Set<string>();
+const ipCooldown = new Map<string, number>();
+const ipDayHits = new Map<string, number[]>();
+const fpHourHits = new Map<string, number[]>();
+
+const COOLDOWN_MS = 2_500;
+const IP_DAY_CAP = 50;
+const FP_HOUR_CAP = 25;
 
 function validVisitorToken(token: string): boolean {
   return /^[A-Za-z0-9_-]{16,80}$/.test(token);
+}
+
+function isAllowedOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    const o = new URL(origin);
+    if (host && o.host.toLowerCase() === host.toLowerCase()) return true;
+    if (/(?:^|\.)xalor\.cn$/i.test(o.hostname)) return true;
+    if (!env.isProd && (o.hostname === '127.0.0.1' || o.hostname === 'localhost')) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function bumpWindow(map: Map<string, number[]>, key: string, windowMs: number, cap: number): boolean {
+  const now = Date.now();
+  const list = (map.get(key) || []).filter((t) => now - t < windowMs);
+  if (list.length >= cap) {
+    map.set(key, list);
+    return false;
+  }
+  list.push(now);
+  map.set(key, list);
+  if (map.size > 2000) {
+    const first = map.keys().next().value;
+    if (first) map.delete(first);
+  }
+  return true;
 }
 
 function visitorHash(token: string): string {
@@ -71,9 +107,10 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
         ready: cfg.ready,
         webSearch: resolveWebSearchReady(settings),
         moderation: settings.ai_moderation !== false,
+        scopeGuard: settings.ai_scope_guard !== false,
       });
     } catch {
-      return ok(reply, { ready: false, webSearch: false, moderation: true });
+      return ok(reply, { ready: false, webSearch: false, moderation: true, scopeGuard: true });
     }
   });
 
@@ -121,20 +158,66 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
     };
   }>(
     '/ask',
-    { config: { rateLimit: { max: 24, timeWindow: '1 hour' } } },
+    { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } },
     async (req, reply) => {
+      // 防跨站盗刷 / 第三方反代
+      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+      if (!isAllowedOrigin(origin, req.headers.host)) {
+        return fail(reply, '禁止跨站调用 AI 助手接口', 403, 'ORIGIN_FORBIDDEN');
+      }
+
       const body = req.body || {};
       const slug = String(body.slug || '').trim().slice(0, 220);
-      const question = String(body.question || '').trim().slice(0, 500);
+      const question = String(body.question || '').trim();
       const accept = String(req.headers.accept || '');
       const wantStream = Boolean(body.stream || slug || accept.includes('text/event-stream'));
 
       const ipKey = normalizeIpKey(req.ip);
-      if (!question) return fail(reply, '请输入问题', 400, 'BAD_INPUT');
+      const fpKey = String(req.headers['x-fp'] || '').slice(0, 64);
+
       if (inflightIps.has(ipKey)) {
         retryAfter(reply, 5);
         return fail(reply, '上一个问题还没答完，请稍等', 429);
       }
+      const lastHit = ipCooldown.get(ipKey) || 0;
+      if (Date.now() - lastHit < COOLDOWN_MS) {
+        retryAfter(reply, 3);
+        return fail(reply, '提问太快啦，请稍等 3 秒再试', 429);
+      }
+      if (!bumpWindow(ipDayHits, ipKey, 86_400_000, IP_DAY_CAP)) {
+        retryAfter(reply, 3600);
+        return fail(reply, '今日提问次数已达上限，明天再来吧', 429, 'DAILY_IP_CAP');
+      }
+      if (fpKey && !bumpWindow(fpHourHits, fpKey, 3_600_000, FP_HOUR_CAP)) {
+        retryAfter(reply, 600);
+        return fail(reply, '本小时提问过于频繁，请稍后再试', 429, 'HOURLY_FP_CAP');
+      }
+
+      const settings = await getAllSettings();
+      const preGuard = checkPublicQueryGuard(question, {
+        scopeGuard: settings.ai_scope_guard !== false,
+        hasArticleSlug: Boolean(slug),
+      });
+      if (!preGuard.ok) {
+        return fail(reply, preGuard.message, preGuard.code === 'OUT_OF_SCOPE' || preGuard.code === 'PROMPT_INJECTION' ? 403 : 400, preGuard.code);
+      }
+
+      // 全站每日访客配额上限，保护站长 API 密钥不被薅干
+      const dailyLimit = Math.max(10, Math.min(5000, Number(settings.ai_visitor_daily_limit) || 100));
+      try {
+        const dayStart = new Date();
+        dayStart.setHours(0, 0, 0, 0);
+        const [cntRow] = await getDb()
+          .select({ cnt: count() })
+          .from(schema.aiUsage)
+          .where(and(eq(schema.aiUsage.kind, 'visitor'), gte(schema.aiUsage.created_at, dayStart)));
+        if (Number(cntRow?.cnt || 0) >= dailyLimit) {
+          retryAfter(reply, 3600);
+          return fail(reply, '今日 AI 阅读助手配额已用完，明天零点自动恢复。', 429, 'GLOBAL_DAILY_CAP');
+        }
+      } catch { /* DB 查询失败时允许继续交由单 IP 限流兜底 */ }
+
+      ipCooldown.set(ipKey, Date.now());
       inflightIps.add(ipKey);
 
       const incomingToken = String(body.session_token || '').trim();
@@ -142,7 +225,6 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
         ? incomingToken
         : crypto.randomBytes(16).toString('base64url');
 
-      // JSON 兼容模式
       if (!wantStream) {
         const started = Date.now();
         let usage = { prompt: 0, completion: 0, total: 0 };
@@ -150,7 +232,6 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
         let model = '';
         let errorCode = '';
         try {
-          const settings = await getAllSettings();
           const cfg = resolveAiConfig(settings);
           model = cfg.model;
           if (!cfg.ready) {
@@ -159,7 +240,7 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
             return fail(reply, 'AI 助手暂未配置', 503, 'AI_UNCONFIGURED');
           }
           const db = getDb();
-          const kw = `%${escapeLike(question.slice(0, 40))}%`;
+          const kw = `%${escapeLike(preGuard.clean.slice(0, 40))}%`;
           let matched = await db
             .select({ title: schema.articles.title, slug: schema.articles.slug, summary: schema.articles.summary, content: schema.articles.content })
             .from(schema.articles)
@@ -179,10 +260,10 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
             .join('\n\n---\n\n');
           const res = await chatOnce(cfg, [
             { role: 'system', content: `你是 Xalor 博客的公开阅读助手。仅依据以下本站公开文章回答问题，简洁准确、使用中文。\n\n${context || '暂无公开文章。'}` },
-            { role: 'user', content: question },
+            { role: 'user', content: preGuard.clean },
           ], 30_000);
           usage = res.usage;
-          await saveVisitorTurn(sessionToken, question, res.text).catch(() => {});
+          await saveVisitorTurn(sessionToken, preGuard.clean, res.text).catch(() => {});
           return ok(reply, {
             answer: res.text,
             session_token: sessionToken,
@@ -198,7 +279,7 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
-      // SSE Agent 流式模式（支持只读工具调用 + 推理过程 + 引用溯源 + 追问建议）
+      // SSE Agent 流式模式
       reply.hijack();
       const raw = reply.raw;
       raw.writeHead(200, {
@@ -227,9 +308,8 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
             .limit(1);
           if (row) article = { title: row.title, slug: row.slug, content: String(row.content || '') };
         }
-        const settings = await getAllSettings();
         result = await runReaderAgent({
-          question,
+          question: preGuard.clean,
           history: body.history,
           article,
           settings,
@@ -237,7 +317,7 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
           onEvent: send,
         });
         if (result.ok && result.text.trim()) {
-          await saveVisitorTurn(sessionToken, question, result.text).catch(() => {});
+          await saveVisitorTurn(sessionToken, preGuard.clean, result.text).catch(() => {});
         }
       } catch {
         send({ type: 'error', code: 'AI_FAILED', message: '回答失败，请稍后再试', retryable: true });

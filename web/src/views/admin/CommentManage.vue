@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { h, onMounted, ref } from 'vue';
 import type { ColumnDef } from '@tanstack/vue-table';
-import { Check, X as XIcon, Trash2, MoreHorizontal } from 'lucide-vue-next';
+import { Check, Sparkles, X as XIcon, Trash2, MoreHorizontal } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
-import { commentApi } from '@/api';
+import { aiApi, commentApi } from '@/api';
 import { isCanceledError } from '@/utils/format';
 import { askConfirm } from '@/utils/confirm';
 import { formatShortDate } from '@/utils/format';
@@ -51,6 +51,20 @@ async function setStatus(id: number, s: string) {
     toast.success('已更新');
     await load(page.value);
   } catch { /* handled */ }
+}
+
+const aiChecking = ref(false);
+
+async function runAiReview() {
+  if (aiChecking.value) return;
+  aiChecking.value = true;
+  try {
+    const res = await aiApi.runPendingModeration(false);
+    toast.success(`AI 复核完成：${res.checked} 条（通过 ${res.approved} / 待审 ${res.pending} / 拒绝 ${res.rejected}）`);
+    await load(1);
+  } catch { /* handled */ } finally {
+    aiChecking.value = false;
+  }
 }
 
 async function approveAll() {
@@ -157,7 +171,12 @@ onMounted(() => load(1));
         <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">评论审核</h1>
         <span class="font-data text-xs text-[var(--ink-muted)] tabular-nums">{{ total }} 条</span>
       </div>
-      <UiButton variant="outline" size="sm" @click="approveAll"><Check class="w-4 h-4" /> 全部放行</UiButton>
+      <div class="flex items-center gap-2">
+        <UiButton variant="outline" size="sm" :disabled="aiChecking" @click="runAiReview">
+          <Sparkles class="w-4 h-4 text-[var(--seal)]" /> {{ aiChecking ? '复核中…' : 'AI 复核待审' }}
+        </UiButton>
+        <UiButton variant="outline" size="sm" @click="approveAll"><Check class="w-4 h-4" /> 全部放行</UiButton>
+      </div>
     </div>
 
     <XErrorState v-if="error" :message="error" @retry="load(page)" />

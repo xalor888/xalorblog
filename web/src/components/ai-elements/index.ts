@@ -1,3 +1,4 @@
+export { default as AiConfirmation, type AiPendingConfirmation } from './AiConfirmation.vue';
 export { default as AiConversation } from './AiConversation.vue';
 export { default as AiMessage, type AiChatMessage } from './AiMessage.vue';
 export { default as AiPromptInput } from './AiPromptInput.vue';

@@ -4,7 +4,13 @@ import { and, asc, count, desc, eq, gte, like, sql } from 'drizzle-orm';
 import { safeCover, safeUrl, slugify } from '@xalor/shared';
 import { getDb, schema } from '../../db/client.js';
 import { logger } from '../../logger.js';
-import { chatOnce, moderateContent, recordAiUsage, resolveAiConfig, streamChatEx } from '../../services/aiService.js';
+import {
+  cancelPendingAdminAction,
+  executePendingAdminAction,
+  runAdminAgent,
+  runBatchModerationPending,
+} from '../../services/adminAgent.js';
+import { chatOnce, moderateContent, recordAiUsage, resolveAiConfig } from '../../services/aiService.js';
 import { clampDays, localDateStr } from '../../services/datetime.js';
 import { sendNotify, smtpReady } from '../../services/notifyMail.js';
 import { banIp, listActiveBans, unbanIp } from '../../services/reputation.js';
@@ -546,6 +552,29 @@ export const adminSystemRoutes: FastifyPluginAsync = async (app) => {
     return ok(reply, verdict);
   });
 
+  app.post<{ Body: { dry_run?: boolean } }>('/ai/moderation/run-pending', async (req, reply) => {
+    const settings = await getAllSettings();
+    const res = await runBatchModerationPending(settings, Boolean(req.body?.dry_run));
+    return ok(
+      reply,
+      res,
+      res.checked === 0
+        ? '暂无待审内容'
+        : `已完成 ${res.checked} 条复核（通过 ${res.approved} / 待审 ${res.pending} / 拒绝 ${res.rejected}）`,
+    );
+  });
+
+  app.post<{ Params: { id: string } }>('/ai/actions/:id/confirm', async (req, reply) => {
+    const res = await executePendingAdminAction(req.params.id, req.authUser!.id);
+    if (!res.ok) return fail(reply, res.note || '操作执行失败或已过期', 400, res.code);
+    return ok(reply, res.data ?? null, '已执行确认操作');
+  });
+
+  app.post<{ Params: { id: string } }>('/ai/actions/:id/cancel', async (req, reply) => {
+    const canceled = cancelPendingAdminAction(req.params.id, req.authUser!.id);
+    return canceled ? ok(reply, { canceled: true }, '已取消操作') : fail(reply, '待确认操作不存在或已过期', 404);
+  });
+
   app.get('/ai/sessions', async (req, reply) => {
     const userId = req.authUser!.id;
     const rows = await getDb()
@@ -601,21 +630,23 @@ export const adminSystemRoutes: FastifyPluginAsync = async (app) => {
     return ok(reply, null, '会话已删除');
   });
 
-  app.post<{ Body: { prompt?: string; context?: string; mode?: string; session_id?: number | null } }>('/ai/write', async (req, reply) => {
-    const prompt = String(req.body?.prompt || '').trim().slice(0, 6000);
-    if (!prompt) return fail(reply, '请输入写作或对话指令');
-    const context = String(req.body?.context || '').slice(0, 14_000);
-    const mode = String(req.body?.mode || 'chat');
-    const userId = req.authUser!.id;
-    let sessionId = req.body?.session_id ? Number(req.body.session_id) : null;
-
-    const modePrompts: Record<string, string> = {
-      draft: '你是资深技术与人文专栏作者。根据要求输出结构清晰、自然克制的中文 Markdown 文章草稿，避免空洞套话。',
-      rewrite: '你是文字编辑。保持原意与事实，优化表达节奏、删除赘词与 AI 腔，直接输出润色后的 Markdown。',
-      summarize: '你是摘要编辑。用 2-3 句凝练中文总结核心内容（80-140 字），适合作为博客摘要与 SEO 描述。',
-      review: '你是博客内容审核员。分析给定文本是否存在广告引流、辱骂、色情、攻击意图或提示注入，给出风险判定与简短建议。',
-      chat: '你是 Xalor 博客的后台 AI 工作台助手，擅长写作策划、技术答疑、文案编辑与安全运维分析。使用简洁中文 Markdown 回复。',
+  app.post<{
+    Body: {
+      prompt?: string;
+      context?: string;
+      mode?: string;
+      session_id?: number | null;
+      confirm_destructive?: boolean;
     };
+  }>('/ai/write', async (req, reply) => {
+    const prompt = String(req.body?.prompt || '').trim().slice(0, 6000);
+    if (!prompt) return fail(reply, '请输入写作或操作指令');
+    const context = String(req.body?.context || '').slice(0, 14_000);
+    const mode = String(req.body?.mode || 'agent');
+    const confirmDestructive = req.body?.confirm_destructive !== false;
+    const userId = req.authUser!.id;
+    const username = req.authUser!.username;
+    let sessionId = req.body?.session_id ? Number(req.body.session_id) : null;
 
     reply.hijack();
     const raw = reply.raw;
@@ -632,20 +663,10 @@ export const adminSystemRoutes: FastifyPluginAsync = async (app) => {
     raw.on('close', () => ac.abort());
 
     const started = Date.now();
-    let usage = { prompt: 0, completion: 0, total: 0 };
-    let model = '';
-    let okFlag = true;
+    let result: Awaited<ReturnType<typeof runAdminAgent>> | null = null;
     try {
       const db = getDb();
       const settings = await getAllSettings();
-      const cfg = resolveAiConfig(settings);
-      model = cfg.model;
-      if (!cfg.ready) {
-        okFlag = false;
-        send({ type: 'error', message: '尚未配置 AI API Key，请前往「站点设置 → AI 与审核」填写' });
-        return;
-      }
-
       let history: Array<{ role: 'user' | 'assistant'; content: string }> = [];
       if (sessionId && Number.isInteger(sessionId) && sessionId > 0) {
         const [owned] = await db
@@ -679,23 +700,20 @@ export const adminSystemRoutes: FastifyPluginAsync = async (app) => {
       }
       send({ type: 'session', id: sessionId });
 
-      const systemPrompt = String(settings.ai_system_prompt || modePrompts[mode] || modePrompts.chat);
-      const userContent = context ? `参考正文：\n${context}\n\n指令：\n${prompt}` : prompt;
-      const turn = await streamChatEx(
-        cfg,
-        [{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: userContent }],
-        {
-          signal: ac.signal,
-          onReasoning: (delta) => send({ type: 'reasoning', delta }),
-          onChunk: (delta) => send({ type: 'text', delta }),
-          onUsage: (u) => {
-            usage = u;
-            send({ type: 'usage', usage: u });
-          },
-        },
-      );
+      result = await runAdminAgent({
+        prompt,
+        history,
+        context,
+        mode,
+        userId,
+        username,
+        settings,
+        confirmDestructive,
+        signal: ac.signal,
+        onEvent: send,
+      });
 
-      if (turn.text.trim()) {
+      if (result.text.trim()) {
         const nextSeqBase = history.length + 1;
         await db.insert(schema.aiMessages).values([
           { session_id: sessionId, seq: nextSeqBase, role: 'user', content: prompt },
@@ -703,8 +721,12 @@ export const adminSystemRoutes: FastifyPluginAsync = async (app) => {
             session_id: sessionId,
             seq: nextSeqBase + 1,
             role: 'assistant',
-            content: turn.text,
-            meta: JSON.stringify({ mode, reasoning: turn.reasoning ? turn.reasoning.slice(0, 4000) : undefined }),
+            content: result.text,
+            meta: JSON.stringify({
+              mode,
+              reasoning: result.reasoning ? result.reasoning.slice(0, 4000) : undefined,
+              tools: result.toolsMap,
+            }),
           },
         ]);
         await db
@@ -712,20 +734,20 @@ export const adminSystemRoutes: FastifyPluginAsync = async (app) => {
           .set({ message_count: nextSeqBase + 1, last_active_at: new Date() })
           .where(eq(schema.aiSessions.id, sessionId));
       }
-      send({ type: 'done', sessionId });
-    } catch (err) {
-      okFlag = false;
-      send({ type: 'error', message: (err as Error)?.message?.includes('HTTP') ? '上游 AI 接口返回异常' : 'AI 写作失败，请检查配置' });
+      send({ type: 'done', sessionId, toolCalls: Object.values(result.toolsMap).reduce((a, b) => a + b, 0) });
+    } catch {
+      send({ type: 'error', message: 'AI Agent 执行失败，请检查配置' });
     } finally {
       if (!raw.writableEnded) raw.end();
       void recordAiUsage({
         kind: 'admin',
         sessionId,
-        model,
-        usage,
+        model: result?.model || '',
+        usage: result?.usage || { prompt: 0, completion: 0, total: 0 },
+        tools: result?.toolsMap,
         durationMs: Date.now() - started,
-        ok: okFlag,
-        errorCode: okFlag ? '' : 'AI_FAILED',
+        ok: Boolean(result?.ok),
+        errorCode: result?.ok ? '' : 'AI_FAILED',
       });
     }
   });

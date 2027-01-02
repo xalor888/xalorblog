@@ -161,6 +161,10 @@ export const aiApi = {
   test: () => adminReq<{ reply: string; model: string; latencyMs?: number }>('post', '/ai/test'),
   testModeration: (data: { content: string; nickname?: string; website?: string }) =>
     adminReq<{ action: 'approved' | 'pending' | 'rejected'; score: number; reason: string }>('post', '/ai/moderation/test', data),
+  runPendingModeration: (dryRun = false) =>
+    adminReq<{ checked: number; approved: number; pending: number; rejected: number }>('post', '/ai/moderation/run-pending', { dry_run: dryRun }),
+  confirmAction: (id: string) => adminReq<Record<string, unknown>>('post', `/ai/actions/${encodeURIComponent(id)}/confirm`),
+  cancelAction: (id: string) => adminReq('post', `/ai/actions/${encodeURIComponent(id)}/cancel`),
   sessions: () => adminReq<Array<{ id: number; title: string; message_count: number; last_active_at: string }>>('get', '/ai/sessions'),
   sessionDetail: (id: number) =>
     adminReq<{ session: Record<string, unknown>; messages: Array<{ id: number; role: string; content: string; meta?: string }> }>('get', `/ai/sessions/${id}`),

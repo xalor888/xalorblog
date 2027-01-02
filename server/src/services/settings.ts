@@ -36,6 +36,8 @@ export const DEFAULT_SETTINGS: Record<string, string | boolean | Array<{ label: 
   ai_price_input_per_m: '',
   ai_price_output_per_m: '',
   ai_price_currency: 'USD',
+  ai_visitor_daily_limit: '100',
+  ai_scope_guard: true,
   websearch_enabled: false,
   websearch_provider: 'tavily',
   websearch_api_key: '',
@@ -69,6 +71,7 @@ const BOOL_KEYS = new Set([
   'allow_copy',
   'ai_moderation',
   'ai_llm_moderation',
+  'ai_scope_guard',
   'ai_ctx_compress',
   'websearch_enabled',
 ]);

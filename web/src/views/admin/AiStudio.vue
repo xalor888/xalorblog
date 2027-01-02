@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { History, MessageSquarePlus, PlugZap, Sparkles, Trash2 } from 'lucide-vue-next';
+import { History, MessageSquarePlus, PlugZap, ShieldAlert, Sparkles, Trash2 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { aiApi } from '@/api';
 import { getCachedAdminPath } from '@/utils/adminPath';
@@ -15,11 +15,14 @@ import {
 } from '@/components/ai-elements';
 import UiBadge from '@/components/admin/ui/UiBadge.vue';
 import UiButton from '@/components/admin/ui/UiButton.vue';
+import UiSwitch from '@/components/admin/ui/UiSwitch.vue';
 import UiTabs from '@/components/admin/ui/UiTabs.vue';
 
-const mode = ref('chat');
+const mode = ref('agent');
+const confirmDestructive = ref(true);
+
 const modeTabs = [
-  { value: 'chat', label: '自由对话' },
+  { value: 'agent', label: '全权控站' },
   { value: 'draft', label: '文章起草' },
   { value: 'rewrite', label: '润色去 AI 味' },
   { value: 'summarize', label: '生成摘要' },
@@ -27,19 +30,23 @@ const modeTabs = [
 ];
 
 const modePlaceholders: Record<string, string> = {
-  chat: '询问技术方案、策划选题或站点运维问题…',
-  draft: '输入主题、大纲或目标读者，生成 Markdown 初稿…',
-  rewrite: '粘贴需要润色的段落，保留事实并去 AI 腔…',
+  agent: '直接下达后台指令：查看数据、发草稿、审评论、回留言、改设置、封禁 IP…',
+  draft: '输入主题或大纲，输出高质量 Markdown 或直接保存为草稿…',
+  rewrite: '粘贴段落，保持原意并去掉 AI 腔…',
   summarize: '粘贴正文，提炼 2-3 句摘要与 SEO 描述…',
-  review: '粘贴可疑评论、留言或友链内容，分析风险等级…',
+  review: '输入“复核全部待审内容”或粘贴可疑文本进行研判…',
 };
 
 const modeSuggestions: Record<string, string[]> = {
-  chat: ['帮我列 3 个适合本站的技术专栏选题', '总结一下博客目前的架构亮点'],
-  draft: ['起草一篇《为什么把博客迁到 Fastify 5 + Drizzle》的提纲', '写一段克制不浮夸的个人主页自我介绍'],
+  agent: [
+    '帮我查看站点统计和待审核队列',
+    '批量执行 AI 审核处理当前所有待审内容',
+    '创建一篇关于“博客 AI Agent 架构”的草稿文章',
+  ],
+  draft: ['起草一篇《为什么把博客迁到 Fastify 5 + Drizzle》并保存为草稿', '写一段克制的个人主页简介'],
   rewrite: ['帮我把下面这段文字改得更像真人口吻、更简洁：'],
   summarize: ['请给这篇文章生成 100 字以内摘要：'],
-  review: ['帮我判断这条评论是否属于变体引流垃圾：「加 微\u200b信 ｖｘ 交流学习」'],
+  review: ['预演一次待审评论/留言/友链的 AI 批量审核', '判断这条评论是否为变体引流垃圾：「加 微\u200b信 ｖｘ 日结」'],
 };
 
 const status = ref<{ ready: boolean; model: string; baseUrl: string; moderation?: boolean; llmModeration?: boolean } | null>(null);
@@ -54,7 +61,7 @@ let seq = 0;
 
 const scrollKey = computed(() => {
   const last = messages.value[messages.value.length - 1];
-  return `${messages.value.length}-${last?.content.length || 0}-${last?.reasoning?.length || 0}`;
+  return `${messages.value.length}-${last?.content.length || 0}-${last?.reasoning?.length || 0}-${last?.tools?.length || 0}-${last?.confirmations?.length || 0}`;
 });
 
 async function loadMeta() {
@@ -133,6 +140,39 @@ async function testConn() {
   }
 }
 
+function findConfirmation(actionId: string) {
+  for (const m of messages.value) {
+    const found = m.confirmations?.find((c) => c.id === actionId);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function onConfirmAction(actionId: string) {
+  const item = findConfirmation(actionId);
+  if (!item) return;
+  item.state = 'executing';
+  try {
+    const res = await aiApi.confirmAction(actionId);
+    item.state = 'approved';
+    item.resultNote = res ? `执行成功：${JSON.stringify(res).slice(0, 120)}` : '已执行完成';
+    toast.success('已执行确认操作');
+  } catch (e) {
+    item.state = 'error';
+    item.resultNote = (e as Error).message || '执行失败';
+  }
+}
+
+async function onCancelAction(actionId: string) {
+  const item = findConfirmation(actionId);
+  if (!item) return;
+  try {
+    await aiApi.cancelAction(actionId);
+  } catch { /* ignore */ }
+  item.state = 'rejected';
+  item.resultNote = '管理员已取消，未执行任何更改。';
+}
+
 async function send(preset?: string) {
   const prompt = (preset ?? input.value).trim();
   if (!prompt || streaming.value) return;
@@ -152,6 +192,8 @@ async function send(preset?: string) {
     reasoning: '',
     isReasoning: false,
     isStreaming: true,
+    tools: [],
+    confirmations: [],
   });
   messages.value.push(assistant);
   streaming.value = true;
@@ -164,6 +206,7 @@ async function send(preset?: string) {
         prompt,
         mode: mode.value,
         session_id: activeSessionId.value,
+        confirm_destructive: confirmDestructive.value,
       },
       {
         auth: true,
@@ -177,6 +220,31 @@ async function send(preset?: string) {
           } else if (ev.type === 'text' && typeof ev.delta === 'string') {
             assistant.isReasoning = false;
             assistant.content += ev.delta;
+          } else if (ev.type === 'tool') {
+            const id = String(ev.id || '');
+            if (ev.phase === 'start') {
+              assistant.tools?.push({
+                id,
+                name: String(ev.name || ''),
+                label: String(ev.label || ev.name || '执行工具'),
+                state: 'running',
+              });
+            } else if (ev.phase === 'end') {
+              const target = assistant.tools?.find((t) => t.id === id);
+              if (target) {
+                target.state = ev.ok ? 'completed' : 'error';
+                target.ms = typeof ev.ms === 'number' ? ev.ms : undefined;
+                target.count = typeof ev.count === 'number' ? ev.count : undefined;
+              }
+            }
+          } else if (ev.type === 'confirmation') {
+            assistant.confirmations?.push({
+              id: String(ev.id || ''),
+              tool: String(ev.tool || ''),
+              summary: String(ev.summary || ''),
+              args: (ev.args as Record<string, unknown>) || {},
+              state: 'pending',
+            });
           } else if (ev.type === 'error') {
             assistant.error = String(ev.message || 'AI 响应失败');
             assistant.isStreaming = false;
@@ -214,7 +282,12 @@ onMounted(loadMeta);
           {{ status.ready ? status.model : '未配置 API Key' }}
         </UiBadge>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex items-center gap-2 rounded-[var(--r-sm)] border border-[var(--rule)] bg-[var(--paper-raised)] px-2.5 h-8 text-xs text-[var(--ink-soft)]">
+          <ShieldAlert class="w-3.5 h-3.5 text-[var(--warn)]" />
+          <span>高危操作确认</span>
+          <UiSwitch v-model="confirmDestructive" aria-label="高危操作二次确认" />
+        </div>
         <UiButton variant="outline" size="sm" :disabled="testing" @click="testConn">
           <PlugZap class="w-3.5 h-3.5" /> {{ testing ? '测试中…' : '测试连接' }}
         </UiButton>
@@ -231,7 +304,7 @@ onMounted(loadMeta);
           <History class="w-3.5 h-3.5" /> 历史会话（{{ sessions.length }}）
         </div>
         <div v-if="!sessions.length" class="flex-1 flex items-center justify-center text-xs text-[var(--ink-muted)] px-3 text-center">
-          发起第一条对话后会自动保存到这里
+          发起第一条指令后会自动保存到这里
         </div>
         <ul v-else class="flex-1 overflow-y-auto space-y-1 p-0 m-0 list-none">
           <li
@@ -262,19 +335,26 @@ onMounted(loadMeta);
         </ul>
       </aside>
 
-      <!-- 主对话与写作区 -->
+      <!-- 主 Agent 工作区 -->
       <section class="rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] p-4 sm:p-5 flex flex-col h-[calc(100vh-220px)] min-h-[520px]">
-        <div class="pb-3 border-b border-[var(--rule)]">
+        <div class="pb-3 border-b border-[var(--rule)] flex flex-wrap items-center justify-between gap-2">
           <UiTabs v-model="mode" :items="modeTabs" variant="pill" />
+          <span class="text-[11px] font-data text-[var(--ink-muted)]">37 项博客控制工具 · 全操作审计</span>
         </div>
 
         <AiConversation
           :auto-scroll-key="scrollKey"
           :is-empty="!messages.length"
-          empty-title="准备就绪"
-          empty-description="切换上方模式即可进行文章起草、润色去 AI 味、生成摘要或内容审核研判。"
+          empty-title="全权管理 Agent 已就绪"
+          empty-description="可直接管理文章/手记/项目/分类/标签、审核评论与留言、更新站点配置或封禁 IP；删除与封禁等高危操作会先弹出确认卡片。"
         >
-          <AiMessage v-for="m in messages" :key="m.id" :message="m" />
+          <AiMessage
+            v-for="m in messages"
+            :key="m.id"
+            :message="m"
+            @confirm-action="onConfirmAction"
+            @cancel-action="onCancelAction"
+          />
         </AiConversation>
 
         <div class="pt-3 border-t border-[var(--rule)]">
@@ -286,7 +366,7 @@ onMounted(loadMeta);
             :placeholder="modePlaceholders[mode]"
             @submit="send()"
             @stop="stop"
-            @select-suggestion="(t) => (input = t)"
+            @select-suggestion="(t) => send(t)"
           >
             <template #tools>
               <span class="text-[11px] font-data text-[var(--ink-muted)] px-1">
