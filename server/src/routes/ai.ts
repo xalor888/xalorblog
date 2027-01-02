@@ -4,10 +4,12 @@ import { and, asc, desc, eq, gt, like, or } from 'drizzle-orm';
 import { escapeLike } from '@xalor/shared';
 import { getDb, schema } from '../db/client.js';
 import { env } from '../env.js';
-import { chatOnce, recordAiUsage, resolveAiConfig, streamChat } from '../services/aiService.js';
+import { runReaderAgent } from '../services/aiAgent.js';
+import { chatOnce, recordAiUsage, resolveAiConfig } from '../services/aiService.js';
 import { normalizeIpKey } from '../services/reputation.js';
 import { fail, ok, retryAfter } from '../services/response.js';
 import { getAllSettings } from '../services/settings.js';
+import { resolveWebSearchReady } from '../services/webSearch.js';
 
 const inflightIps = new Set<string>();
 
@@ -64,9 +66,14 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
   app.get('/status', async (_req, reply) => {
     try {
       const settings = await getAllSettings();
-      return ok(reply, { ready: resolveAiConfig(settings).ready });
+      const cfg = resolveAiConfig(settings);
+      return ok(reply, {
+        ready: cfg.ready,
+        webSearch: resolveWebSearchReady(settings),
+        moderation: settings.ai_moderation !== false,
+      });
     } catch {
-      return ok(reply, { ready: false });
+      return ok(reply, { ready: false, webSearch: false, moderation: true });
     }
   });
 
@@ -109,25 +116,34 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
       slug?: string;
       question?: string;
       session_token?: string;
+      stream?: boolean;
       history?: Array<{ role: string; content: string }>;
     };
   }>(
     '/ask',
-    { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } },
+    { config: { rateLimit: { max: 24, timeWindow: '1 hour' } } },
     async (req, reply) => {
       const body = req.body || {};
       const slug = String(body.slug || '').trim().slice(0, 220);
       const question = String(body.question || '').trim().slice(0, 500);
+      const accept = String(req.headers.accept || '');
+      const wantStream = Boolean(body.stream || slug || accept.includes('text/event-stream'));
 
       const ipKey = normalizeIpKey(req.ip);
-      // JSON 模式：匹配 web/src/api/index.ts `aiApi.ask(question, sessionToken)` 与 AskAiDialog.vue
-      if (!slug) {
-        if (!question) return fail(reply, '请输入问题', 400, 'BAD_INPUT');
-        if (inflightIps.has(ipKey)) {
-          retryAfter(reply, 5);
-          return fail(reply, '上一个问题还没答完，请稍等', 429);
-        }
-        inflightIps.add(ipKey);
+      if (!question) return fail(reply, '请输入问题', 400, 'BAD_INPUT');
+      if (inflightIps.has(ipKey)) {
+        retryAfter(reply, 5);
+        return fail(reply, '上一个问题还没答完，请稍等', 429);
+      }
+      inflightIps.add(ipKey);
+
+      const incomingToken = String(body.session_token || '').trim();
+      const sessionToken = validVisitorToken(incomingToken)
+        ? incomingToken
+        : crypto.randomBytes(16).toString('base64url');
+
+      // JSON 兼容模式
+      if (!wantStream) {
         const started = Date.now();
         let usage = { prompt: 0, completion: 0, total: 0 };
         let okFlag = true;
@@ -142,81 +158,35 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
             errorCode = 'AI_UNCONFIGURED';
             return fail(reply, 'AI 助手暂未配置', 503, 'AI_UNCONFIGURED');
           }
-
           const db = getDb();
-          const incomingToken = String(body.session_token || '').trim();
-          const sessionToken = validVisitorToken(incomingToken)
-            ? incomingToken
-            : crypto.randomBytes(16).toString('base64url');
-
-          // 检索相关公开文章（标题/摘要关键词匹配，不足则回退最新文章）
           const kw = `%${escapeLike(question.slice(0, 40))}%`;
           let matched = await db
-            .select({
-              title: schema.articles.title,
-              slug: schema.articles.slug,
-              summary: schema.articles.summary,
-              content: schema.articles.content,
-            })
+            .select({ title: schema.articles.title, slug: schema.articles.slug, summary: schema.articles.summary, content: schema.articles.content })
             .from(schema.articles)
             .where(and(eq(schema.articles.status, 'published'), or(like(schema.articles.title, kw), like(schema.articles.summary, kw))))
             .orderBy(desc(schema.articles.published_at))
             .limit(4);
           if (!matched.length) {
             matched = await db
-              .select({
-                title: schema.articles.title,
-                slug: schema.articles.slug,
-                summary: schema.articles.summary,
-                content: schema.articles.content,
-              })
+              .select({ title: schema.articles.title, slug: schema.articles.slug, summary: schema.articles.summary, content: schema.articles.content })
               .from(schema.articles)
               .where(eq(schema.articles.status, 'published'))
               .orderBy(desc(schema.articles.published_at))
               .limit(4);
           }
-
-          let priorMsgs: Array<{ role: string; content: string }> = [];
-          if (validVisitorToken(incomingToken)) {
-            const [sess] = await db
-              .select({ id: schema.aiSessions.id })
-              .from(schema.aiSessions)
-              .where(
-                and(
-                  eq(schema.aiSessions.kind, 'visitor'),
-                  eq(schema.aiSessions.token_hash, visitorHash(incomingToken)),
-                  gt(schema.aiSessions.expires_at, new Date()),
-                ),
-              )
-              .limit(1);
-            if (sess) {
-              const rows = await db
-                .select({ role: schema.aiMessages.role, content: schema.aiMessages.content })
-                .from(schema.aiMessages)
-                .where(eq(schema.aiMessages.session_id, sess.id))
-                .orderBy(asc(schema.aiMessages.seq));
-              priorMsgs = rows.slice(-8).map((m) => ({ role: m.role, content: String(m.content || '').slice(0, 1000) }));
-            }
-          }
-
           const context = matched
             .map((a) => `《${a.title}》(/article/${a.slug})\n${String(a.summary || a.content || '').slice(0, 1200)}`)
             .join('\n\n---\n\n');
-          const messages = [
-            {
-              role: 'system',
-              content: `你是 Xalor 博客的公开阅读助手。仅依据以下本站公开文章回答问题，简洁准确、使用中文。如果资料中没有相关内容，请坦诚说明。\n\n${context || '暂无公开文章。'}`,
-            },
-            ...priorMsgs,
+          const res = await chatOnce(cfg, [
+            { role: 'system', content: `你是 Xalor 博客的公开阅读助手。仅依据以下本站公开文章回答问题，简洁准确、使用中文。\n\n${context || '暂无公开文章。'}` },
             { role: 'user', content: question },
-          ];
-          const res = await chatOnce(cfg, messages, 30_000);
+          ], 30_000);
           usage = res.usage;
           await saveVisitorTurn(sessionToken, question, res.text).catch(() => {});
           return ok(reply, {
             answer: res.text,
             session_token: sessionToken,
-            sources: matched.map((a) => ({ title: a.title, slug: a.slug })),
+            sources: matched.map((a) => ({ title: a.title, slug: a.slug, url: `/article/${a.slug}` })),
           });
         } catch {
           okFlag = false;
@@ -224,23 +194,11 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
           return fail(reply, '回答失败，请稍后再试', 502, 'AI_FAILED');
         } finally {
           inflightIps.delete(ipKey);
-          void recordAiUsage({
-            kind: 'visitor',
-            model,
-            usage,
-            durationMs: Date.now() - started,
-            ok: okFlag,
-            errorCode,
-          });
+          void recordAiUsage({ kind: 'visitor', model, usage, durationMs: Date.now() - started, ok: okFlag, errorCode });
         }
       }
 
-      // 文章内 SSE 流式问答模式（传 slug 时启用）
-      if (inflightIps.has(ipKey)) {
-        retryAfter(reply, 5);
-        return fail(reply, '上一个问题还没答完，请稍等', 429);
-      }
-      inflightIps.add(ipKey);
+      // SSE Agent 流式模式（支持只读工具调用 + 推理过程 + 引用溯源 + 追问建议）
       reply.hijack();
       const raw = reply.raw;
       raw.writeHead(200, {
@@ -249,7 +207,6 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
       });
-
       const send = (obj: unknown) => {
         if (!raw.writableEnded) raw.write(`data: ${JSON.stringify(obj)}\n\n`);
       };
@@ -257,66 +214,44 @@ export const aiPublicRoutes: FastifyPluginAsync = async (app) => {
       raw.on('close', () => ac.abort());
 
       const started = Date.now();
-      let usage = { prompt: 0, completion: 0, total: 0 };
-      let okFlag = true;
-      let model = '';
+      let result: Awaited<ReturnType<typeof runReaderAgent>> | null = null;
       try {
-        if (!question) {
-          send({ type: 'error', code: 'BAD_INPUT', message: '请填写问题' });
-          return;
-        }
-        const [article] = await getDb()
-          .select({ title: schema.articles.title, content: schema.articles.content })
-          .from(schema.articles)
-          .where(and(eq(schema.articles.slug, slug), eq(schema.articles.status, 'published')))
-          .limit(1);
-        if (!article) {
-          send({ type: 'error', code: 'ARTICLE_NOT_FOUND', message: '文章不存在' });
-          return;
+        send({ type: 'session', token: sessionToken });
+        const db = getDb();
+        let article: { title: string; slug: string; content: string } | null = null;
+        if (slug) {
+          const [row] = await db
+            .select({ title: schema.articles.title, slug: schema.articles.slug, content: schema.articles.content })
+            .from(schema.articles)
+            .where(and(eq(schema.articles.slug, slug), eq(schema.articles.status, 'published')))
+            .limit(1);
+          if (row) article = { title: row.title, slug: row.slug, content: String(row.content || '') };
         }
         const settings = await getAllSettings();
-        const cfg = resolveAiConfig(settings);
-        model = cfg.model;
-        if (!cfg.ready) {
-          send({ type: 'error', code: 'AI_UNCONFIGURED', message: '阅读助手暂未配置' });
-          return;
-        }
-        const history = Array.isArray(body.history)
-          ? body.history
-              .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
-              .slice(-8)
-              .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }))
-          : [];
-        const messages = [
-          {
-            role: 'system',
-            content: `你是博客文章阅读助手。只依据以下文章回答读者问题，简洁准确、使用中文。\n\n《${article.title}》\n${String(article.content || '').slice(0, 6000)}`,
-          },
-          ...history,
-          { role: 'user', content: question },
-        ];
-        await streamChat(cfg, messages, {
+        result = await runReaderAgent({
+          question,
+          history: body.history,
+          article,
+          settings,
           signal: ac.signal,
-          onChunk: (text) => send({ type: 'text', delta: text }),
-          onUsage: (u) => {
-            usage = u;
-            send({ type: 'usage', usage: u });
-          },
+          onEvent: send,
         });
-        send({ type: 'done' });
+        if (result.ok && result.text.trim()) {
+          await saveVisitorTurn(sessionToken, question, result.text).catch(() => {});
+        }
       } catch {
-        okFlag = false;
-        send({ type: 'error', code: 'AI_FAILED', message: '回答失败，请稍后再试' });
+        send({ type: 'error', code: 'AI_FAILED', message: '回答失败，请稍后再试', retryable: true });
       } finally {
         inflightIps.delete(ipKey);
         if (!raw.writableEnded) raw.end();
         void recordAiUsage({
           kind: 'visitor',
-          model,
-          usage,
+          model: result?.model || '',
+          usage: result?.usage || { prompt: 0, completion: 0, total: 0 },
+          tools: result?.toolsMap,
           durationMs: Date.now() - started,
-          ok: okFlag,
-          errorCode: okFlag ? '' : 'AI_FAILED',
+          ok: Boolean(result?.ok),
+          errorCode: result?.ok ? '' : result?.aborted ? 'ABORTED' : 'AI_FAILED',
         });
       }
     },

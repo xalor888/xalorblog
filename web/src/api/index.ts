@@ -131,6 +131,7 @@ export const statsApi = {
 
 export const settingsApi = {
   get: () => client.get<unknown, Record<string, unknown>>('/settings'),
+  adminGet: () => adminReq<Record<string, unknown>>('get', '/settings/admin'),
   save: (data: Record<string, unknown>) =>
     adminReq<{ saved: string[]; rejected: Array<string | { key: string; reason: string }> }>('put', '/settings', data),
   exportBackup: () => adminReq<Record<string, unknown>>('get', '/settings/export'),
@@ -153,8 +154,18 @@ export const auditApi = {
 };
 
 export const aiApi = {
+  status: () => client.get<unknown, { ready: boolean; webSearch?: boolean; moderation?: boolean }>('/ai/status', { silent: true } as ReqCfg),
   ask: (question: string, sessionToken?: string) =>
     client.post<unknown, { answer: string; session_token: string; sources?: Array<{ title: string; slug: string }> }>('/ai/ask', { question, session_token: sessionToken }),
+  adminStatus: () => adminReq<{ ready: boolean; model: string; baseUrl: string; moderation?: boolean; llmModeration?: boolean; webSearch?: boolean }>('get', '/ai/status'),
+  test: () => adminReq<{ reply: string; model: string; latencyMs?: number }>('post', '/ai/test'),
+  testModeration: (data: { content: string; nickname?: string; website?: string }) =>
+    adminReq<{ action: 'approved' | 'pending' | 'rejected'; score: number; reason: string }>('post', '/ai/moderation/test', data),
+  sessions: () => adminReq<Array<{ id: number; title: string; message_count: number; last_active_at: string }>>('get', '/ai/sessions'),
+  sessionDetail: (id: number) =>
+    adminReq<{ session: Record<string, unknown>; messages: Array<{ id: number; role: string; content: string; meta?: string }> }>('get', `/ai/sessions/${id}`),
+  renameSession: (id: number, title: string) => adminReq('put', `/ai/sessions/${id}/rename`, { title }),
+  deleteSession: (id: number) => adminReq('delete', `/ai/sessions/${id}`),
   usage: (days = 14) => adminReq<Record<string, unknown>>('get', '/ai/usage', { days }),
 };
 

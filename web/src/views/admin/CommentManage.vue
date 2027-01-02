@@ -103,7 +103,13 @@ const columns: ColumnDef<Record<string, unknown>, any>[] = [
     accessorKey: 'content',
     header: '内容',
     enableSorting: false,
-    cell: ({ row }) => h('span', { class: 'text-xs text-[var(--ink-soft)] line-clamp-2 max-w-md block' }, String(row.original.content || '')),
+    cell: ({ row }) => {
+      const reason = String(row.original.ai_reason || '').trim();
+      return h('div', { class: 'max-w-md space-y-1 text-xs' }, [
+        h('span', { class: 'text-[var(--ink-soft)] line-clamp-2 block' }, String(row.original.content || '')),
+        reason ? h('span', { class: 'inline-block font-data text-[10px] text-[var(--ink-muted)] bg-[var(--paper-wash)] px-1.5 py-0.5 rounded' }, reason.startsWith('AI') ? reason : `AI · ${reason}`) : null,
+      ]);
+    },
   },
   {
     accessorKey: 'status',

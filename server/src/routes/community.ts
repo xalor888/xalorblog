@@ -92,7 +92,7 @@ export const messageRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const settings = await getAllSettings();
-    const verdict = await moderateContent(cleanContent, cleanNickname, '', settings, { failClosed: true });
+    const verdict = await moderateContent(cleanContent, cleanNickname, '', settings, { failClosed: true, forceLlm: true });
     if (verdict.action === 'rejected') report(req.ip, 'spam', `AI-REJECT ${verdict.reason}`);
     const status =
       verdict.action === 'rejected'
@@ -172,15 +172,29 @@ export const linkRoutes: FastifyPluginAsync = async (app) => {
     if (existing?.status === 'pending') return fail(reply, '该网址的友链申请正在审核中');
     if (existing?.status === 'approved') return fail(reply, '该友链已收录，无需重复申请');
 
+    const settings = await getAllSettings();
+    const verdict = await moderateContent(`${cleanName} ${cleanDesc}`, cleanName, cleanUrl, settings, { failClosed: true });
+    if (verdict.action === 'rejected') report(req.ip, 'spam', `AI-REJECT-LINK ${verdict.reason}`);
+
     await db.insert(schema.links).values({
       name: cleanName,
       url: cleanUrl,
       avatar: cleanAvatar,
       description: cleanDesc,
       email: cleanEmail,
-      status: 'pending',
+      status: verdict.action === 'rejected' ? 'rejected' : 'pending',
     });
-    void sendNotify('新友链申请', `站点「${cleanName}」申请友链：${cleanUrl}\n描述：${cleanDesc}`);
-    return ok(reply, null, '友链申请已提交，等待审核');
+    void logAudit({
+      action: 'AI-MODERATION 友链',
+      detail: `verdict=${verdict.action} score=${verdict.score} reason=${verdict.reason}`.slice(0, 200),
+      ip: req.ip,
+      username: cleanName,
+    });
+    void sendNotify('新友链申请', `站点「${cleanName}」申请友链：${cleanUrl}\n描述：${cleanDesc}\nAI 结论：${verdict.action} (${verdict.reason})`);
+    return ok(
+      reply,
+      { moderated: true, status: verdict.action === 'rejected' ? 'rejected' : 'pending' },
+      verdict.action === 'rejected' ? '申请内容未通过审核规则' : '友链申请已提交，等待审核',
+    );
   });
 };

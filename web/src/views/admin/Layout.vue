@@ -75,6 +75,7 @@ const groups = computed(() => [
     items: [
       { label: '安全中心', to: adminHref('security'), icon: Shield },
       { label: '审计日志', to: adminHref('audit'), icon: ScrollText },
+      { label: 'AI 工作台', to: adminHref('ai-studio'), icon: Sparkles },
       { label: 'AI 用量', to: adminHref('ai-usage'), icon: Activity },
       { label: '站点设置', to: adminHref('settings'), icon: Settings },
     ],

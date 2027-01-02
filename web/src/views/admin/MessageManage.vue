@@ -96,11 +96,14 @@ const columns: ColumnDef<Record<string, unknown>, any>[] = [
     accessorKey: 'content',
     header: '留言 / 回复',
     enableSorting: false,
-    cell: ({ row }) =>
-      h('div', { class: 'max-w-md space-y-1 text-xs' }, [
+    cell: ({ row }) => {
+      const reason = String(row.original.ai_reason || '').trim();
+      return h('div', { class: 'max-w-md space-y-1 text-xs' }, [
         h('div', { class: 'text-[var(--ink-soft)] line-clamp-2' }, String(row.original.content || '')),
         row.original.reply ? h('div', { class: 'text-[var(--seal)] line-clamp-1' }, `站长回复：${row.original.reply}`) : null,
-      ]),
+        reason ? h('span', { class: 'inline-block font-data text-[10px] text-[var(--ink-muted)] bg-[var(--paper-wash)] px-1.5 py-0.5 rounded' }, reason.startsWith('AI') ? reason : `AI · ${reason}`) : null,
+      ]);
+    },
   },
   {
     accessorKey: 'status',

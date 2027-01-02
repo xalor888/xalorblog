@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useSiteStore } from '@/stores/site';
 import { statsApi } from '@/api';
 import SiteMasthead from '@/components/shell/SiteMasthead.vue';
@@ -12,9 +13,13 @@ import ShortcutHelp from '@/components/ui/ShortcutHelp.vue';
 import AskAiDialog from '@/components/article/AskAiDialog.vue';
 
 const site = useSiteStore();
+const route = useRoute();
 const searchOpen = ref(false);
 const helpOpen = ref(false);
 const aiOpen = ref(false);
+const activeArticleSlug = computed(() =>
+  route.path.startsWith('/article/') ? String(route.params.slug || '') : '',
+);
 
 const homeUrl = computed(() => String(site.settings.home_site_url || 'https://xalor.cn').replace(/\/+$/, ''));
 const blogUrl = computed(() => String(site.settings.blog_site_url || ''));
@@ -100,6 +105,6 @@ onBeforeUnmount(() => {
 
     <SearchModal v-model:open="searchOpen" />
     <ShortcutHelp v-model:open="helpOpen" />
-    <AskAiDialog v-model:open="aiOpen" />
+    <AskAiDialog v-model:open="aiOpen" :slug="activeArticleSlug" />
   </div>
 </template>

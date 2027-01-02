@@ -1,11 +1,24 @@
 /**
- * 统一 AI 服务层（OpenAI 兼容 Client + 本地规则审核 + LLM 深度复核 + 用量计量）
+ * 统一 AI 服务层（OpenAI 兼容 Client + Tool Calls/Reasoning 流式协议 + 用量计量）
  */
 import { env } from '../env.js';
 import { getDb, schema } from '../db/client.js';
 import { logger } from '../logger.js';
 import { assertPublicUrl, isUsableHttpsBase } from './netGuard.js';
 import type { SiteSettings } from './settings.js';
+
+export {
+  localModeration,
+  localModerationScore,
+  moderateContent,
+  normalizeForSpam,
+  PENDING_SCORE,
+  REJECT_SCORE,
+  type LocalModerationResult,
+  type ModerateOptions,
+  type ModerationVerdict,
+} from './aiModeration.js';
+export { resolveWebSearchReady } from './webSearch.js';
 
 export interface ResolvedAiConfig {
   baseUrl: string;
@@ -15,6 +28,32 @@ export interface ResolvedAiConfig {
   maxTokens: number;
   reasoningEffort: string;
   ready: boolean;
+}
+
+export interface ChatToolCall {
+  id: string;
+  name: string;
+  raw: string;
+  args: Record<string, unknown>;
+}
+
+export type ChatMessage =
+  | { role: 'system' | 'user' | 'assistant'; content: string | null; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
+  | { role: 'tool'; tool_call_id: string; content: string };
+
+export interface ToolDef {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
+export interface AiUsageCounts {
+  prompt: number;
+  completion: number;
+  total: number;
 }
 
 export function resolveAiConfig(settings: SiteSettings = {}): ResolvedAiConfig {
@@ -33,8 +72,9 @@ export function resolveAiConfig(settings: SiteSettings = {}): ResolvedAiConfig {
 
 export function buildChatPayload(
   cfg: ResolvedAiConfig,
-  messages: Array<{ role: string; content: string }>,
+  messages: ChatMessage[],
   stream = false,
+  tools?: ToolDef[],
 ) {
   return {
     model: cfg.model,
@@ -43,15 +83,16 @@ export function buildChatPayload(
     max_tokens: cfg.maxTokens,
     stream,
     ...(cfg.reasoningEffort ? { reasoning_effort: cfg.reasoningEffort } : {}),
+    ...(tools?.length ? { tools, tool_choice: 'auto' } : {}),
     ...(stream ? { stream_options: { include_usage: true } } : {}),
   };
 }
 
 export async function chatOnce(
   cfg: ResolvedAiConfig,
-  messages: Array<{ role: string; content: string }>,
+  messages: ChatMessage[],
   timeoutMs = 30_000,
-): Promise<{ text: string; usage: { prompt: number; completion: number; total: number } }> {
+): Promise<{ text: string; usage: AiUsageCounts }> {
   if (!cfg.ready) throw new Error('AI 未配置或地址不安全');
   await assertPublicUrl(cfg.baseUrl);
   const ctrl = new AbortController();
@@ -85,16 +126,22 @@ export async function chatOnce(
   }
 }
 
-export async function streamChat(
+export async function streamChatEx(
   cfg: ResolvedAiConfig,
-  messages: Array<{ role: string; content: string }>,
+  messages: ChatMessage[],
   opts: {
+    tools?: ToolDef[];
     signal?: AbortSignal;
-    onChunk: (text: string) => void;
-    onUsage?: (u: { prompt: number; completion: number; total: number }) => void;
+    onChunk?: (text: string) => void;
+    onReasoning?: (text: string) => void;
+    onUsage?: (u: AiUsageCounts) => void;
   },
-): Promise<void> {
-  if (!cfg.ready) throw new Error('AI 未配置或地址不安全');
+): Promise<{ text: string; reasoning: string; toolCalls: ChatToolCall[]; usage: AiUsageCounts }> {
+  if (!cfg.ready) {
+    const err = new Error('AI 未配置或地址不安全') as Error & { code?: string };
+    err.code = 'AI_NOT_CONFIGURED';
+    throw err;
+  }
   await assertPublicUrl(cfg.baseUrl);
   const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
     method: 'POST',
@@ -102,7 +149,7 @@ export async function streamChat(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${cfg.apiKey}`,
     },
-    body: JSON.stringify(buildChatPayload(cfg, messages, true)),
+    body: JSON.stringify(buildChatPayload(cfg, messages, true, opts.tools)),
     redirect: 'error',
     signal: opts.signal,
   });
@@ -111,6 +158,11 @@ export async function streamChat(
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buf = '';
+  let fullText = '';
+  let fullReasoning = '';
+  let usage: AiUsageCounts = { prompt: 0, completion: 0, total: 0 };
+  const toolAcc = new Map<number, { id: string; name: string; raw: string }>();
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -121,128 +173,99 @@ export async function streamChat(
       const trimmed = line.trim();
       if (!trimmed.startsWith('data:')) continue;
       const data = trimmed.slice(5).trim();
-      if (data === '[DONE]') return;
+      if (data === '[DONE]') break;
       try {
         const parsed = JSON.parse(data) as {
-          choices?: Array<{ delta?: { content?: string } }>;
+          choices?: Array<{
+            delta?: {
+              content?: string | null;
+              reasoning_content?: string | null;
+              reasoning?: string | null;
+              tool_calls?: Array<{
+                index?: number;
+                id?: string;
+                function?: { name?: string; arguments?: string };
+              }>;
+            };
+          }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
         };
-        const delta = parsed.choices?.[0]?.delta?.content;
-        if (delta) opts.onChunk(delta);
-        if (parsed.usage && opts.onUsage) {
-          opts.onUsage({
+        const delta = parsed.choices?.[0]?.delta;
+        if (delta) {
+          const reasonDelta = delta.reasoning_content ?? delta.reasoning;
+          if (reasonDelta) {
+            fullReasoning += reasonDelta;
+            opts.onReasoning?.(reasonDelta);
+          }
+          if (delta.content) {
+            fullText += delta.content;
+            opts.onChunk?.(delta.content);
+          }
+          if (Array.isArray(delta.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const idx = Number.isInteger(tc.index) ? Number(tc.index) : 0;
+              const cur = toolAcc.get(idx) || { id: '', name: '', raw: '' };
+              if (tc.id) cur.id = tc.id;
+              if (tc.function?.name) cur.name += tc.function.name;
+              if (tc.function?.arguments) cur.raw += tc.function.arguments;
+              toolAcc.set(idx, cur);
+            }
+          }
+        }
+        if (parsed.usage) {
+          usage = {
             prompt: Number(parsed.usage.prompt_tokens || 0),
             completion: Number(parsed.usage.completion_tokens || 0),
             total: Number(parsed.usage.total_tokens || 0),
-          });
+          };
+          opts.onUsage?.(usage);
         }
       } catch {
         continue;
       }
     }
   }
-}
 
-export interface ModerationVerdict {
-  action: 'approved' | 'pending' | 'rejected';
-  score: number;
-  reason: string;
-}
-
-const AMBIGUOUS_SPAM_TERMS = ['兼职', '刷单', '返利', '代购', '信用卡', '中奖', '免费领', '稳赚', '日赚', '代理加盟'];
-const ABUSE_TERMS = ['傻逼', '操你妈', '草泥马', '滚蛋', '去死', '脑残'];
-
-export function localModerationScore(content: string, nickname = '', website = ''): ModerationVerdict {
-  let score = 0;
-  const reasons: string[] = [];
-  const lower = `${content} ${nickname} ${website}`.toLowerCase();
-
-  for (const t of AMBIGUOUS_SPAM_TERMS) {
-    if (lower.includes(t)) {
-      score += 35;
-      reasons.push(`可疑推广词:${t}`);
-      break;
-    }
-  }
-  for (const t of ABUSE_TERMS) {
-    if (lower.includes(t)) {
-      score += 45;
-      reasons.push('不友善用语');
-      break;
-    }
-  }
-  const urlCount = (content.match(/https?:\/\/|www\./gi) || []).length;
-  if (urlCount >= 2) {
-    score += 30;
-    reasons.push(`多外链(${urlCount})`);
-  } else if (urlCount === 1) {
-    score += 10;
-  }
-  if (/(.)\1{9,}/.test(content)) {
-    score += 35;
-    reasons.push('重复字符刷屏');
-  }
-  if (score >= env.ai.rejectScore) return { action: 'rejected', score, reason: reasons.join(';') || '高风险内容' };
-  if (score >= env.ai.pendingScore) return { action: 'pending', score, reason: reasons.join(';') || '疑似需人工复核' };
-  return { action: 'approved', score, reason: '' };
-}
-
-export async function moderateContent(
-  content: string,
-  nickname: string,
-  website: string,
-  settings: SiteSettings,
-  opts: { failClosed?: boolean } = {},
-): Promise<ModerationVerdict> {
-  if (!settings.ai_moderation) {
-    return opts.failClosed
-      ? { action: 'pending', score: 0, reason: '等待人工审核' }
-      : { action: 'approved', score: 0, reason: '' };
-  }
-  const local = localModerationScore(content, nickname, website);
-  if (local.action === 'rejected') return local;
-
-  const cfg = resolveAiConfig(settings);
-  const shouldCallLlm = Boolean(settings.ai_llm_moderation && cfg.ready && (local.action === 'pending' || opts.failClosed));
-  if (!shouldCallLlm) return local;
-
-  try {
-    const res = await chatOnce(
-      cfg,
-      [
-        {
-          role: 'system',
-          content:
-            '你是个人博客内容审核助手。只返回 JSON：{"action":"approved|pending|rejected","reason":"简短中文原因"}。垃圾广告/恶意辱骂判 rejected，拿不准判 pending，正常讨论判 approved。',
-        },
-        { role: 'user', content: content.slice(0, 1200) },
-      ],
-      10_000,
-    );
-    const jsonMatch = res.text.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      const parsed = JSON.parse(jsonMatch[0]) as { action?: string; reason?: string };
-      if (parsed.action === 'approved' || parsed.action === 'pending' || parsed.action === 'rejected') {
-        return {
-          action: parsed.action,
-          score: local.score,
-          reason: String(parsed.reason || local.reason || '').slice(0, 120),
-        };
+  const toolCalls: ChatToolCall[] = [...toolAcc.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([idx, entry]) => {
+      let args: Record<string, unknown> = {};
+      try {
+        const parsed = entry.raw ? JSON.parse(entry.raw) : {};
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          args = parsed as Record<string, unknown>;
+        }
+      } catch {
+        args = {};
       }
-    }
-  } catch (err) {
-    logger.warn({ err }, 'LLM moderation fallback to local verdict');
-  }
-  return local.action === 'approved' && opts.failClosed
-    ? { action: 'pending', score: local.score, reason: 'AI 复核暂不可用' }
-    : local;
+      return {
+        id: entry.id || `tc_${idx}`,
+        name: entry.name.trim(),
+        raw: entry.raw || '{}',
+        args,
+      };
+    });
+
+  return { text: fullText, reasoning: fullReasoning, toolCalls, usage };
+}
+
+export async function streamChat(
+  cfg: ResolvedAiConfig,
+  messages: ChatMessage[],
+  opts: {
+    signal?: AbortSignal;
+    onChunk: (text: string) => void;
+    onUsage?: (u: AiUsageCounts) => void;
+  },
+): Promise<void> {
+  await streamChatEx(cfg, messages, opts);
 }
 
 export async function recordAiUsage(entry: {
   kind: 'admin' | 'visitor';
   sessionId?: number | null;
   model?: string;
-  usage: { prompt: number; completion: number; total: number };
+  usage: AiUsageCounts;
   tools?: Record<string, number>;
   durationMs: number;
   ok: boolean;
@@ -266,15 +289,6 @@ export async function recordAiUsage(entry: {
   } catch (err) {
     logger.warn({ err }, 'Failed to record AI usage');
   }
-}
-
-export function resolveWebSearchReady(settings: SiteSettings): boolean {
-  if (!settings.websearch_enabled) return false;
-  const provider = String(settings.websearch_provider || env.webSearch.provider || 'tavily');
-  if (provider === 'searxng') {
-    return isUsableHttpsBase(String(settings.websearch_base_url || env.webSearch.baseUrl || ''));
-  }
-  return Boolean(String(settings.websearch_api_key || env.webSearch.apiKey || '').trim());
 }
 
 export function resolveImageSearchConfigured(settings: SiteSettings): boolean {

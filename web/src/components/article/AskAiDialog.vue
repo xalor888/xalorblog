@@ -1,79 +1,212 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { Send } from 'lucide-vue-next';
+import { computed, reactive, ref, watch } from 'vue';
+import { Trash2 } from 'lucide-vue-next';
 import XDialog from '@/components/ui/XDialog.vue';
-import { aiApi } from '@/api';
+import {
+  AiConversation,
+  AiMessage,
+  AiPromptInput,
+  type AiChatMessage,
+  type AiCitation,
+} from '@/components/ai-elements';
+import { readAiSse } from '@/utils/aiStream';
 
-const props = defineProps<{ open: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    slug?: string;
+    articleTitle?: string;
+  }>(),
+  { slug: '', articleTitle: '' },
+);
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>();
 
-interface Msg {
-  role: 'user' | 'assistant';
-  content: string;
-}
-
 const input = ref('');
-const messages = ref<Msg[]>([]);
+const messages = ref<AiChatMessage[]>([]);
 const sessionToken = ref('');
-const loading = ref(false);
-const error = ref('');
+const streaming = ref(false);
+const followUps = ref<string[]>([]);
+let abortCtrl: AbortController | null = null;
+let seq = 0;
+
+const defaultSuggestions = computed(() =>
+  props.slug
+    ? ['用三句话总结这篇文章的核心结论', '文中的架构或方案有什么取舍？', '站里还有哪些相关文章？']
+    : ['站里有哪些关于全栈重构的文章？', '介绍一下这个博客的架构设计', '站里目前有多少篇文章和手记？'],
+);
+
+const activeSuggestions = computed(() =>
+  messages.value.length === 0 ? defaultSuggestions.value : followUps.value,
+);
+
+const scrollKey = computed(() => {
+  const last = messages.value[messages.value.length - 1];
+  return `${messages.value.length}-${last?.content.length || 0}-${last?.reasoning?.length || 0}-${last?.tools?.length || 0}`;
+});
 
 watch(
   () => props.open,
   (val) => {
-    if (!val) error.value = '';
+    if (!val && abortCtrl) {
+      abortCtrl.abort();
+      abortCtrl = null;
+      streaming.value = false;
+    }
   },
 );
 
-async function ask() {
-  const q = input.value.trim();
-  if (!q || loading.value) return;
+function stop() {
+  abortCtrl?.abort();
+  abortCtrl = null;
+  streaming.value = false;
+  const last = messages.value[messages.value.length - 1];
+  if (last && last.role === 'assistant') {
+    last.isStreaming = false;
+    last.isReasoning = false;
+  }
+}
+
+function clearChat() {
+  stop();
+  messages.value = [];
+  followUps.value = [];
+  sessionToken.value = '';
+}
+
+async function ask(preset?: string) {
+  const q = (preset ?? input.value).trim();
+  if (!q || streaming.value) return;
   input.value = '';
-  error.value = '';
-  messages.value.push({ role: 'user', content: q });
-  loading.value = true;
+  followUps.value = [];
+
+  const history = messages.value
+    .filter((m) => m.content && !m.error)
+    .slice(-6)
+    .map((m) => ({ role: m.role, content: m.content }));
+
+  messages.value.push({ id: `u-${++seq}`, role: 'user', content: q });
+  const assistant = reactive<AiChatMessage>({
+    id: `a-${++seq}`,
+    role: 'assistant',
+    content: '',
+    reasoning: '',
+    isReasoning: false,
+    isStreaming: true,
+    tools: [],
+    citations: [],
+  });
+  messages.value.push(assistant);
+  streaming.value = true;
+  abortCtrl = new AbortController();
+
   try {
-    const res = await aiApi.ask(q, sessionToken.value || undefined);
-    if (res?.session_token) sessionToken.value = res.session_token;
-    messages.value.push({ role: 'assistant', content: res?.answer || '暂时没有得到回答。' });
+    await readAiSse(
+      '/ai/ask',
+      {
+        question: q,
+        slug: props.slug || undefined,
+        stream: true,
+        session_token: sessionToken.value || undefined,
+        history,
+      },
+      {
+        signal: abortCtrl.signal,
+        onEvent: (ev) => {
+          if (ev.type === 'session' && typeof ev.token === 'string') {
+            sessionToken.value = ev.token;
+          } else if (ev.type === 'reasoning' && typeof ev.delta === 'string') {
+            assistant.isReasoning = true;
+            assistant.reasoning = (assistant.reasoning || '') + ev.delta;
+          } else if (ev.type === 'text' && typeof ev.delta === 'string') {
+            assistant.isReasoning = false;
+            assistant.content += ev.delta;
+          } else if (ev.type === 'tool') {
+            const id = String(ev.id || '');
+            if (ev.phase === 'start') {
+              assistant.tools?.push({
+                id,
+                name: String(ev.name || ''),
+                label: String(ev.label || ev.name || '工具调用'),
+                state: 'running',
+              });
+            } else if (ev.phase === 'end') {
+              const target = assistant.tools?.find((t) => t.id === id);
+              if (target) {
+                target.state = ev.ok ? 'completed' : 'error';
+                target.ms = typeof ev.ms === 'number' ? ev.ms : undefined;
+                target.count = typeof ev.count === 'number' ? ev.count : undefined;
+              }
+            }
+          } else if (ev.type === 'citations' && Array.isArray(ev.items)) {
+            assistant.citations = ev.items as AiCitation[];
+          } else if (ev.type === 'suggestions' && Array.isArray(ev.items)) {
+            followUps.value = ev.items.map(String).slice(0, 3);
+          } else if (ev.type === 'error') {
+            assistant.error = String(ev.message || '回答失败，请稍后重试');
+            assistant.isStreaming = false;
+            assistant.isReasoning = false;
+          } else if (ev.type === 'done') {
+            assistant.isStreaming = false;
+            assistant.isReasoning = false;
+          }
+        },
+      },
+    );
   } catch (e) {
-    error.value = (e as Error).message || 'AI 助手暂时不可用';
+    if ((e as { name?: string })?.name !== 'AbortError') {
+      assistant.error = (e as Error).message || 'AI 助手暂时不可用';
+    }
   } finally {
-    loading.value = false;
+    assistant.isStreaming = false;
+    assistant.isReasoning = false;
+    streaming.value = false;
+    abortCtrl = null;
   }
 }
 </script>
 
 <template>
-  <XDialog :open="open" title="问问 AI 助手" description="基于本站公开文章内容作答" max-width="580px" @update:open="emit('update:open', $event)">
-    <div class="min-h-[200px] max-h-[48svh] overflow-y-auto space-y-3 py-2">
-      <p v-if="!messages.length" class="text-sm text-[var(--ink-muted)] py-8 text-center m-0">
-        试着问一个和博客文章相关的问题吧。
-      </p>
-      <div
-        v-for="(m, idx) in messages"
-        :key="idx"
-        class="p-3 rounded-[var(--r-md)] text-sm leading-relaxed whitespace-pre-wrap"
-        :class="m.role === 'user' ? 'bg-[var(--ink)] text-[var(--paper)] ml-8' : 'bg-[var(--paper-wash)] text-[var(--ink)] mr-8'"
+  <XDialog
+    :open="open"
+    :title="slug ? '问问文章助手' : '问问 AI 助手'"
+    :description="articleTitle ? `基于《${articleTitle}》与本站公开文章流式作答` : '基于本站公开文章检索与流式作答（含引用溯源）'"
+    max-width="680px"
+    @update:open="emit('update:open', $event)"
+  >
+    <div class="flex flex-col h-[62svh] max-h-[580px] min-h-[340px]">
+      <AiConversation
+        :auto-scroll-key="scrollKey"
+        :is-empty="!messages.length"
+        empty-title="试着问一个问题"
+        empty-description="支持流式输出、思考过程折叠、站内检索工具与来源引用。"
       >
-        {{ m.content }}
-      </div>
-      <p v-if="loading" class="text-xs text-[var(--ink-muted)] m-0">思考中…</p>
-      <p v-if="error" class="text-xs text-[var(--danger)] m-0">{{ error }}</p>
-    </div>
+        <AiMessage v-for="m in messages" :key="m.id" :message="m" />
+      </AiConversation>
 
-    <form class="mt-4 flex items-center gap-2" @submit.prevent="ask">
-      <input
-        v-model="input"
-        type="text"
-        maxlength="400"
-        class="field-input flex-1"
-        placeholder="输入你的问题…"
-        aria-label="向 AI 提问"
-      />
-      <button type="submit" class="btn-ink shrink-0" :disabled="loading || !input.trim()" aria-label="发送问题">
-        <Send class="w-4 h-4" />
-      </button>
-    </form>
+      <div class="pt-3 border-t border-[var(--rule)]">
+        <AiPromptInput
+          v-model="input"
+          :streaming="streaming"
+          :maxlength="500"
+          :suggestions="activeSuggestions"
+          placeholder="输入你的问题…（Enter 发送，Shift+Enter 换行）"
+          @submit="ask()"
+          @stop="stop"
+          @select-suggestion="(t) => ask(t)"
+        >
+          <template #tools>
+            <button
+              v-if="messages.length"
+              type="button"
+              class="inline-flex items-center gap-1 rounded-[var(--r-sm)] px-2 py-1 text-xs text-[var(--ink-muted)] hover:text-[var(--danger)] hover:bg-[var(--danger-soft)] bg-transparent border-0 cursor-pointer transition-colors"
+              @click="clearChat"
+            >
+              <Trash2 class="w-3.5 h-3.5" /> 清空对话
+            </button>
+            <span v-else class="text-[11px] font-data text-[var(--ink-muted)] px-1">只读检索 · ai-elements-vue</span>
+          </template>
+        </AiPromptInput>
+      </div>
+    </div>
   </XDialog>
 </template>
