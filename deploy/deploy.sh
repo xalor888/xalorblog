@@ -6,7 +6,7 @@
 #   1. 构建 web（含全部门禁）
 #   2. 打 pre-* 快照到 /var/backups/xalor/releases
 #   3. rsync dist / server / deploy（保留 .env、node_modules、uploads）
-#   4. 装生产依赖 → migrate → 修权限 → restart → 本机健康检查
+#   4. 装生产依赖（shared + server）→ 修权限 → migrate → restart → 本机健康检查
 #   5. 跑 check-deploy-drift.js --assert（线上必须与本地 dist 全等）
 #
 # 用法：
@@ -47,15 +47,18 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
   log "1/6 构建 shared + server + web"
   ( cd "$PROJECT_DIR/shared" && npm run build )
   ( cd "$PROJECT_DIR/server" && npm run build )
-  ( cd "$PROJECT_DIR/web" && npm run typecheck && npm run build:fast )
+  ( cd "$PROJECT_DIR/web" && npm run build )
 else
   log "1/6 跳过构建（--skip-build）"
 fi
 [ -f "$PROJECT_DIR/web/dist/index.html" ] || die "web/dist/index.html 不存在"
+[ -f "$PROJECT_DIR/shared/dist/index.js" ] || die "shared/dist/index.js 不存在"
+[ -f "$PROJECT_DIR/server/dist/server.js" ] || die "server/dist/server.js 不存在"
+[ -f "$PROJECT_DIR/server/dist/db/migrate.js" ] || die "server/dist/db/migrate.js 不存在"
 
 log "2/6 部署前快照"
 ssh "$HOST" "sudo install -d -m 0700 /var/backups/xalor/releases && \
-  sudo tar -C '$APP' -czf /var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz web/dist server/dist deploy && \
+  sudo sh -c 'cd \"\$1\" && targets=\"\"; for d in web/dist server/dist shared/dist deploy; do [ -e \"\$d\" ] && targets=\"\$targets \$d\"; done; [ -z \"\$targets\" ] || tar -czf \"/var/backups/xalor/releases/pre-\$(date +%Y%m%d_%H%M%S).tgz\" \$targets' _ '$APP' && \
   sudo ls -1t /var/backups/xalor/releases | head -3"
 
 log "3a/6 rsync（目标目录 root:www-data 0750，必须 sudo rsync）"
@@ -77,16 +80,17 @@ ssh "$HOST" "sudo install -m 0644 -o root -g root /tmp/xalor-site.conf.new /etc/
   sudo nginx -t" || die "nginx 配置语法检查失败，未 reload（线上仍用旧配置）"
 ssh "$HOST" "sudo nginx -s reload && sleep 1 && systemctl is-active nginx"
 
-log "4/6 生产依赖"
-ssh "$HOST" "sudo npm --prefix '$APP/server' ci --omit=dev --no-audit --no-fund"
+log "4/6 生产依赖（shared + server）"
+ssh "$HOST" "sudo npm --prefix '$APP/shared' ci --omit=dev --no-audit --no-fund && \
+  sudo npm --prefix '$APP/server' ci --omit=dev --no-audit --no-fund"
 
-log "5/6 migrate → 权限 → restart"
-ssh "$HOST" "sudo -u www-data env NODE_ENV=production TZ=Asia/Shanghai bash -c \
-  'cd $APP/server && set -a && . ./.env && set +a && node dist/db/migrate.js'"
+log "5/6 权限 → migrate → restart"
 ssh "$HOST" "sudo chown -R root:www-data '$APP' && \
   sudo chmod -R u=rwX,g=rX,o= '$APP' && \
-  sudo chown -R www-data:www-data '$APP/server/uploads' && \
-  sudo systemctl restart xalor-blog && sleep 3 && systemctl is-active xalor-blog"
+  sudo chown -R www-data:www-data '$APP/server/uploads'"
+ssh "$HOST" "sudo -u www-data env NODE_ENV=production TZ=Asia/Shanghai APP='$APP' bash -c \
+  'cd \"\$APP/server\" && set -a && . ./.env && set +a && node dist/db/migrate.js'"
+ssh "$HOST" "sudo systemctl restart xalor-blog && sleep 3 && systemctl is-active xalor-blog"
 ssh "$HOST" "curl -fsS --retry 5 --retry-delay 2 --retry-all-errors http://127.0.0.1:3000/api/health/ready"
 echo
 

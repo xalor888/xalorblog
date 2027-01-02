@@ -49,6 +49,9 @@
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header Forwarded "";
+        proxy_set_header Connection "";
     }
 
     # 列表缩略图：由 nginx 直接读盘，不经过 Node。
