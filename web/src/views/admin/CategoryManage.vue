@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Plus, Trash2, Edit3 } from 'lucide-vue-next';
+import { h, onMounted, ref } from 'vue';
+import type { ColumnDef } from '@tanstack/vue-table';
+import { Plus, Edit3, Trash2, MoreHorizontal } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { categoryApi } from '@/api';
-import { askConfirm } from '@/utils/confirm';
 import { isCanceledError } from '@/utils/format';
+import { askConfirm } from '@/utils/confirm';
 import XDialog from '@/components/ui/XDialog.vue';
-import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
+import DataTable from '@/components/admin/ui/DataTable.vue';
+import UiButton from '@/components/admin/ui/UiButton.vue';
+import UiDropdownMenu from '@/components/admin/ui/UiDropdownMenu.vue';
 
 const items = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(true);
@@ -26,7 +29,7 @@ async function load() {
     items.value = Array.isArray(res) ? res : [];
   } catch (e) {
     if (isCanceledError(e)) return;
-    error.value = (e as Error).message || '分类列表加载失败';
+    error.value = (e as Error).message || '分类加载失败';
   } finally {
     loading.value = false;
   }
@@ -58,7 +61,7 @@ async function handleOpenChange(next: boolean) {
 }
 
 async function save() {
-  if (saving.value || !form.value.name.trim()) return;
+  if (!form.value.name.trim() || saving.value) return;
   saving.value = true;
   try {
     if (editingId.value) await categoryApi.update(editingId.value, form.value);
@@ -81,44 +84,67 @@ async function remove(id: number) {
   } catch { /* handled */ }
 }
 
+const columns: ColumnDef<Record<string, unknown>, any>[] = [
+  {
+    accessorKey: 'name',
+    header: '名称',
+    cell: ({ row }) => h('span', { class: 'font-medium text-[var(--ink)]' }, String(row.original.name || '')),
+  },
+  {
+    accessorKey: 'slug',
+    header: 'Slug',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs text-[var(--ink-muted)]' }, String(row.original.slug || '')),
+  },
+  {
+    id: 'article_count',
+    accessorFn: (r) => Number(r.article_count ?? r.count ?? 0),
+    header: '文章数',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs tabular-nums' }, String(row.original.article_count ?? row.original.count ?? 0)),
+  },
+  {
+    id: 'actions',
+    enableSorting: false,
+    meta: { align: 'right' },
+    header: '操作',
+    cell: ({ row }) =>
+      h(
+        UiDropdownMenu,
+        {
+          items: [
+            { label: '编辑', icon: Edit3, onSelect: () => openEdit(row.original) },
+            { separator: true },
+            { label: '删除', icon: Trash2, danger: true, onSelect: () => remove(Number(row.original.id)) },
+          ],
+        },
+        { default: () => h(UiButton, { variant: 'ghost', size: 'icon', 'aria-label': '分类操作' }, () => h(MoreHorizontal, { class: 'w-4 h-4' })) },
+      ),
+  },
+];
+
 onMounted(load);
 </script>
 
 <template>
   <div class="space-y-6">
     <div class="flex items-center justify-between gap-4">
-      <h1 class="font-display text-2xl sm:text-3xl font-normal">分类管理</h1>
-      <button type="button" class="btn-ink" @click="openCreate"><Plus class="w-4 h-4" /> 新建分类</button>
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">分类管理</h1>
+        <span class="font-data text-xs text-[var(--ink-muted)] tabular-nums">{{ items.length }} 个</span>
+      </div>
+      <UiButton size="sm" @click="openCreate"><Plus class="w-4 h-4" /> 新建分类</UiButton>
     </div>
 
-    <XSkeleton v-if="loading" :rows="4" height="52px" />
-    <XErrorState v-else-if="error" :message="error" @retry="load" />
-    <div v-else class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>名称</th><th>Slug</th><th>文章数</th><th class="text-right">操作</th></tr></thead>
-        <tbody>
-          <tr v-for="c in items" :key="String(c.id)">
-            <td class="font-medium">{{ c.name }}</td>
-            <td class="font-data text-xs text-[var(--ink-muted)]">{{ c.slug }}</td>
-            <td class="font-data text-xs">{{ c.article_count ?? c.count ?? 0 }}</td>
-            <td class="text-right space-x-2">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" aria-label="编辑分类" title="编辑分类" @click="openEdit(c)"><Edit3 class="w-3.5 h-3.5" /></button>
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除分类" title="删除分类" @click="remove(Number(c.id))"><Trash2 class="w-3.5 h-3.5" /></button>
-            </td>
-          </tr>
-          <tr v-if="!items.length"><td colspan="4" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无分类</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <XErrorState v-if="error" :message="error" @retry="load" />
+    <DataTable v-else :data="items" :columns="columns" :loading="loading" searchable search-placeholder="搜索分类…" empty-text="暂无分类" />
 
     <XDialog :open="open" :title="editingId ? '编辑分类' : '新建分类'" @update:open="handleOpenChange">
       <form class="space-y-4" @input="dirty = true" @submit.prevent="save">
-        <div><label class="field-label" for="cat-name">名称 *</label><input id="cat-name" v-model="form.name" class="field-input" required /></div>
-        <div><label class="field-label" for="cat-slug">Slug</label><input id="cat-slug" v-model="form.slug" class="field-input font-mono text-xs" /></div>
-        <div><label class="field-label" for="cat-desc">描述</label><input id="cat-desc" v-model="form.description" class="field-input" /></div>
+        <div><label class="field-label">名称 *</label><input v-model="form.name" class="field-input" required /></div>
+        <div><label class="field-label">Slug</label><input v-model="form.slug" class="field-input font-mono text-xs" /></div>
+        <div><label class="field-label">描述</label><input v-model="form.description" class="field-input" /></div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-ghost" @click="handleOpenChange(false)">取消</button>
-          <button type="submit" class="btn-ink" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+          <UiButton variant="outline" @click="handleOpenChange(false)">取消</UiButton>
+          <UiButton type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</UiButton>
         </div>
       </form>
     </XDialog>

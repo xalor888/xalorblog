@@ -1,19 +1,34 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { prefersReducedMotion } from '@/motion/lenis';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     lines: string[];
     tag?: 'h1' | 'h2' | 'h3' | 'span';
     delay?: number;
+    active?: boolean;
   }>(),
-  { tag: 'h2', delay: 0 },
+  { tag: 'h2', delay: 0, active: true },
 );
 
 const rootRef = ref<HTMLElement | null>(null);
+const inView = ref(false);
 const shown = ref(false);
 let io: IntersectionObserver | null = null;
+
+function sync() {
+  if (prefersReducedMotion()) {
+    shown.value = true;
+    return;
+  }
+  if (inView.value && props.active) {
+    shown.value = true;
+    io?.disconnect();
+  }
+}
+
+watch(() => props.active, sync);
 
 onMounted(() => {
   if (prefersReducedMotion()) {
@@ -23,8 +38,8 @@ onMounted(() => {
   io = new IntersectionObserver(
     (entries) => {
       if (entries.some((e) => e.isIntersecting)) {
-        shown.value = true;
-        io?.disconnect();
+        inView.value = true;
+        sync();
       }
     },
     { threshold: 0.12 },

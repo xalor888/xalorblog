@@ -1,31 +1,29 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Check, Trash2 } from 'lucide-vue-next';
+import { h, onMounted, ref } from 'vue';
+import type { ColumnDef } from '@tanstack/vue-table';
+import { Check, X as XIcon, Trash2, MoreHorizontal, ArrowUpRight } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { linkApi } from '@/api';
+import { isCanceledError } from '@/utils/format';
 import { askConfirm } from '@/utils/confirm';
-import { isCanceledError, safeHttpUrl } from '@/utils/format';
-import XSkeleton from '@/components/ui/XSkeleton.vue';
+import { safeHttpUrl } from '@/utils/format';
+import DataTable from '@/components/admin/ui/DataTable.vue';
+import UiBadge from '@/components/admin/ui/UiBadge.vue';
+import UiButton from '@/components/admin/ui/UiButton.vue';
+import UiDropdownMenu from '@/components/admin/ui/UiDropdownMenu.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
 
-const statusLabel: Record<string, string> = { approved: '已通过', pending: '待审', rejected: '已拒绝' };
-
 const items = ref<Array<Record<string, unknown>>>([]);
-const total = ref(0);
-const page = ref(1);
-const pageSize = 20;
-const status = ref('');
 const loading = ref(true);
 const error = ref('');
+const statusLabel: Record<string, string> = { approved: '已通过', pending: '待审', rejected: '已拒绝' };
 
-async function load(p = 1) {
+async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const res = await linkApi.adminList({ page: p, pageSize, ...(status.value ? { status: status.value } : {}) });
+    const res = await linkApi.adminList({ page: 1, pageSize: 100 });
     items.value = Array.isArray(res?.items) ? res.items : [];
-    total.value = Number(res?.total || 0);
-    page.value = p;
   } catch (e) {
     if (isCanceledError(e)) return;
     error.value = (e as Error).message || '友链列表加载失败';
@@ -34,19 +32,19 @@ async function load(p = 1) {
   }
 }
 
-async function setStatus(id: number, nextStatus: string) {
+async function setStatus(id: number, status: string) {
   try {
-    await linkApi.updateStatus(id, { status: nextStatus });
+    await linkApi.updateStatus(id, { status });
     toast.success('已更新');
-    await load(page.value);
+    await load();
   } catch { /* handled */ }
 }
 
 async function approveAll() {
   try {
     const res = await linkApi.approveAll();
-    toast.success(`已放行 ${res?.affected ?? 0} 条友链`);
-    await load(1);
+    toast.success(`已放行 ${res.affected} 条友链`);
+    await load();
   } catch { /* handled */ }
 }
 
@@ -55,63 +53,73 @@ async function remove(id: number) {
   try {
     await linkApi.remove(id);
     toast.success('已删除');
-    const nextPage = items.value.length <= 1 && page.value > 1 ? page.value - 1 : page.value;
-    await load(nextPage);
+    await load();
   } catch { /* handled */ }
 }
 
-onMounted(() => load(1));
+const columns: ColumnDef<Record<string, unknown>, any>[] = [
+  {
+    accessorKey: 'name',
+    header: '站点',
+    cell: ({ row }) => h('span', { class: 'font-medium text-[var(--ink)]' }, String(row.original.name || '')),
+  },
+  {
+    accessorKey: 'url',
+    header: '链接',
+    enableSorting: false,
+    cell: ({ row }) => {
+      const href = safeHttpUrl(row.original.url);
+      if (!href) return h('span', { class: 'text-xs text-[var(--ink-muted)]' }, String(row.original.url || '—'));
+      return h(
+        'a',
+        { href, target: '_blank', rel: 'noopener noreferrer', class: 'inline-flex items-center gap-1 font-data text-xs text-[var(--ink-soft)] hover:text-[var(--seal)] no-underline truncate max-w-xs' },
+        [String(row.original.url), h(ArrowUpRight, { class: 'w-3 h-3 shrink-0' })],
+      );
+    },
+  },
+  {
+    accessorKey: 'status',
+    header: '状态',
+    cell: ({ row }) => {
+      const s = String(row.original.status || '');
+      return h(UiBadge, { variant: s === 'approved' ? 'ok' : s === 'pending' ? 'warn' : 'danger' }, () => statusLabel[s] || s);
+    },
+  },
+  {
+    id: 'actions',
+    enableSorting: false,
+    meta: { align: 'right' },
+    header: '操作',
+    cell: ({ row }) =>
+      h(
+        UiDropdownMenu,
+        {
+          items: [
+            ...(row.original.status !== 'approved' ? [{ label: '通过', icon: Check, onSelect: () => setStatus(Number(row.original.id), 'approved') }] : []),
+            ...(row.original.status !== 'rejected' ? [{ label: '拒绝', icon: XIcon, onSelect: () => setStatus(Number(row.original.id), 'rejected') }] : []),
+            { separator: true },
+            { label: '删除', icon: Trash2, danger: true, onSelect: () => remove(Number(row.original.id)) },
+          ],
+        },
+        { default: () => h(UiButton, { variant: 'ghost', size: 'icon', 'aria-label': '友链操作' }, () => h(MoreHorizontal, { class: 'w-4 h-4' })) },
+      ),
+  },
+];
+
+onMounted(load);
 </script>
 
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <h1 class="font-display text-2xl sm:text-3xl font-normal">友链管理（{{ total }}）</h1>
-      <div class="flex items-center gap-3">
-        <select v-model="status" class="field-select max-w-[140px]" aria-label="按状态筛选友链" @change="load(1)">
-          <option value="">全部</option>
-          <option value="pending">待审</option>
-          <option value="approved">已通过</option>
-          <option value="rejected">已拒绝</option>
-        </select>
-        <button type="button" class="btn-ghost" @click="approveAll"><Check class="w-4 h-4" /> 全部放行</button>
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">友链管理</h1>
+        <span class="font-data text-xs text-[var(--ink-muted)] tabular-nums">{{ items.length }} 条</span>
       </div>
+      <UiButton variant="outline" size="sm" @click="approveAll"><Check class="w-4 h-4" /> 全部放行</UiButton>
     </div>
 
-    <XSkeleton v-if="loading" :rows="4" height="52px" />
-    <XErrorState v-else-if="error" :message="error" @retry="load(page)" />
-    <div v-else class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>站点</th><th>链接</th><th>状态</th><th class="text-right">操作</th></tr></thead>
-        <tbody>
-          <tr v-for="l in items" :key="String(l.id)">
-            <td class="font-medium">{{ l.name }}</td>
-            <td class="font-data text-xs text-[var(--ink-muted)] truncate max-w-xs">
-              <a
-                v-if="safeHttpUrl(l.url)"
-                :href="safeHttpUrl(l.url)"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="hover:text-[var(--seal)] no-underline"
-              >{{ l.url }}</a>
-              <span v-else>{{ l.url }}</span>
-            </td>
-            <td><span class="badge-soft" :class="l.status === 'approved' ? 'badge-ok' : l.status === 'pending' ? 'badge-warn' : 'badge-danger'">{{ statusLabel[String(l.status)] || l.status }}</span></td>
-            <td class="text-right whitespace-nowrap space-x-1.5">
-              <button v-if="l.status !== 'approved'" type="button" class="btn-ghost !py-1 !px-2 !text-xs" @click="setStatus(Number(l.id), 'approved')">通过</button>
-              <button v-if="l.status !== 'rejected'" type="button" class="btn-ghost !py-1 !px-2 !text-xs" @click="setStatus(Number(l.id), 'rejected')">拒绝</button>
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除友链" title="删除友链" @click="remove(Number(l.id))"><Trash2 class="w-3.5 h-3.5" /></button>
-            </td>
-          </tr>
-          <tr v-if="!items.length"><td colspan="4" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无友链申请</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div v-if="total > pageSize" class="flex items-center justify-between text-sm">
-      <button type="button" class="btn-ghost" :disabled="page <= 1" @click="load(page - 1)">上一页</button>
-      <span class="font-data text-xs text-[var(--ink-muted)]">第 {{ page }} / {{ Math.ceil(total / pageSize) }} 页</span>
-      <button type="button" class="btn-ghost" :disabled="page * pageSize >= total" @click="load(page + 1)">下一页</button>
-    </div>
+    <XErrorState v-if="error" :message="error" @retry="load" />
+    <DataTable v-else :data="items" :columns="columns" :loading="loading" searchable search-placeholder="搜索站点名称…" empty-text="暂无友链申请" />
   </div>
 </template>

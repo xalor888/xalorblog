@@ -25,9 +25,23 @@
     <meta name="twitter:title" content="Xalor" />
     <meta name="twitter:description" content="留下手记、作品、思考和朋友。" />
     <title>Xalor</title>
-    <script src="/theme-init.js?v=20260101a"></script>
+    <script src="/theme-init.js?v=20270102a"></script>
+    <style>
+      #intro-boot-veil { display: none; }
+      html[data-intro-pending='1'] #intro-boot-veil {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 215;
+        background: #f5f6f8;
+      }
+      html[data-theme='dark'][data-intro-pending='1'] #intro-boot-veil {
+        background: #0c1017;
+      }
+    </style>
   </head>
   <body>
+    <div id="intro-boot-veil" aria-hidden="true"></div>
     <div id="app">
       <div class="boot-skeleton" aria-hidden="true" style="max-width:720px;margin:0 auto;padding:120px 24px 48px;">
         <div style="height:44px;width:46%;border-radius:4px;background:rgba(128,128,128,0.14);margin-bottom:24px;"></div>

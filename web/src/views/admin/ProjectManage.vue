@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Plus, Trash2, Edit3 } from 'lucide-vue-next';
+import { h, onMounted, ref } from 'vue';
+import type { ColumnDef } from '@tanstack/vue-table';
+import { Plus, MoreHorizontal, Edit3, Trash2 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { projectApi } from '@/api';
-import { askConfirm } from '@/utils/confirm';
 import { isCanceledError } from '@/utils/format';
+import { askConfirm } from '@/utils/confirm';
 import XDialog from '@/components/ui/XDialog.vue';
-import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
+import DataTable from '@/components/admin/ui/DataTable.vue';
+import UiBadge from '@/components/admin/ui/UiBadge.vue';
+import UiButton from '@/components/admin/ui/UiButton.vue';
+import UiSelect from '@/components/admin/ui/UiSelect.vue';
+import UiDropdownMenu from '@/components/admin/ui/UiDropdownMenu.vue';
 
 const items = ref<Array<Record<string, unknown>>>([]);
 const loading = ref(true);
@@ -75,12 +80,12 @@ async function save() {
     return;
   }
   saving.value = true;
-  const payload = {
-    ...form.value,
-    tech_stack: form.value.tech_stack.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
-    highlights: form.value.highlights.split('\n').map((s) => s.trim()).filter(Boolean),
-  };
   try {
+    const payload = {
+      ...form.value,
+      tech_stack: form.value.tech_stack.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+      highlights: form.value.highlights.split('\n').map((s) => s.trim()).filter(Boolean),
+    };
     if (editingId.value) await projectApi.update(editingId.value, payload);
     else await projectApi.create(payload);
     toast.success('已保存');
@@ -100,41 +105,67 @@ async function remove(id: number) {
   } catch { /* handled */ }
 }
 
+const columns: ColumnDef<Record<string, unknown>, any>[] = [
+  {
+    accessorKey: 'title',
+    header: '项目名称',
+    cell: ({ row }) => h('span', { class: 'font-medium text-[var(--ink)]' }, String(row.original.title || '')),
+  },
+  {
+    accessorKey: 'tagline',
+    header: '标语',
+    cell: ({ row }) => h('span', { class: 'text-xs text-[var(--ink-muted)] line-clamp-1' }, String(row.original.tagline || '—')),
+  },
+  {
+    accessorKey: 'status',
+    header: '状态',
+    cell: ({ row }) =>
+      h(UiBadge, { variant: row.original.status === 'published' ? 'ok' : 'neutral' }, () => (row.original.status === 'published' ? '展示中' : '草稿')),
+  },
+  {
+    accessorKey: 'sort',
+    header: '排序',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs tabular-nums' }, String(row.original.sort ?? 0)),
+  },
+  {
+    id: 'actions',
+    enableSorting: false,
+    meta: { align: 'right' },
+    header: '操作',
+    cell: ({ row }) =>
+      h(
+        UiDropdownMenu,
+        {
+          items: [
+            { label: '编辑', icon: Edit3, onSelect: () => openEdit(row.original) },
+            { separator: true },
+            { label: '删除', icon: Trash2, danger: true, onSelect: () => remove(Number(row.original.id)) },
+          ],
+        },
+        {
+          default: () => h(UiButton, { variant: 'ghost', size: 'icon', 'aria-label': '项目操作' }, () => h(MoreHorizontal, { class: 'w-4 h-4' })),
+        },
+      ),
+  },
+];
+
 onMounted(load);
 </script>
 
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 class="font-display text-2xl sm:text-3xl font-normal">项目展示</h1>
-        <p class="text-sm text-[var(--ink-muted)] mt-1 m-0">控制个人主页黑曜石章节的联动作品舞台。</p>
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">项目展示</h1>
+        <span class="font-data text-xs text-[var(--ink-muted)] tabular-nums">{{ items.length }} 件</span>
       </div>
-      <button type="button" class="btn-ink" @click="openCreate"><Plus class="w-4 h-4" /> 新增项目</button>
+      <UiButton size="sm" @click="openCreate"><Plus class="w-4 h-4" /> 新增项目</UiButton>
     </div>
 
-    <XSkeleton v-if="loading" :rows="3" height="58px" />
-    <XErrorState v-else-if="error" :message="error" @retry="load" />
-    <div v-else class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>名称</th><th>标语</th><th>状态</th><th>排序</th><th class="text-right">操作</th></tr></thead>
-        <tbody>
-          <tr v-for="row in items" :key="String(row.id)">
-            <td class="font-medium">{{ row.title }}</td>
-            <td class="text-xs text-[var(--ink-muted)]">{{ row.tagline }}</td>
-            <td><span class="badge-soft" :class="row.status === 'published' ? 'badge-ok' : 'badge-neutral'">{{ row.status === 'published' ? '展示中' : '草稿' }}</span></td>
-            <td class="font-data text-xs">{{ row.sort }}</td>
-            <td class="text-right space-x-2">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs" aria-label="编辑项目" title="编辑项目" @click="openEdit(row)"><Edit3 class="w-3.5 h-3.5" /></button>
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除项目" title="删除项目" @click="remove(Number(row.id))"><Trash2 class="w-3.5 h-3.5" /></button>
-            </td>
-          </tr>
-          <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无项目展示位</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <XErrorState v-if="error" :message="error" @retry="load" />
+    <DataTable v-else :data="items" :columns="columns" :loading="loading" searchable search-placeholder="搜索项目…" empty-text="暂无项目展示位" />
 
-    <XDialog v-model:open="open" :title="editingId ? '编辑项目' : '新增项目'" max-width="620px">
+    <XDialog v-model:open="open" :title="editingId ? '编辑项目' : '新增项目'" max-width="640px">
       <form class="space-y-4" @submit.prevent="save">
         <div class="grid sm:grid-cols-2 gap-3">
           <div><label class="field-label">项目名称 *</label><input v-model="form.title" class="field-input" required /></div>
@@ -150,12 +181,15 @@ onMounted(load);
         </div>
         <div class="grid sm:grid-cols-3 gap-3">
           <div><label class="field-label">封面 URL</label><input v-model="form.cover" class="field-input" /></div>
-          <div><label class="field-label">状态</label><select v-model="form.status" class="field-select"><option value="published">展示中</option><option value="draft">草稿</option></select></div>
+          <div>
+            <label class="field-label">状态</label>
+            <UiSelect v-model="form.status" :options="[{ value: 'published', label: '展示中' }, { value: 'draft', label: '草稿' }]" aria-label="项目状态" />
+          </div>
           <div><label class="field-label">排序</label><input v-model.number="form.sort" type="number" class="field-input" /></div>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-ghost" @click="open = false">取消</button>
-          <button type="submit" class="btn-ink" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+          <UiButton variant="outline" @click="open = false">取消</UiButton>
+          <UiButton type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</UiButton>
         </div>
       </form>
     </XDialog>

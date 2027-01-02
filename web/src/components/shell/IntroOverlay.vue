@@ -1,18 +1,31 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useThemeStore } from '@/stores/theme';
 import { prefersReducedMotion } from '@/motion/lenis';
-import BrandWordmark from '@/components/editorial/BrandWordmark.vue';
+import AlluraSignature from '@/components/editorial/AlluraSignature.vue';
 import type { IntroSmokeHandle } from '@/motion/introSmoke';
 
-const emit = defineEmits<{ (e: 'done'): void }>();
+const emit = defineEmits<{
+  (e: 'reveal'): void;
+  (e: 'done'): void;
+}>();
 const theme = useThemeStore();
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const progress = ref(0);
+const smokeReady = ref(false);
 const hidden = ref(false);
 let handle: IntroSmokeHandle | null = null;
 let disposed = false;
+let revealed = false;
+
+function clearBootVeil() {
+  try {
+    delete document.documentElement.dataset.introPending;
+    const veil = document.getElementById('intro-boot-veil');
+    if (veil && veil.parentNode) veil.parentNode.removeChild(veil);
+  } catch { /* ignore */ }
+}
 
 function shouldSkip(): boolean {
   if (typeof window === 'undefined') return true;
@@ -20,7 +33,15 @@ function shouldSkip(): boolean {
   return new URLSearchParams(window.location.search).get('intro') === '0';
 }
 
+function triggerReveal() {
+  if (revealed) return;
+  revealed = true;
+  emit('reveal');
+}
+
 function finish() {
+  clearBootVeil();
+  triggerReveal();
   if (hidden.value) return;
   hidden.value = true;
   emit('done');
@@ -29,6 +50,22 @@ function finish() {
 function onHurry() {
   handle?.hurry();
 }
+
+const writeProgress = computed(() => Math.min(1, progress.value / 0.44));
+const signatureStyle = computed(() => {
+  const p = progress.value;
+  if (p < 0.44) {
+    return {
+      opacity: '1',
+      transform: `translate3d(0, ${(p * -4).toFixed(1)}px, 0)`,
+    };
+  }
+  const fadeT = Math.min(1, (p - 0.44) / 0.18);
+  return {
+    opacity: String((1 - fadeT).toFixed(3)),
+    transform: `translate3d(0, ${(-1.8 - fadeT * 16).toFixed(1)}px, 0) scale(${(1 + fadeT * 0.025).toFixed(3)})`,
+  };
+});
 
 onMounted(async () => {
   if (shouldSkip()) {
@@ -40,6 +77,9 @@ onMounted(async () => {
     finish();
     return;
   }
+  // IntroOverlay 自身已是 100% 不透明底色，安全接管首帧幕布
+  clearBootVeil();
+
   window.addEventListener('wheel', onHurry, { passive: true, once: true });
   window.addEventListener('keydown', onHurry, { once: true });
   window.addEventListener('pointerdown', onHurry, { passive: true, once: true });
@@ -48,14 +88,21 @@ onMounted(async () => {
   if (disposed) return;
   handle = startIntroSmoke(el, {
     dark: theme.isDark,
-    durationMs: 1950,
-    onProgress: (p) => { progress.value = p; },
+    durationMs: 2850,
+    onFirstFrame: () => {
+      smokeReady.value = true;
+    },
+    onProgress: (p) => {
+      progress.value = p;
+      if (p >= 0.48) triggerReveal();
+    },
     onDone: finish,
   });
 });
 
 onBeforeUnmount(() => {
   disposed = true;
+  clearBootVeil();
   window.removeEventListener('wheel', onHurry);
   window.removeEventListener('keydown', onHurry);
   window.removeEventListener('pointerdown', onHurry);
@@ -64,38 +111,33 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    v-if="!hidden"
-    class="fixed inset-0 z-[160] flex items-center justify-center overflow-hidden"
-    :style="{
-      backgroundColor: progress < 0.4 ? (theme.isDark ? 'rgba(11,13,17,0.78)' : 'rgba(246,246,244,0.82)') : 'transparent',
-    }"
-    role="presentation"
-    aria-hidden="true"
-  >
-    <canvas ref="canvasRef" class="absolute inset-0 w-full h-full block" />
+  <Teleport to="body">
     <div
-      class="relative z-10 pointer-events-none transition-opacity duration-500"
+      v-if="!hidden"
+      class="fixed inset-0 z-[220] flex items-center justify-center overflow-hidden"
       :style="{
-        opacity: progress < 0.78 ? 1 - Math.max(0, progress - 0.52) * 3.0 : 0,
-        transform: `translateY(${-progress * 14}px)`,
-        filter: theme.isDark
-          ? 'drop-shadow(0 6px 24px rgba(9,11,15,0.72)) drop-shadow(0 2px 6px rgba(9,11,15,0.55))'
-          : 'drop-shadow(0 6px 24px rgba(245,246,248,0.92)) drop-shadow(0 1px 4px rgba(245,246,248,0.85))',
+        backgroundColor: smokeReady && progress >= 0.45 ? 'transparent' : 'var(--paper)',
       }"
+      role="presentation"
+      aria-hidden="true"
     >
-      <BrandWordmark
-        text="Xalor"
-        :progress="Math.min(1, progress * 2.6)"
-        size-class="text-[4.6rem] sm:text-[6.2rem]"
-      />
+      <canvas ref="canvasRef" class="absolute inset-0 w-full h-full block" />
+      <div
+        class="relative z-10 pointer-events-none px-6"
+        :style="signatureStyle"
+      >
+        <AlluraSignature
+          :progress="writeProgress"
+          width-class="w-[240px] sm:w-[370px] md:w-[420px]"
+        />
+      </div>
+      <button
+        type="button"
+        class="absolute bottom-8 right-8 z-20 text-xs font-data tracking-wide text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer bg-transparent border-0 py-2 px-3"
+        @click="onHurry"
+      >
+        跳过开场
+      </button>
     </div>
-    <button
-      type="button"
-      class="absolute bottom-8 right-8 z-20 text-xs font-data tracking-wide text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors cursor-pointer bg-transparent border-0"
-      @click="onHurry"
-    >
-      跳过开场
-    </button>
-  </div>
+  </Teleport>
 </template>

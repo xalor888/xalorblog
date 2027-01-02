@@ -1,14 +1,45 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Shield, Save } from 'lucide-vue-next';
+import { computed, h, onMounted, ref } from 'vue';
+import type { ColumnDef } from '@tanstack/vue-table';
+import { Ban, Save, Shield, ShieldAlert, Unlock } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { securityApi } from '@/api';
-import { isCanceledError } from '@/utils/format';
+import { formatShortDate, isCanceledError } from '@/utils/format';
+import DataTable from '@/components/admin/ui/DataTable.vue';
+import UiButton from '@/components/admin/ui/UiButton.vue';
+import UiBadge from '@/components/admin/ui/UiBadge.vue';
+import UiSelect from '@/components/admin/ui/UiSelect.vue';
+import UiSwitch from '@/components/admin/ui/UiSwitch.vue';
+import UiTabs from '@/components/admin/ui/UiTabs.vue';
 import XSkeleton from '@/components/ui/XSkeleton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
 
+interface BanRow {
+  ip: string;
+  reason?: string;
+  until?: string;
+}
+
+interface AuditItem {
+  id?: string | number;
+  time?: string;
+  created_at?: string;
+  ip?: string;
+  rule?: string;
+  action?: string;
+  path?: string;
+  score?: number;
+}
+
+const activeTab = ref('waf');
 const overview = ref<Record<string, unknown> | null>(null);
-const config = ref<Record<string, unknown>>({ wafEnabled: true, wafThreshold: 5, paranoiaLevel: 1 });
+const auditRows = ref<AuditItem[]>([]);
+const config = ref<{ wafEnabled: boolean; wafThreshold: number; paranoiaLevel: string }>({
+  wafEnabled: true,
+  wafThreshold: 5,
+  paranoiaLevel: '1',
+});
+
 const banIp = ref('');
 const banMinutes = ref(60);
 const loading = ref(true);
@@ -16,13 +47,99 @@ const savingCfg = ref(false);
 const banning = ref(false);
 const error = ref('');
 
+const plOptions = [
+  { value: '1', label: 'PL 1（低误杀，推荐）' },
+  { value: '2', label: 'PL 2（中等严格）' },
+  { value: '3', label: 'PL 3（高敏审计）' },
+];
+
+const bans = computed<BanRow[]>(() =>
+  Array.isArray(overview.value?.bans) ? (overview.value!.bans as BanRow[]) : [],
+);
+
+const tabs = computed(() => [
+  { value: 'waf', label: 'WAF 策略' },
+  { value: 'bans', label: 'IP 封禁', count: bans.value.length },
+  { value: 'audit', label: '安全审计', count: auditRows.value.length },
+]);
+
+const banColumns: ColumnDef<BanRow, any>[] = [
+  {
+    accessorKey: 'ip',
+    header: 'IP 地址',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs font-medium' }, row.original.ip),
+  },
+  {
+    accessorKey: 'reason',
+    header: '封禁原因',
+    cell: ({ row }) => h('span', { class: 'text-xs text-[var(--ink-soft)]' }, row.original.reason || '—'),
+  },
+  {
+    accessorKey: 'until',
+    header: '到期时间',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs text-[var(--ink-muted)] tabular-nums' }, row.original.until || '—'),
+  },
+  {
+    id: 'actions',
+    header: '操作',
+    enableSorting: false,
+    meta: { align: 'right' },
+    cell: ({ row }) =>
+      h(
+        UiButton,
+        { variant: 'outline', size: 'sm', onClick: () => void unban(row.original.ip) },
+        { default: () => [h(Unlock, { class: 'w-3.5 h-3.5' }), ' 解封'] },
+      ),
+  },
+];
+
+const auditColumns: ColumnDef<AuditItem, any>[] = [
+  {
+    id: 'time',
+    header: '时间',
+    accessorFn: (r) => r.time || r.created_at || '',
+    cell: ({ row }) =>
+      h('span', { class: 'font-data text-xs text-[var(--ink-muted)] tabular-nums' }, formatShortDate(row.original.time || row.original.created_at || '') || '—'),
+  },
+  {
+    accessorKey: 'ip',
+    header: '来源 IP',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs' }, row.original.ip || '—'),
+  },
+  {
+    accessorKey: 'path',
+    header: '请求路径',
+    cell: ({ row }) => h('span', { class: 'font-mono text-xs text-[var(--ink-soft)] truncate block max-w-[260px]' }, row.original.path || '—'),
+  },
+  {
+    accessorKey: 'rule',
+    header: '命中规则',
+    cell: ({ row }) => h(UiBadge, { variant: 'warn' }, { default: () => row.original.rule || row.original.action || 'WAF' }),
+  },
+  {
+    accessorKey: 'score',
+    header: '评分',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs tabular-nums' }, String(row.original.score ?? '—')),
+  },
+];
+
 async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const [ov, cfg] = await Promise.all([securityApi.overview(), securityApi.getConfig()]);
+    const [ov, cfg, aud] = await Promise.all([
+      securityApi.overview(),
+      securityApi.getConfig(),
+      securityApi.audit().catch(() => ({})),
+    ]);
     overview.value = ov;
-    config.value = { ...cfg };
+    config.value = {
+      wafEnabled: Boolean(cfg.wafEnabled ?? true),
+      wafThreshold: Number(cfg.wafThreshold) || 5,
+      paranoiaLevel: String(cfg.paranoiaLevel || 1),
+    };
+    const rawAudit = (aud as Record<string, unknown>)?.items ?? (aud as Record<string, unknown>)?.events ?? (aud as Record<string, unknown>)?.logs ?? [];
+    auditRows.value = Array.isArray(rawAudit) ? (rawAudit as AuditItem[]) : [];
   } catch (e) {
     if (isCanceledError(e)) return;
     error.value = (e as Error).message || '安全中心数据读取失败';
@@ -36,7 +153,7 @@ async function saveCfg() {
   savingCfg.value = true;
   try {
     await securityApi.saveConfig({
-      wafEnabled: Boolean(config.value.wafEnabled),
+      wafEnabled: config.value.wafEnabled,
       wafThreshold: Math.min(20, Math.max(3, Number(config.value.wafThreshold) || 5)),
       paranoiaLevel: Number(config.value.paranoiaLevel) || 1,
     });
@@ -73,47 +190,90 @@ onMounted(load);
 
 <template>
   <div class="space-y-6">
-    <h1 class="font-display text-2xl sm:text-3xl font-normal flex items-center gap-2"><Shield class="w-6 h-6" /> 安全中心</h1>
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <Shield class="w-6 h-6 text-[var(--ink-soft)]" />
+        <h1 class="font-display text-2xl sm:text-3xl font-normal">安全中心</h1>
+        <UiBadge v-if="!loading && !error" :variant="config.wafEnabled ? 'ok' : 'danger'">
+          {{ config.wafEnabled ? 'WAF 运行中' : 'WAF 已停用' }}
+        </UiBadge>
+      </div>
+    </div>
 
     <XSkeleton v-if="loading" :rows="4" height="68px" />
     <XErrorState v-else-if="error" :message="error" @retry="load" />
     <template v-else>
-      <div class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-4 max-w-2xl">
-        <h2 class="font-display text-lg font-normal">WAF 异常评分策略</h2>
-        <label class="inline-flex items-center gap-2 text-sm"><input v-model="config.wafEnabled" type="checkbox" /> 启用 WAF 实时拦截</label>
-        <div class="grid sm:grid-cols-2 gap-4">
-          <div><label class="field-label" for="sec-thr">拦截阈值（默认 5）</label><input id="sec-thr" v-model.number="config.wafThreshold" type="number" min="3" max="20" class="field-input" /></div>
+      <UiTabs v-model="activeTab" :items="tabs" variant="underline" />
+
+      <!-- WAF 策略 -->
+      <section v-show="activeTab === 'waf'" class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-6 max-w-2xl">
+        <div class="flex items-center justify-between gap-4 pb-4 border-b border-[var(--rule)]">
           <div>
-            <label class="field-label" for="sec-pl">严格级别（Paranoia Level）</label>
-            <select id="sec-pl" v-model.number="config.paranoiaLevel" class="field-select">
-              <option :value="1">PL 1（低误杀，推荐）</option>
-              <option :value="2">PL 2（中等严格）</option>
-              <option :value="3">PL 3（高敏审计）</option>
-            </select>
+            <div class="text-sm font-medium">实时异常评分拦截</div>
+            <div class="text-xs text-[var(--ink-muted)] mt-1 font-data">Paranoia Level {{ config.paranoiaLevel }} · 阈值 {{ config.wafThreshold }}</div>
+          </div>
+          <UiSwitch v-model="config.wafEnabled" aria-label="启用 WAF 实时拦截" />
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-5">
+          <div>
+            <label class="field-label" for="sec-thr">拦截阈值（3 – 20）</label>
+            <input id="sec-thr" v-model.number="config.wafThreshold" type="number" min="3" max="20" class="field-input tabular-nums" />
+          </div>
+          <div>
+            <label class="field-label">严格级别</label>
+            <UiSelect v-model="config.paranoiaLevel" :options="plOptions" aria-label="严格级别" />
           </div>
         </div>
-        <button type="button" class="btn-ink" :disabled="savingCfg" @click="saveCfg"><Save class="w-4 h-4" /> {{ savingCfg ? '保存中…' : '保存策略' }}</button>
-      </div>
 
-      <div class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-4">
-        <h2 class="font-display text-lg font-normal">手动封禁 / 解封</h2>
-        <form class="flex flex-wrap gap-3" @submit.prevent="doBan">
-          <input v-model="banIp" class="field-input max-w-xs font-mono" placeholder="输入 IPv4 / IPv6 地址" aria-label="封禁 IP" required />
-          <input v-model.number="banMinutes" type="number" min="5" max="10080" class="field-input max-w-[120px]" placeholder="分钟" aria-label="封禁分钟数" />
-          <button type="submit" class="btn-seal" :disabled="banning">{{ banning ? '封禁中…' : '封禁' }}</button>
+        <div class="flex justify-end pt-2">
+          <UiButton :disabled="savingCfg" @click="saveCfg">
+            <Save class="w-4 h-4" /> {{ savingCfg ? '保存中…' : '保存策略' }}
+          </UiButton>
+        </div>
+      </section>
+
+      <!-- IP 封禁 -->
+      <section v-show="activeTab === 'bans'" class="space-y-4">
+        <form class="flex flex-wrap items-end gap-3 p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)]" @submit.prevent="doBan">
+          <div class="flex-1 min-w-[210px] max-w-xs">
+            <label class="field-label" for="ban-ip">IPv4 / IPv6 地址</label>
+            <input id="ban-ip" v-model="banIp" class="field-input font-mono text-xs" placeholder="203.0.113.42" required />
+          </div>
+          <div class="w-28">
+            <label class="field-label" for="ban-min">封禁分钟</label>
+            <input id="ban-min" v-model.number="banMinutes" type="number" min="5" max="10080" class="field-input tabular-nums" />
+          </div>
+          <UiButton type="submit" variant="seal" :disabled="banning">
+            <Ban class="w-4 h-4" /> {{ banning ? '封禁中…' : '立即封禁' }}
+          </UiButton>
         </form>
 
-        <ul v-if="Array.isArray(overview?.bans) && overview.bans.length" class="divide-y divide-[var(--rule)] p-0 m-0 list-none">
-          <li v-for="b in overview.bans as Array<any>" :key="b.ip" class="py-3 flex items-center justify-between gap-4 text-sm">
-            <div>
-              <span class="font-data">{{ b.ip }}</span>
-              <span class="ml-3 text-xs text-[var(--ink-muted)]">{{ b.reason }} · 至 {{ b.until }}</span>
-            </div>
-            <button type="button" class="btn-ghost !py-1 !px-2.5 !text-xs" @click="unban(b.ip)">解封</button>
-          </li>
-        </ul>
-        <p v-else class="text-xs text-[var(--ink-muted)] m-0">当前没有封禁中的 IP。</p>
-      </div>
+        <DataTable
+          :data="bans"
+          :columns="banColumns"
+          row-id-key="ip"
+          searchable
+          search-placeholder="筛选封禁 IP…"
+          empty-text="当前没有封禁中的 IP"
+        />
+      </section>
+
+      <!-- 安全审计 -->
+      <section v-show="activeTab === 'audit'" class="space-y-3">
+        <div v-if="!auditRows.length" class="p-8 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] text-center text-sm text-[var(--ink-muted)] flex flex-col items-center gap-2">
+          <ShieldAlert class="w-5 h-5 opacity-55" />
+          <span>近期无异常拦截事件</span>
+        </div>
+        <DataTable
+          v-else
+          :data="auditRows"
+          :columns="auditColumns"
+          searchable
+          search-placeholder="筛选 IP / 路径 / 规则…"
+          empty-text="暂无审计记录"
+        />
+      </section>
     </template>
   </div>
 </template>

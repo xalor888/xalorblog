@@ -77,6 +77,30 @@ watch(
   },
 );
 
+function wrapSelection(prefix: string, suffix = '', placeholder = '') {
+  if (!view) return;
+  const { from, to } = view.state.selection.main;
+  const selected = view.state.sliceDoc(from, to) || placeholder;
+  const insert = `${prefix}${selected}${suffix}`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + prefix.length, head: from + prefix.length + selected.length },
+  });
+  view.focus();
+}
+
+function insertBlock(text: string) {
+  if (!view) return;
+  const { from, to } = view.state.selection.main;
+  view.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length },
+  });
+  view.focus();
+}
+
+defineExpose({ wrapSelection, insertBlock });
+
 onBeforeUnmount(() => {
   view?.destroy();
   view = null;

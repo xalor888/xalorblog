@@ -26,8 +26,8 @@ const XConfirmHost = defineAsyncComponent(() => import('@/components/ui/XConfirm
 
   <Toaster
     :theme="theme.isDark ? 'dark' : 'light'"
-    position="top-center"
-    :offset="76"
+    position="bottom-right"
+    :offset="20"
     close-button
     :toast-options="{
       style: {

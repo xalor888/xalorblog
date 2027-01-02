@@ -22,6 +22,11 @@ import XSkeleton from '@/components/ui/XSkeleton.vue';
 
 const homeStore = useHomeStore();
 const introDone = ref(false);
+const heroReady = ref(
+  typeof window !== 'undefined'
+    ? prefersReducedMotion() || new URLSearchParams(window.location.search).get('intro') === '0'
+    : true,
+);
 const bandRef = ref<HTMLElement | null>(null);
 const pixelCanvasRef = ref<HTMLCanvasElement | null>(null);
 
@@ -74,7 +79,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <IntroOverlay @done="introDone = true" />
+    <IntroOverlay @reveal="heroReady = true" @done="heroReady = true; introDone = true" />
     <ChapterRail :chapters="chapters" />
 
     <!-- 01 刊头式序言：克制大字排印 + 全幅画廊主视觉（黄金一屏裁切） -->
@@ -82,7 +87,7 @@ onBeforeUnmount(() => {
       <div class="grid lg:grid-cols-12 gap-7 lg:gap-12 items-end mb-7 sm:mb-10">
         <div class="lg:col-span-8">
           <h1 class="hero-display">
-            <HeadlineLines :lines="['在纸墨与代码之间', '写下值得回看的作品。']" tag="span" />
+            <HeadlineLines :lines="['在纸墨与代码之间', '写下值得回看的作品。']" tag="span" :active="heroReady" />
           </h1>
         </div>
 

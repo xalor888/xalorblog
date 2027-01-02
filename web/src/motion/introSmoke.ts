@@ -1,8 +1,9 @@
 /**
- * 开场烟墨散开 WebGL 着色器（灵感参考 chimneys.ai，独立重写的 8 采样 FBM 羽化羽流）。
- * 浅色模式：丝白底 #f5f6f8 上浓墨化开渐透；深色模式：午夜海曜石底 #0c1017 上素烟微光散开。
- * - sessionStorage 标记二次访问加速 1.5x；
- * - 任意点击/滚轮/按键触发 3.2x 加速退场；
+ * 开场烟墨散开 WebGL 着色器（独立重写 8 采样 FBM 羽化羽流）。
+ * 严格时序：
+ * - [0.00, 0.44]：100% 不透明纸面/曜石底色 + 微动墨烟，绝不泄露下方主页；
+ * - [0.44, 1.00]：烟墨自中心向外羽化散开，顺滑揭示主页内容；
+ * - 任意点击/滚轮/按键触发 3.2× 加速退场；
  * - 无 WebGL 或 reduced-motion 时优雅降级为回调立即完成。
  */
 export interface IntroSmokeHandle {
@@ -59,24 +60,25 @@ void main() {
   float aspect = u_res.x / max(u_res.y, 1.0);
   vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
 
-  // 8 采样方向羽化烟墨扩散
-  vec2 drift = vec2(u_time * 0.08, -u_time * 0.05);
-  float n1 = fbm(p * 2.4 + drift);
-  float n2 = fbm(p * 3.8 - drift * 0.7 + n1 * 1.35);
+  vec2 drift = vec2(u_time * 0.075, -u_time * 0.045);
+  float n1 = fbm(p * 2.3 + drift);
+  float n2 = fbm(p * 3.6 - drift * 0.65 + n1 * 1.25);
   float ink = 0.0;
   for (int i = 0; i < 4; i++) {
     float fi = float(i) * 0.25;
-    vec2 off = vec2(cos(fi * 6.2831 + n1), sin(fi * 6.2831 + n2)) * 0.06;
-    ink += fbm(p * 2.9 + off + vec2(n2 * 0.6, u_time * 0.04));
+    vec2 off = vec2(cos(fi * 6.2831 + n1), sin(fi * 6.2831 + n2)) * 0.055;
+    ink += fbm(p * 2.8 + off + vec2(n2 * 0.55, u_time * 0.04));
   }
   ink *= 0.25;
 
-  // 中心先化开，边缘缓慢褪尽
+  // 前 46% 保持完全不透明（零提前闪现主页），后段由中心羽化拨开
   float dist = length(p * vec2(0.85, 1.05));
-  float revealRadius = mix(-0.15, 1.45, smoothstep(0.05, 0.96, u_progress));
-  float edge = smoothstep(revealRadius - 0.42, revealRadius + 0.18, dist + (ink - 0.48) * 0.55);
+  float partT = smoothstep(0.46, 0.98, u_progress);
+  float revealRadius = mix(-0.42, 1.62, partT);
+  float edge = u_progress < 0.46
+    ? 1.0
+    : smoothstep(revealRadius - 0.34, revealRadius + 0.16, dist + (ink - 0.48) * 0.48);
 
-  // 轻微纸面抖动消色带
   float dither = (hash(gl_FragCoord.xy) - 0.5) / 255.0;
 
   vec3 lightPaper = vec3(0.961, 0.965, 0.973);
@@ -87,10 +89,14 @@ void main() {
   vec3 base = mix(lightPaper, darkPaper, u_dark);
   vec3 pigment = mix(lightInk, darkMist, u_dark);
 
-  // 烟墨浓度层
-  float plume = smoothstep(0.22, 0.78, ink) * edge;
-  vec3 color = mix(base, pigment, plume * mix(0.28, 0.48, u_dark)) + dither;
-  float alpha = clamp(edge * (1.0 - smoothstep(0.82, 1.0, u_progress)), 0.0, 1.0);
+  // 书写期间边缘淡雾呼吸，中心留出干净纸面承载手写签名
+  float centerQuiet = smoothstep(0.12, 0.65, dist);
+  float plumeAmp = mix(mix(0.14, 0.26, centerQuiet), mix(0.32, 0.46, u_dark), partT);
+  float plume = smoothstep(0.24, 0.78, ink) * edge;
+  vec3 color = mix(base, pigment, plume * plumeAmp) + dither;
+  float alpha = u_progress < 0.46
+    ? 1.0
+    : clamp(edge * (1.0 - smoothstep(0.86, 1.0, u_progress)), 0.0, 1.0);
   gl_FragColor = vec4(color, alpha);
 }
 `;
@@ -112,6 +118,7 @@ export function startIntroSmoke(
   opts: {
     dark: boolean;
     durationMs?: number;
+    onFirstFrame?: () => void;
     onProgress?: (p: number) => void;
     onDone: () => void;
   },
@@ -157,19 +164,20 @@ export function startIntroSmoke(
   const uDark = gl.getUniformLocation(prog, 'u_dark');
   const uRes = gl.getUniformLocation(prog, 'u_res');
 
-  const seenKey = 'xalor_intro_seen_v2';
+  const seenKey = 'xalor_intro_seen_v3';
   let seen = false;
   try {
     seen = sessionStorage.getItem(seenKey) === '1';
     sessionStorage.setItem(seenKey, '1');
   } catch { /* ignore */ }
 
-  let speed = seen ? 1.5 : 1.0;
-  const duration = opts.durationMs ?? 2150;
+  let speed = seen ? 1.38 : 1.0;
+  const duration = opts.durationMs ?? 2900;
   let elapsed = 0;
   let lastTs = performance.now();
   let rafId = 0;
   let dead = false;
+  let firstFrameSent = false;
 
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -199,6 +207,10 @@ export function startIntroSmoke(
     gl.uniform2f(uRes, canvas.width, canvas.height);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
+    if (!firstFrameSent) {
+      firstFrameSent = true;
+      opts.onFirstFrame?.();
+    }
     opts.onProgress?.(p);
     if (p >= 1) {
       destroy();

@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { h, onMounted, ref } from 'vue';
+import type { ColumnDef } from '@tanstack/vue-table';
 import { Trash2 } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { auditApi } from '@/api';
+import { isCanceledError } from '@/utils/format';
 import { askConfirm } from '@/utils/confirm';
-import { formatShortDate, isCanceledError } from '@/utils/format';
-import XSkeleton from '@/components/ui/XSkeleton.vue';
+import { formatShortDate } from '@/utils/format';
+import DataTable from '@/components/admin/ui/DataTable.vue';
+import UiButton from '@/components/admin/ui/UiButton.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
 
 const items = ref<Array<Record<string, unknown>>>([]);
@@ -40,38 +43,60 @@ async function clearAll() {
   } catch { /* handled */ }
 }
 
+const columns: ColumnDef<Record<string, unknown>, any>[] = [
+  {
+    accessorKey: 'action',
+    header: '操作',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs font-medium text-[var(--ink)]' }, String(row.original.action || '')),
+  },
+  {
+    accessorKey: 'username',
+    header: '操作者',
+    cell: ({ row }) => h('span', { class: 'text-xs' }, String(row.original.username || '—')),
+  },
+  {
+    accessorKey: 'detail',
+    header: '详情',
+    enableSorting: false,
+    cell: ({ row }) => h('span', { class: 'text-xs text-[var(--ink-soft)] line-clamp-1 max-w-sm block' }, String(row.original.detail || '—')),
+  },
+  {
+    accessorKey: 'ip',
+    header: 'IP',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs text-[var(--ink-muted)]' }, String(row.original.ip || '—')),
+  },
+  {
+    id: 'time',
+    accessorFn: (r) => String(r.created_at || ''),
+    header: '时间',
+    cell: ({ row }) => h('span', { class: 'font-data text-xs text-[var(--ink-muted)] whitespace-nowrap' }, formatShortDate(row.original.created_at as string)),
+  },
+];
+
 onMounted(() => load(1));
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="flex items-center justify-between gap-4">
-      <h1 class="font-display text-2xl sm:text-3xl font-normal">审计日志（{{ total }}）</h1>
-      <button type="button" class="btn-ghost !text-[var(--danger)]" @click="clearAll"><Trash2 class="w-4 h-4" /> 清空日志</button>
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">审计日志</h1>
+        <span class="font-data text-xs text-[var(--ink-muted)] tabular-nums">{{ total }} 条</span>
+      </div>
+      <UiButton variant="destructive" size="sm" @click="clearAll"><Trash2 class="w-4 h-4" /> 清空日志</UiButton>
     </div>
 
-    <XSkeleton v-if="loading" :rows="6" height="48px" />
-    <XErrorState v-else-if="error" :message="error" @retry="load(page)" />
-    <div v-else class="admin-table-wrap">
-      <table class="admin-table">
-        <thead><tr><th>操作</th><th>操作者</th><th>详情</th><th>IP</th><th>时间</th></tr></thead>
-        <tbody>
-          <tr v-for="l in items" :key="String(l.id)">
-            <td class="font-data text-xs font-medium">{{ l.action }}</td>
-            <td class="text-xs">{{ l.username || '—' }}</td>
-            <td class="text-xs text-[var(--ink-soft)]">{{ l.detail || '—' }}</td>
-            <td class="font-data text-xs text-[var(--ink-muted)]">{{ l.ip || '—' }}</td>
-            <td class="font-data text-xs text-[var(--ink-muted)]">{{ formatShortDate(l.created_at as string) }}</td>
-          </tr>
-          <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无审计记录</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div v-if="total > pageSize" class="flex items-center justify-between text-sm">
-      <button type="button" class="btn-ghost" :disabled="page <= 1" @click="load(page - 1)">上一页</button>
-      <span class="font-data text-xs text-[var(--ink-muted)]">第 {{ page }} / {{ Math.ceil(total / pageSize) }} 页</span>
-      <button type="button" class="btn-ghost" :disabled="page * pageSize >= total" @click="load(page + 1)">下一页</button>
-    </div>
+    <XErrorState v-if="error" :message="error" @retry="load(page)" />
+    <DataTable
+      v-else
+      :data="items"
+      :columns="columns"
+      :loading="loading"
+      searchable
+      search-placeholder="筛选操作或 IP…"
+      empty-text="暂无审计记录"
+      :server-pagination="{ page, pageSize, total }"
+      @page-change="load"
+    />
   </div>
 </template>

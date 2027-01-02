@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Plus, Trash2 } from 'lucide-vue-next';
+import { h, onMounted, ref } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
+import type { ColumnDef } from '@tanstack/vue-table';
+import { Plus, MoreHorizontal, Edit3, Trash2, Check, FileMinus } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import { noteApi } from '@/api';
+import { isCanceledError } from '@/utils/format';
 import { askConfirm } from '@/utils/confirm';
 import { adminHref } from '@/utils/adminPath';
-import { formatShortDate, isCanceledError } from '@/utils/format';
-import XSkeleton from '@/components/ui/XSkeleton.vue';
+import { formatShortDate } from '@/utils/format';
+import DataTable from '@/components/admin/ui/DataTable.vue';
+import UiSelect from '@/components/admin/ui/UiSelect.vue';
+import UiBadge from '@/components/admin/ui/UiBadge.vue';
+import UiButton from '@/components/admin/ui/UiButton.vue';
+import UiDropdownMenu from '@/components/admin/ui/UiDropdownMenu.vue';
 import XErrorState from '@/components/ui/XErrorState.vue';
 
+const router = useRouter();
 const items = ref<Array<Record<string, unknown>>>([]);
 const total = ref(0);
 const page = ref(1);
@@ -16,20 +24,29 @@ const pageSize = 15;
 const status = ref('');
 const loading = ref(true);
 const error = ref('');
+let reqId = 0;
+
+const statusOptions = [
+  { value: '', label: '全部状态' },
+  { value: 'published', label: '已发布' },
+  { value: 'draft', label: '草稿' },
+];
 
 async function load(p = 1) {
+  const current = ++reqId;
   loading.value = true;
   error.value = '';
   try {
     const res = await noteApi.adminList({ page: p, pageSize, ...(status.value ? { status: status.value } : {}) });
+    if (current !== reqId) return;
     items.value = Array.isArray(res?.items) ? res.items : [];
     total.value = Number(res?.total || 0);
     page.value = p;
   } catch (e) {
-    if (isCanceledError(e)) return;
+    if (current !== reqId || isCanceledError(e)) return;
     error.value = (e as Error).message || '手记列表加载失败';
   } finally {
-    loading.value = false;
+    if (current === reqId) loading.value = false;
   }
 }
 
@@ -38,10 +55,88 @@ async function onRemove(id: number) {
   try {
     await noteApi.remove(id);
     toast.success('已删除');
-    const nextPage = items.value.length <= 1 && page.value > 1 ? page.value - 1 : page.value;
-    await load(nextPage);
+    await load(page.value);
   } catch { /* handled */ }
 }
+
+async function onBatchDelete(rows: Array<Record<string, unknown>>, clear: () => void) {
+  const ids = rows.map((r) => Number(r.id)).filter(Boolean);
+  if (!ids.length) return;
+  if (!(await askConfirm({ title: '批量删除手记', message: `确认删除选中的 ${ids.length} 条手记吗？`, destructive: true }))) return;
+  try {
+    await noteApi.batchDelete(ids);
+    toast.success(`已删除 ${ids.length} 条`);
+    clear();
+    await load(1);
+  } catch { /* handled */ }
+}
+
+async function onBatchStatus(rows: Array<Record<string, unknown>>, action: 'publish' | 'draft', clear: () => void) {
+  const ids = rows.map((r) => Number(r.id)).filter(Boolean);
+  if (!ids.length) return;
+  try {
+    await noteApi.batchUpdate(ids, action);
+    toast.success(action === 'publish' ? `已发布 ${ids.length} 条` : `已转草稿 ${ids.length} 条`);
+    clear();
+    await load(page.value);
+  } catch { /* handled */ }
+}
+
+const columns: ColumnDef<Record<string, unknown>, any>[] = [
+  {
+    accessorKey: 'excerpt',
+    header: '摘要',
+    cell: ({ row }) =>
+      h(
+        RouterLink,
+        {
+          to: adminHref(`notes/${row.original.id}`),
+          class: 'text-[var(--ink)] hover:text-[var(--seal)] no-underline line-clamp-1 min-w-[220px] block',
+        },
+        () => String(row.original.excerpt || '（无正文）'),
+      ),
+  },
+  {
+    accessorKey: 'status',
+    header: '状态',
+    cell: ({ row }) =>
+      h(UiBadge, { variant: row.original.status === 'published' ? 'ok' : 'neutral' }, () => (row.original.status === 'published' ? '已发布' : '草稿')),
+  },
+  {
+    id: 'mood',
+    header: '心情 / 地点',
+    enableSorting: false,
+    cell: ({ row }) =>
+      h('span', { class: 'text-xs text-[var(--ink-muted)]' }, [row.original.mood, row.original.location].filter(Boolean).join(' · ') || '—'),
+  },
+  {
+    id: 'time',
+    accessorFn: (r) => String(r.published_at || r.created_at || ''),
+    header: '发布时间',
+    cell: ({ row }) =>
+      h('span', { class: 'font-data text-xs text-[var(--ink-muted)] whitespace-nowrap' }, formatShortDate((row.original.published_at || row.original.created_at) as string)),
+  },
+  {
+    id: 'actions',
+    enableSorting: false,
+    meta: { align: 'right' },
+    header: '操作',
+    cell: ({ row }) =>
+      h(
+        UiDropdownMenu,
+        {
+          items: [
+            { label: '编辑', icon: Edit3, onSelect: () => router.push(adminHref(`notes/${row.original.id}`)) },
+            { separator: true },
+            { label: '删除', icon: Trash2, danger: true, onSelect: () => onRemove(Number(row.original.id)) },
+          ],
+        },
+        {
+          default: () => h(UiButton, { variant: 'ghost', size: 'icon', 'aria-label': '手记操作' }, () => h(MoreHorizontal, { class: 'w-4 h-4' })),
+        },
+      ),
+  },
+];
 
 onMounted(() => load(1));
 </script>
@@ -49,50 +144,35 @@ onMounted(() => load(1));
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <h1 class="font-display text-2xl sm:text-3xl font-normal">手记管理（{{ total }}）</h1>
-      <router-link :to="adminHref('notes/new')" class="btn-ink"><Plus class="w-4 h-4" /> 新建手记</router-link>
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">手记管理</h1>
+        <span class="font-data text-xs text-[var(--ink-muted)] tabular-nums">{{ total }} 条</span>
+      </div>
+      <router-link :to="adminHref('notes/new')" class="no-underline">
+        <UiButton size="sm"><Plus class="w-4 h-4" /> 新建手记</UiButton>
+      </router-link>
     </div>
 
-    <div class="flex items-center gap-3">
-      <select v-model="status" class="field-select max-w-[140px]" @change="load(1)">
-        <option value="">全部状态</option>
-        <option value="published">已发布</option>
-        <option value="draft">草稿</option>
-      </select>
-    </div>
+    <XErrorState v-if="error" :message="error" @retry="load(page)" />
+    <DataTable
+      v-else
+      :data="items"
+      :columns="columns"
+      :loading="loading"
+      selectable
+      empty-text="暂无手记"
+      :server-pagination="{ page, pageSize, total }"
+      @page-change="load"
+    >
+      <template #toolbar>
+        <UiSelect v-model="status" :options="statusOptions" class="!w-[126px]" aria-label="筛选手记状态" @update:model-value="load(1)" />
+      </template>
 
-    <XSkeleton v-if="loading" :rows="4" height="52px" />
-    <XErrorState v-else-if="error" :message="error" @retry="load(page)" />
-    <div v-else class="admin-table-wrap">
-      <table class="admin-table">
-        <thead>
-          <tr><th>摘要</th><th>状态</th><th>心情 / 地点</th><th>发布时间</th><th class="text-right">操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in items" :key="String(row.id)">
-            <td class="min-w-[220px]">
-              <router-link :to="adminHref(`notes/${row.id}`)" class="text-[var(--ink)] hover:text-[var(--seal)] no-underline line-clamp-1">
-                {{ row.excerpt || '（无正文）' }}
-              </router-link>
-            </td>
-            <td><span class="badge-soft" :class="row.status === 'published' ? 'badge-ok' : 'badge-neutral'">{{ row.status === 'published' ? '已发布' : '草稿' }}</span></td>
-            <td class="text-xs text-[var(--ink-muted)]">{{ [row.mood, row.location].filter(Boolean).join(' · ') || '—' }}</td>
-            <td class="font-data text-xs text-[var(--ink-muted)]">{{ formatShortDate((row.published_at || row.created_at) as string) }}</td>
-            <td class="text-right">
-              <button type="button" class="btn-ghost !py-1 !px-2 !text-xs !text-[var(--danger)]" aria-label="删除手记" title="删除手记" @click="onRemove(Number(row.id))">
-                <Trash2 class="w-3.5 h-3.5" />
-              </button>
-            </td>
-          </tr>
-          <tr v-if="!items.length"><td colspan="5" class="text-center text-xs text-[var(--ink-muted)] py-8">暂无手记</td></tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div v-if="total > pageSize" class="flex items-center justify-between text-sm">
-      <button type="button" class="btn-ghost" :disabled="page <= 1" @click="load(page - 1)">上一页</button>
-      <span class="font-data text-xs text-[var(--ink-muted)]">第 {{ page }} / {{ Math.ceil(total / pageSize) }} 页</span>
-      <button type="button" class="btn-ghost" :disabled="page * pageSize >= total" @click="load(page + 1)">下一页</button>
-    </div>
+      <template #batch-actions="{ rows, clear }">
+        <UiButton variant="secondary" size="sm" @click="onBatchStatus(rows, 'publish', clear)"><Check class="w-3.5 h-3.5" /> 批量发布</UiButton>
+        <UiButton variant="secondary" size="sm" @click="onBatchStatus(rows, 'draft', clear)"><FileMinus class="w-3.5 h-3.5" /> 转草稿</UiButton>
+        <UiButton variant="seal" size="sm" @click="onBatchDelete(rows, clear)"><Trash2 class="w-3.5 h-3.5" /> 批量删除</UiButton>
+      </template>
+    </DataTable>
   </div>
 </template>
