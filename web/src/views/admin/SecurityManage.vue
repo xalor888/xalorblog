@@ -48,9 +48,9 @@ const banning = ref(false);
 const error = ref('');
 
 const plOptions = [
-  { value: '1', label: 'PL 1（低误杀，推荐）' },
-  { value: '2', label: 'PL 2（中等严格）' },
-  { value: '3', label: 'PL 3（高敏审计）' },
+  { value: '1', label: '宽松（推荐）' },
+  { value: '2', label: '标准' },
+  { value: '3', label: '严格' },
 ];
 
 const bans = computed<BanRow[]>(() =>
@@ -209,7 +209,7 @@ onMounted(load);
       <section v-show="activeTab === 'waf'" class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-6 max-w-2xl">
         <div class="flex items-center justify-between gap-4 pb-4 border-b border-[var(--rule)]">
           <div>
-            <div class="text-sm font-medium">实时异常评分拦截</div>
+            <div class="text-sm font-medium">异常请求拦截</div>
             <div class="text-xs text-[var(--ink-muted)] mt-1 font-data">Paranoia Level {{ config.paranoiaLevel }} · 阈值 {{ config.wafThreshold }}</div>
           </div>
           <UiSwitch v-model="config.wafEnabled" aria-label="启用 WAF 实时拦截" />
@@ -263,7 +263,7 @@ onMounted(load);
       <section v-show="activeTab === 'audit'" class="space-y-3">
         <div v-if="!auditRows.length" class="p-8 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] text-center text-sm text-[var(--ink-muted)] flex flex-col items-center gap-2">
           <ShieldAlert class="w-5 h-5 opacity-55" />
-          <span>近期无异常拦截事件</span>
+          <span>最近没有拦截记录</span>
         </div>
         <DataTable
           v-else

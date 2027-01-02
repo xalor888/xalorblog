@@ -69,7 +69,14 @@ const chapters = [
   { id: 'sec-notes', label: '手记' },
 ];
 
-const orbitLabels = ['手记', '博客', '代码', '光影', '小实验', '朋友'];
+const aboutBio = computed(() => {
+  const raw = String(profile.value.about_content || profile.value.author_bio || '')
+    .replace(/^\s*#+\s*[^\n]*\n*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return raw || '一个普通的学生开发者，想到什么就记下来。';
+});
+const orbitLabels = ['手记', '博客', '代码', '日常', '小东西', '朋友'];
 
 onMounted(async () => {
   if (bandRef.value) {
@@ -98,14 +105,14 @@ onBeforeUnmount(() => {
       <div class="grid lg:grid-cols-12 gap-7 lg:gap-12 items-end mb-7 sm:mb-10">
         <div class="lg:col-span-8">
           <h1 class="hero-display">
-            <HeadlineLines :lines="['写点代码，', '记点日常。']" tag="span" :active="heroReady" />
+            <HeadlineLines :lines="['随便写写，', '偶尔折腾。']" tag="span" :active="heroReady" />
           </h1>
         </div>
 
         <div class="lg:col-span-4 space-y-4 lg:pb-2">
           <p class="font-editorial text-[0.95rem] sm:text-base leading-relaxed text-[var(--ink-soft)] m-0">
             我是 {{ authorName }}，平时折腾
-            <SlotWordPill :words="['前端', '工具', '文字', '小实验']" />。
+            <SlotWordPill :words="['前端', '工具', '代码', '小东西']" />。
           </p>
           <nav class="flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.82rem] font-data text-[var(--ink-soft)]" aria-label="快捷入口">
             <a :href="blogUrl" class="inline-flex items-center gap-0.5 py-1.5 hover:text-[var(--seal)] no-underline transition-colors" rel="noopener">
@@ -126,7 +133,7 @@ onBeforeUnmount(() => {
 
       <OilPortraitFrame
         :src="heroSrc"
-        :alt="`${authorName} 的主视觉`"
+        :alt="`${authorName} 封面图`"
         class="w-full"
       />
     </section>
@@ -147,7 +154,7 @@ onBeforeUnmount(() => {
 
         <div class="md:col-span-8 lg:col-span-9 space-y-12">
           <ScrubManifesto
-            text="删掉多余装饰，把页面留给内容。"
+            :text="aboutBio"
           />
 
           <div
@@ -158,25 +165,25 @@ onBeforeUnmount(() => {
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.articles || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">公开文章</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">文章</div>
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.notes || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">日常手记</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">手记</div>
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.projects || 0" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">公开项目</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">项目</div>
             </div>
             <div class="pt-4 border-t border-[var(--rule)]">
               <div class="text-4xl sm:text-5xl text-[var(--ink)]">
                 <OdometerNumber :value="stats.days || 0" suffix="天" />
               </div>
-              <div class="mt-2 text-xs text-[var(--ink-muted)]">已运行</div>
+              <div class="mt-2 text-xs text-[var(--ink-muted)]">建站</div>
             </div>
           </div>
         </div>
@@ -194,7 +201,7 @@ onBeforeUnmount(() => {
       >
         <XErrorState
           v-if="homeStore.error && !homeStore.summary"
-          title="摘要暂时无法读取"
+          title="没加载出来"
           :message="homeStore.error"
           @retry="homeStore.fetchSummary(true)"
         />
@@ -202,7 +209,7 @@ onBeforeUnmount(() => {
         <div v-else class="grid lg:grid-cols-2 gap-8 lg:gap-10">
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-[var(--rule)]">
-              <h3 class="font-display text-lg font-normal m-0">最新手记</h3>
+              <h3 class="font-display text-lg font-normal m-0">最近手记</h3>
               <router-link to="/notes" class="inline-flex items-center py-1.5 px-1 text-xs text-[var(--seal)] no-underline hover:underline">全部</router-link>
             </div>
             <div v-if="notes.length" class="divide-y divide-[var(--rule)]">
@@ -218,12 +225,12 @@ onBeforeUnmount(() => {
                 </p>
               </router-link>
             </div>
-            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">暂无手记。</p>
+            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">还没发手记。</p>
           </div>
 
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-[var(--rule)]">
-              <h3 class="font-display text-lg font-normal m-0">近期文章</h3>
+              <h3 class="font-display text-lg font-normal m-0">最近文章</h3>
               <a :href="`${blogUrl}#/articles`" class="inline-flex items-center py-1.5 px-1 text-xs text-[var(--seal)] no-underline hover:underline" rel="noopener">全部</a>
             </div>
             <div v-if="articles.length" class="divide-y divide-[var(--rule)]">
@@ -240,7 +247,7 @@ onBeforeUnmount(() => {
                 </p>
               </a>
             </div>
-            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">暂无文章。</p>
+            <p v-else class="text-sm text-[var(--ink-muted)] py-6 m-0">还没写文章。</p>
           </div>
         </div>
       </OrbitalPortal>
@@ -261,12 +268,12 @@ onBeforeUnmount(() => {
       />
       <div class="editorial-wide relative z-10">
         <div class="max-w-2xl mb-12 sm:mb-16">
-          <HeadlineLines :lines="['做过的小项目']" tag="h2" class="section-heading !text-[var(--obsidian-ink)]" />
+          <HeadlineLines :lines="['小项目']" tag="h2" class="section-heading !text-[var(--obsidian-ink)]" />
         </div>
 
         <ProjectStage v-if="projects.length" :projects="projects" />
         <p v-else class="py-10 text-[var(--obsidian-soft)] text-sm m-0 border-t border-[var(--obsidian-rule)]">
-          暂无已公开的项目。
+          还没放项目上来。
         </p>
       </div>
     </section>
@@ -278,13 +285,13 @@ onBeforeUnmount(() => {
       <div class="grid lg:grid-cols-12 gap-14 lg:gap-16">
         <div class="lg:col-span-7">
           <div class="flex items-baseline justify-between pb-4 border-b border-[var(--rule-strong)]">
-            <h2 class="section-heading">近况手记</h2>
-            <router-link to="/notes" class="ink-link text-sm text-[var(--ink-soft)]">全部手记</router-link>
+            <h2 class="section-heading">手记</h2>
+            <router-link to="/notes" class="ink-link text-sm text-[var(--ink-soft)]">全部</router-link>
           </div>
           <div v-if="notes.length">
             <NoteCard v-for="n in notes" :key="n.id" :note="n" eager />
           </div>
-          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">暂无手记。</p>
+          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">还没发手记。</p>
         </div>
 
         <div class="lg:col-span-5">
@@ -331,7 +338,7 @@ onBeforeUnmount(() => {
               </a>
             </li>
           </ul>
-          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">暂无友链。</p>
+          <p v-else class="py-10 text-sm text-[var(--ink-muted)] m-0">还没加友链。</p>
         </div>
       </div>
 

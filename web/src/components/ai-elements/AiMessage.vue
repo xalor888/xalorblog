@@ -109,7 +109,7 @@ async function copyText() {
           v-html="renderedHtml"
         />
         <p v-else-if="message.isStreaming && !message.reasoning" class="m-0 py-1">
-          <AiShimmer :text="message.tools?.some((t) => t.state === 'running') ? '正在检索相关资料…' : '正在生成回答…'" />
+          <AiShimmer :text="message.tools?.some((t) => t.state === 'running') ? '找资料中…' : '正在写…'" />
         </p>
 
         <!-- 高危操作二次确认卡片 -->

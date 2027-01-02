@@ -79,12 +79,12 @@ onMounted(() => {
   <section class="editorial-container py-14 sm:py-20 max-w-4xl">
     <div class="pb-6 border-b border-[var(--rule-strong)]">
       <h1 class="section-heading">友链</h1>
-      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">常去逛的站点。</p>
+      <p class="mt-2 text-sm text-[var(--ink-muted)] m-0">常去逛的朋友们。</p>
     </div>
 
     <XSkeleton v-if="loading" :rows="3" height="72px" class="mt-6" />
     <XErrorState v-else-if="error" :message="error" class="mt-6" @retry="load" />
-    <XEmptyState v-else-if="!links.length" title="还没有友链" description="欢迎在下方提交申请。" class="mt-6" />
+    <XEmptyState v-else-if="!links.length" title="还没加友链" description="欢迎在下面留个链接。" class="mt-6" />
     <ul v-else class="mt-6 grid sm:grid-cols-2 gap-4 p-0 m-0 list-none">
       <li v-for="l in links" :key="String(l.id)">
         <a
@@ -122,7 +122,7 @@ onMounted(() => {
     </ul>
 
     <form class="mt-14 p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-4" @submit.prevent="apply">
-      <h2 class="font-display text-xl font-normal">申请交换友链</h2>
+      <h2 class="font-display text-xl font-normal">申请友链</h2>
       <div class="grid sm:grid-cols-2 gap-3">
         <input v-model="name" type="text" required maxlength="60" class="field-input" placeholder="站点名称 *" aria-label="站点名称" />
         <input v-model="url" type="url" required maxlength="200" class="field-input" placeholder="站点链接 https:// *" aria-label="站点链接" />

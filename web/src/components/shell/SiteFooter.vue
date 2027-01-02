@@ -25,7 +25,7 @@ const bottomCopy = computed(() => {
 });
 const topTagline = computed(() => {
   const txt = String(props.footerText || '').trim();
-  if (!txt || hasCopyright.value) return '写点代码，记点日常。';
+  if (!txt || hasCopyright.value) return '';
   return txt;
 });
 
@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
       <div class="grid md:grid-cols-12 gap-10 items-end">
         <div class="md:col-span-7">
           <BrandWordmark text="Xalor" :progress="drawProgress" />
-          <p class="mt-3 text-sm text-[var(--ink-soft)] max-w-md m-0 leading-relaxed">
+          <p v-if="topTagline" class="mt-3 text-sm text-[var(--ink-soft)] max-w-md m-0 leading-relaxed">
             {{ topTagline }}
           </p>
         </div>

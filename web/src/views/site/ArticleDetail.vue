@@ -184,7 +184,7 @@ watch(() => route.params.slug, load);
           </header>
 
           <p v-if="article.content_decrypt_failed" role="alert" class="mt-6 p-4 rounded bg-[var(--danger-soft)] text-[var(--danger)] text-sm">
-            正文解密失败，请刷新页面重试。
+            正文没解开，刷新一下试试。
           </p>
           <div v-else class="prose-article py-8" :class="proseClass" v-html="html" @click="onProseClick" />
 

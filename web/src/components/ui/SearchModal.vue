@@ -82,15 +82,15 @@ function go(slug: unknown) {
         v-model="keyword"
         type="search"
         class="field-input pl-10"
-        placeholder="输入标题或关键词…"
+        placeholder="找找看…"
         aria-label="搜索关键词"
       />
     </div>
 
     <div class="mt-4 max-h-[54svh] overflow-y-auto">
-      <p v-if="loading" class="text-sm text-[var(--ink-muted)] py-6 text-center">检索中…</p>
+      <p v-if="loading" class="text-sm text-[var(--ink-muted)] py-6 text-center">搜索中…</p>
       <p v-else-if="searched && !results.length" class="text-sm text-[var(--ink-muted)] py-6 text-center">
-        没有找到匹配的文章。
+        没找到匹配的文章。
       </p>
       <ul v-else-if="results.length" class="divide-y divide-[var(--rule)]">
         <li v-for="item in results" :key="String(item.id)">
@@ -114,7 +114,7 @@ function go(slug: unknown) {
       </ul>
       <p v-else class="text-xs text-[var(--ink-muted)] py-4">
         按 <kbd class="px-1.5 py-0.5 rounded bg-[var(--paper-wash)] font-data">/</kbd> 或
-        <kbd class="px-1.5 py-0.5 rounded bg-[var(--paper-wash)] font-data">Cmd+K</kbd> 随时唤起搜索。
+        <kbd class="px-1.5 py-0.5 rounded bg-[var(--paper-wash)] font-data">Cmd+K</kbd> 搜索。
       </p>
     </div>
   </XDialog>

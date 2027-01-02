@@ -158,15 +158,15 @@ onBeforeUnmount(() => {
 
                 <dl v-if="stats" class="grid grid-cols-3 md:grid-cols-1 gap-3 pt-4 border-t border-[var(--rule)] m-0 text-xs">
                   <div class="flex md:justify-between flex-col md:flex-row gap-0.5">
-                    <dt class="text-[var(--ink-muted)]">公开文章</dt>
+                    <dt class="text-[var(--ink-muted)]">文章</dt>
                     <dd class="m-0 font-data text-[var(--ink)]">{{ stats.articles ?? '—' }}</dd>
                   </div>
                   <div class="flex md:justify-between flex-col md:flex-row gap-0.5">
-                    <dt class="text-[var(--ink-muted)]">日常手记</dt>
+                    <dt class="text-[var(--ink-muted)]">手记</dt>
                     <dd class="m-0 font-data text-[var(--ink)]">{{ stats.notes ?? '—' }}</dd>
                   </div>
                   <div class="flex md:justify-between flex-col md:flex-row gap-0.5">
-                    <dt class="text-[var(--ink-muted)]">公开项目</dt>
+                    <dt class="text-[var(--ink-muted)]">项目</dt>
                     <dd class="m-0 font-data text-[var(--ink)]">{{ stats.projects ?? '—' }}</dd>
                   </div>
                 </dl>

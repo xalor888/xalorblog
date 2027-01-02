@@ -176,12 +176,12 @@ onMounted(load);
           </div>
           <div class="space-y-4">
             <div>
-              <label class="field-label">源标签（合并后删除）</label>
-              <UiSelect v-model="mergeFrom" :options="tagOptions" placeholder="选择源标签" aria-label="源标签" />
+              <label class="field-label">要并走的标签（会删掉）</label>
+              <UiSelect v-model="mergeFrom" :options="tagOptions" placeholder="选择源标签" aria-label="要并走的标签" />
             </div>
             <div>
-              <label class="field-label">目标标签（保留并累加引用）</label>
-              <UiSelect v-model="mergeTo" :options="tagOptions" placeholder="选择目标标签" aria-label="目标标签" />
+              <label class="field-label">留下的标签</label>
+              <UiSelect v-model="mergeTo" :options="tagOptions" placeholder="选择目标标签" aria-label="留下的标签" />
             </div>
           </div>
           <div class="flex justify-end gap-2 pt-2">

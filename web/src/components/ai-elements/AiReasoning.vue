@@ -47,7 +47,7 @@ watch(
 );
 
 const label = computed(() => {
-  if (props.isStreaming) return '正在深度思考…';
+  if (props.isStreaming) return '思考中…';
   if (elapsedSec.value > 0) return `已思考 ${elapsedSec.value} 秒`;
   return '查看思考过程';
 });

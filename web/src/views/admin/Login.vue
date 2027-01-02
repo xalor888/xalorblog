@@ -98,7 +98,7 @@ async function submit() {
       <div class="relative z-10 max-w-md space-y-6" style="--ink: #f1f3f7; --seal: #e27856;">
         <AlluraSignature :progress="sigProgress" width-class="w-[290px]" />
         <p class="font-editorial text-lg leading-relaxed text-[#b6bfce] m-0">
-          文章、手记与站点管理。
+          写文章、发手记、管评论。
         </p>
       </div>
 
@@ -168,7 +168,7 @@ async function submit() {
         </p>
 
         <UiButton type="submit" size="lg" class="w-full" :disabled="loading">
-          <span>{{ loading ? '验证中…' : needTotp ? '验证并登录' : '进入工作台' }}</span>
+          <span>{{ loading ? '验证中…' : needTotp ? '验证并登录' : '登录' }}</span>
           <ArrowRight v-if="!loading" class="w-4 h-4" />
         </UiButton>
       </form>

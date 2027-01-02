@@ -70,7 +70,7 @@ async function runAiReview() {
 async function approveAll() {
   try {
     const res = await commentApi.approveAll();
-    toast.success(`已放行 ${res.affected} 条待审评论`);
+    toast.success(`已通过 ${res.affected} 条评论`);
     await load(1);
   } catch { /* handled */ }
 }
@@ -173,9 +173,9 @@ onMounted(() => load(1));
       </div>
       <div class="flex items-center gap-2">
         <UiButton variant="outline" size="sm" :disabled="aiChecking" @click="runAiReview">
-          <Sparkles class="w-4 h-4 text-[var(--seal)]" /> {{ aiChecking ? '复核中…' : 'AI 复核待审' }}
+          <Sparkles class="w-4 h-4 text-[var(--seal)]" /> {{ aiChecking ? '检查中…' : 'AI 扫一遍待审' }}
         </UiButton>
-        <UiButton variant="outline" size="sm" @click="approveAll"><Check class="w-4 h-4" /> 全部放行</UiButton>
+        <UiButton variant="outline" size="sm" @click="approveAll"><Check class="w-4 h-4" /> 全部通过</UiButton>
       </div>
     </div>
 

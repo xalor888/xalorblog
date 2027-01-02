@@ -97,7 +97,7 @@ async function save() {
 }
 
 async function remove(id: number) {
-  if (!(await askConfirm({ title: '删除项目', message: '确认删除该项目展示位？前台舞台将同步移除。', destructive: true }))) return;
+  if (!(await askConfirm({ title: '删除项目', message: '删掉这个项目？主页上也会一起拿掉。', destructive: true }))) return;
   try {
     await projectApi.remove(id);
     toast.success('已删除');
@@ -120,7 +120,7 @@ const columns: ColumnDef<Record<string, unknown>, any>[] = [
     accessorKey: 'status',
     header: '状态',
     cell: ({ row }) =>
-      h(UiBadge, { variant: row.original.status === 'published' ? 'ok' : 'neutral' }, () => (row.original.status === 'published' ? '展示中' : '草稿')),
+      h(UiBadge, { variant: row.original.status === 'published' ? 'ok' : 'neutral' }, () => (row.original.status === 'published' ? '已公开' : '草稿')),
   },
   {
     accessorKey: 'sort',
@@ -163,7 +163,7 @@ onMounted(load);
     </div>
 
     <XErrorState v-if="error" :message="error" @retry="load" />
-    <DataTable v-else :data="items" :columns="columns" :loading="loading" searchable search-placeholder="搜索项目…" empty-text="暂无项目展示位" />
+    <DataTable v-else :data="items" :columns="columns" :loading="loading" searchable search-placeholder="搜索项目…" empty-text="还没加项目" />
 
     <XDialog v-model:open="open" :title="editingId ? '编辑项目' : '新增项目'" max-width="640px">
       <form class="space-y-4" @submit.prevent="save">
@@ -183,7 +183,7 @@ onMounted(load);
           <div><label class="field-label">封面 URL</label><input v-model="form.cover" class="field-input" /></div>
           <div>
             <label class="field-label">状态</label>
-            <UiSelect v-model="form.status" :options="[{ value: 'published', label: '展示中' }, { value: 'draft', label: '草稿' }]" aria-label="项目状态" />
+            <UiSelect v-model="form.status" :options="[{ value: 'published', label: '已公开' }, { value: 'draft', label: '草稿' }]" aria-label="项目状态" />
           </div>
           <div><label class="field-label">排序</label><input v-model.number="form.sort" type="number" class="field-input" /></div>
         </div>

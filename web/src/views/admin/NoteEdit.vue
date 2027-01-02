@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
               <input type="file" accept="image/*" class="hidden" :disabled="uploading" @change="onUpload($event, true)" />
             </label>
           </div>
-          <span v-if="draftSavedAt" class="text-[11px] font-data text-[var(--ink-muted)] px-1.5">本地暂存 {{ draftSavedAt }}</span>
+          <span v-if="draftSavedAt" class="text-[11px] font-data text-[var(--ink-muted)] px-1.5">已自动存草稿 {{ draftSavedAt }}</span>
         </div>
 
         <div class="grid gap-4" :class="editorMode === 'split' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'">
@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
           >
             <div class="text-[11px] font-data text-[var(--ink-muted)] pb-2.5 mb-3 border-b border-[var(--rule)]">实时预览</div>
             <div v-if="previewHtml" class="prose-article text-[15px]" v-html="previewHtml" />
-            <p v-else class="text-sm text-[var(--ink-muted)] m-0">在这里查看渲染后的手记效果…</p>
+            <p v-else class="text-sm text-[var(--ink-muted)] m-0">预览会显示在这里</p>
           </div>
         </div>
 
@@ -276,7 +276,7 @@ onBeforeUnmount(() => {
       </div>
 
       <aside class="space-y-4 p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] h-fit">
-        <div class="text-xs font-medium text-[var(--ink-muted)] pb-2 border-b border-[var(--rule)]">手记属性</div>
+        <div class="text-xs font-medium text-[var(--ink-muted)] pb-2 border-b border-[var(--rule)]">手记设置</div>
         <div>
           <label class="field-label">发布状态</label>
           <UiSelect v-model="status" :options="statusOptions" aria-label="发布状态" />
@@ -287,7 +287,7 @@ onBeforeUnmount(() => {
         </div>
         <div>
           <label class="field-label" for="note-loc">地点</label>
-          <input id="note-loc" v-model="location" type="text" class="field-input" placeholder="如：上海" />
+          <input id="note-loc" v-model="location" type="text" class="field-input" placeholder="如：浙江" />
         </div>
         <div class="flex items-center justify-between text-sm pt-2 border-t border-[var(--rule)]">
           <label for="note-pin" class="cursor-pointer text-[var(--ink-soft)]">置顶手记</label>

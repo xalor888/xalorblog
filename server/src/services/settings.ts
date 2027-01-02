@@ -9,10 +9,10 @@ import { logger } from '../logger.js';
 
 export const DEFAULT_SETTINGS: Record<string, string | boolean | Array<{ label: string; url: string }>> = {
   site_name: 'Xalor的小站',
-  site_desc: '记录技术、生活与思考的个人小站',
+  site_desc: '随便写点代码和日常',
   announcement: '欢迎来到 Xalor 的小站',
   footer: '© 2027 Xalor',
-  about_content: '# 关于我\n\n这里是关于页内容，可以在后台修改。',
+  about_content: '# 关于我\n\n一个普通的学生开发者。',
   avatar: '/logo-256.webp',
   og_image: '',
   site_url: '',
@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: Record<string, string | boolean | Array<{ label: 
   home_site_url: '',
   home_hero_greeting: '你好，我是',
   home_hero_role: '学生开发者',
-  home_hero_quote: '写点代码，记点日常。',
+  home_hero_quote: '随便写写，偶尔折腾。',
   home_hero_image: '',
   home_status: 'online',
   home_since_date: '2024-01-01',

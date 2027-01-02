@@ -55,7 +55,7 @@ const groups = computed(() => [
       { label: '概览', to: adminHref('dashboard'), icon: LayoutDashboard },
       { label: '文章管理', to: adminHref('articles'), icon: FileText },
       { label: '手记管理', to: adminHref('notes'), icon: Feather },
-      { label: '项目展示', to: adminHref('projects'), icon: Sparkles },
+      { label: '项目管理', to: adminHref('projects'), icon: Sparkles },
       { label: '主页与名片', to: adminHref('home-settings'), icon: Home },
       { label: '分类', to: adminHref('categories'), icon: FolderTree },
       { label: '标签', to: adminHref('tags'), icon: Tags },
@@ -73,9 +73,9 @@ const groups = computed(() => [
   {
     label: '系统',
     items: [
-      { label: '安全中心', to: adminHref('security'), icon: Shield },
+      { label: '安全', to: adminHref('security'), icon: Shield },
       { label: '审计日志', to: adminHref('audit'), icon: ScrollText },
-      { label: 'AI 工作台', to: adminHref('ai-studio'), icon: Sparkles },
+      { label: 'AI 助手', to: adminHref('ai-studio'), icon: Sparkles },
       { label: 'AI 用量', to: adminHref('ai-usage'), icon: Activity },
       { label: '站点设置', to: adminHref('settings'), icon: Settings },
     ],
@@ -235,7 +235,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
               @click="cmdOpen = true"
             >
               <Search class="w-3.5 h-3.5" />
-              <span class="hidden sm:inline">快捷跳转…</span>
+              <span class="hidden sm:inline">搜索或跳转…</span>
               <kbd class="hidden md:inline-flex items-center px-1 rounded bg-[var(--paper-wash)] font-data text-[10px]">⌘K</kbd>
             </button>
 

@@ -34,8 +34,8 @@ const effectiveSlug = computed(() => (props.slug && useArticleScope.value ? prop
 
 const defaultSuggestions = computed(() =>
   effectiveSlug.value
-    ? ['总结这篇文章', '文中的做法有什么需要注意的？', '站里还有哪些相关内容？']
-    : ['最近发布了哪些文章？', 'Xalor 最近在手记里写了什么？', '怎么申请交换友链？'],
+    ? ['这篇讲了啥？', '文里提到的做法有什么坑？', '还有类似的吗？']
+    : ['最近写了什么？', 'Xalor 最近在手记里写了啥？', '怎么申请友链？'],
 );
 
 const activeSuggestions = computed(() =>
@@ -171,8 +171,8 @@ async function ask(preset?: string) {
 <template>
   <XDialog
     :open="open"
-    :title="slug ? '问问文章助手' : '问问 AI'"
-    :description="articleTitle ? `关于《${articleTitle}》` : '基于本站公开文章回答'"
+    :title="slug ? '问这篇文章' : '问 AI'"
+    :description="articleTitle ? `关于《${articleTitle}》` : ''"
     max-width="680px"
     @update:open="emit('update:open', $event)"
   >
@@ -204,7 +204,7 @@ async function ask(preset?: string) {
               class="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[var(--rule)] px-2 py-1 text-[11px] text-[var(--ink-soft)] hover:text-[var(--ink)] bg-transparent cursor-pointer transition-colors"
               @click="useArticleScope = !useArticleScope"
             >
-              {{ useArticleScope ? '仅当前文章' : '全站探索' }}
+              {{ useArticleScope ? '只看这篇' : '搜全站' }}
             </button>
             <button
               v-if="messages.length"

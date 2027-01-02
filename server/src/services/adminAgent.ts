@@ -149,7 +149,7 @@ function toolLabel(name: string, args: Record<string, unknown>): string {
     moderate_message: `审核留言 #${args.id || ''}`,
     list_links: '读取友链队列',
     moderate_link: `审核友链 #${args.id || ''}`,
-    batch_moderate_pending: args.dry_run ? '预演 AI 批量审核' : '执行 AI 批量审核',
+    batch_moderate_pending: args.dry_run ? '试跑一遍 AI 审核' : 'AI 扫一遍待审内容',
     get_settings: '读取站点配置',
     update_settings: '更新站点配置',
     list_uploads: '列出媒体库文件',
@@ -175,13 +175,13 @@ function isDestructiveCall(name: string, args: Record<string, unknown>): boolean
 }
 
 function buildConfirmSummary(name: string, args: Record<string, unknown>): string {
-  if (name === 'delete_article') return `将永久删除文章 #${args.id} 及其关联数据，此操作不可撤销。`;
-  if (name === 'delete_note') return `将永久删除手记 #${args.id}。`;
-  if (name === 'delete_project') return `将永久删除项目展示 #${args.id}。`;
-  if (name === 'moderate_comment') return `将永久删除评论 ID: ${Array.isArray(args.ids) ? args.ids.join(', ') : args.ids}。`;
-  if (name === 'cleanup_orphan_uploads') return '将扫描并删除媒体库中所有超过 10 分钟且未被任何内容引用的文件。';
-  if (name === 'ban_ip') return `将封禁 IP ${args.ip} ${Math.min(10080, Math.max(5, Number(args.minutes) || 60))} 分钟。`;
-  return `即将执行高危操作 ${name}。`;
+  if (name === 'delete_article') return `确定永久删除文章 #${args.id}？删了就找不回了。`;
+  if (name === 'delete_note') return `确定永久删除手记 #${args.id}？`;
+  if (name === 'delete_project') return `确定永久删除项目 #${args.id}？`;
+  if (name === 'moderate_comment') return `确定永久删除评论 #${Array.isArray(args.ids) ? args.ids.join(', ') : args.ids}？`;
+  if (name === 'cleanup_orphan_uploads') return '会扫一遍并删掉媒体库里超过 10 分钟没被引用的图片。';
+  if (name === 'ban_ip') return `确定封禁 IP ${args.ip} ${Math.min(10080, Math.max(5, Number(args.minutes) || 60))} 分钟？`;
+  return `要执行 ${name}，确认一下？`;
 }
 
 export async function runBatchModerationPending(
@@ -757,12 +757,12 @@ export async function runAdminAgent(params: {
   }
 
   const modeHint: Record<string, string> = {
-    agent: '你是 Xalor 博客的全权管理 Agent，可以调用工具直接读写博客数据、审核评论/留言/友链、回复访客、管理项目/标签/配置与安全封禁。执行完操作后用简洁中文汇总结果（包含具体 ID 或受影响条数）。若某个高危工具返回 pending_confirmation=true，请礼貌提示管理员在上方确认卡片点击「确认执行」。',
-    draft: '你是专栏作者与编辑，也可在需要时调用工具创建草稿文章。默认输出高质量、结构清晰的中文 Markdown。',
-    rewrite: '你是文字编辑。保持原意与事实，优化表达节奏、删除赘词与 AI 腔，直接输出润色后的 Markdown。',
-    summarize: '你是摘要编辑，用 2-3 句凝练中文总结核心内容（80-140 字）。',
-    review: '你是博客内容审核员。可调用 list_comments / list_messages / batch_moderate_pending 协助审查与研判。',
-    chat: '你是 Xalor 博客的后台 AI 助手，可按需调用工具查询或操作博客，输出简洁中文 Markdown。',
+    agent: '你是 Xalor 博客的后台管理助手，能调用工具读写博客、审评论/留言/友链、回访客、管项目和标签、调设置或封 IP。做完用简短大白话汇报结果（带上 ID 或条数）。高危操作返回 pending_confirmation=true 时直接告诉站长点确认就行，别重复调用。',
+    draft: '帮忙起草中文博客文章，必要时可以存为草稿。写得自然点，像真人在记录，别端着也别堆 AI 套话。',
+    rewrite: '帮忙润色文字。保留原意和事实，删掉啰嗦的话和 AI 腔，直接给改好的正文。',
+    summarize: '用两三句简洁中文总结重点（80-140 字）。',
+    review: '帮忙审评论、留言和友链，可以调用 list_comments / list_messages / batch_moderate_pending。',
+    chat: '你是 Xalor 博客的后台助手，可以调用工具查数据或改内容，回答简洁直接。',
   };
 
   const baseSystem = modeHint[params.mode || 'agent'] || modeHint.agent;
@@ -851,7 +851,7 @@ export async function runAdminAgent(params: {
           messages.push({
             role: 'tool',
             tool_call_id: call.id,
-            content: JSON.stringify({ ok: false, pending_confirmation: true, note: '该操作属高危操作，已弹出确认卡片等待管理员确认。请不要重试，直接告知管理员点击确认卡片即可。' }),
+            content: JSON.stringify({ ok: false, pending_confirmation: true, note: '已弹出确认卡片，等站长点确认就行，别重复调用。' }),
           });
           continue;
         }

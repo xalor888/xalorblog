@@ -69,10 +69,10 @@ const aiToggles = ref({
   websearch_enabled: false,
 });
 const reasoningOptions = [
-  { value: '', label: '默认（由模型决定）' },
-  { value: 'low', label: 'low（快速）' },
-  { value: 'medium', label: 'medium（均衡）' },
-  { value: 'high', label: 'high（深度思考）' },
+  { value: '', label: '默认' },
+  { value: 'low', label: '低（快）' },
+  { value: 'medium', label: '中（均衡）' },
+  { value: 'high', label: '高（仔细）' },
 ];
 const webSearchOptions = [
   { value: 'tavily', label: 'Tavily API' },
@@ -184,7 +184,7 @@ async function revokeSession(jti: string) {
 }
 
 async function logoutAllSessions() {
-  if (!(await askConfirm({ title: '登出全部设备', message: '所有已登录会话都将失效，包括当前浏览器。', destructive: true }))) return;
+  if (!(await askConfirm({ title: '登出全部设备', message: '会踢掉所有已登录设备，包括当前浏览器。', destructive: true }))) return;
   try {
     await authApi.logoutAll();
     toast.success('已登出所有会话');
@@ -366,13 +366,13 @@ onMounted(load);
           <div class="grid sm:grid-cols-2 gap-4">
             <div><label class="field-label" for="ai-url">Base URL（公网 HTTPS）</label><input id="ai-url" v-model="aiForm.ai_base_url" class="field-input font-mono text-xs" placeholder="https://api.openai.com/v1" /></div>
             <div><label class="field-label" for="ai-model">模型名</label><input id="ai-model" v-model="aiForm.ai_model" class="field-input font-mono text-xs" placeholder="gpt-5-mini" /></div>
-            <div><label class="field-label" for="ai-key">API Key（保留 ******** 表示不修改）</label><input id="ai-key" v-model="aiForm.ai_api_key" type="password" autocomplete="off" class="field-input font-mono text-xs" placeholder="sk-..." /></div>
+            <div><label class="field-label" for="ai-key">API Key（留着星号就不改）</label><input id="ai-key" v-model="aiForm.ai_api_key" type="password" autocomplete="off" class="field-input font-mono text-xs" placeholder="sk-..." /></div>
             <div>
-              <label class="field-label">推理强度（Reasoning Effort）</label>
-              <UiSelect v-model="aiForm.ai_reasoning_effort" :options="reasoningOptions" aria-label="推理强度" />
+              <label class="field-label">思考强度</label>
+              <UiSelect v-model="aiForm.ai_reasoning_effort" :options="reasoningOptions" aria-label="思考强度" />
             </div>
             <div><label class="field-label" for="ai-temp">Temperature（0–2）</label><input id="ai-temp" v-model="aiForm.ai_temperature" class="field-input font-data text-xs" placeholder="0.7" /></div>
-            <div><label class="field-label" for="ai-max">最大输出 Tokens</label><input id="ai-max" v-model="aiForm.ai_max_tokens" class="field-input font-data text-xs" placeholder="4096" /></div>
+            <div><label class="field-label" for="ai-max">最长回复（Tokens）</label><input id="ai-max" v-model="aiForm.ai_max_tokens" class="field-input font-data text-xs" placeholder="4096" /></div>
           </div>
 
           <div>
@@ -381,15 +381,15 @@ onMounted(load);
           </div>
 
           <div class="pt-4 border-t border-[var(--rule)] space-y-3.5">
-            <div class="text-xs font-medium text-[var(--ink-muted)]">内容自动审核（评论 / 留言 / 友链）</div>
+            <div class="text-xs font-medium text-[var(--ink-muted)]">评论 / 留言 / 友链自动审核</div>
             <div class="grid sm:grid-cols-2 gap-4">
               <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
-                <span>AI 双层审核引擎</span>
-                <UiSwitch v-model="aiToggles.ai_moderation" aria-label="AI 双层审核引擎" />
+                <span>AI 自动审核</span>
+                <UiSwitch v-model="aiToggles.ai_moderation" aria-label="AI 自动审核" />
               </div>
               <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
-                <span>LLM 深度二判</span>
-                <UiSwitch v-model="aiToggles.ai_llm_moderation" aria-label="LLM 深度二判" />
+                <span>模型复判</span>
+                <UiSwitch v-model="aiToggles.ai_llm_moderation" aria-label="模型复判" />
               </div>
               <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
                 <span>评论强制人工复核</span>
@@ -400,8 +400,8 @@ onMounted(load);
                 <UiSwitch v-model="aiToggles.message_moderation" aria-label="留言强制人工复核" />
               </div>
               <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
-                <span>前台防反代作用域锁</span>
-                <UiSwitch v-model="aiToggles.ai_scope_guard" aria-label="前台防反代作用域锁" />
+                <span>限制前台 AI 只答本站内容</span>
+                <UiSwitch v-model="aiToggles.ai_scope_guard" aria-label="限制前台 AI 只答本站内容" />
               </div>
               <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
                 <span>访客每日总配额</span>
@@ -410,11 +410,11 @@ onMounted(load);
             </div>
             <div class="grid sm:grid-cols-2 gap-4 pt-1">
               <div>
-                <label class="field-label" for="ai-block">自定义屏蔽词（换行或逗号分隔，内置 577 词库）</label>
+                <label class="field-label" for="ai-block">屏蔽词（换行或逗号分隔）</label>
                 <textarea id="ai-block" v-model="aiForm.ai_custom_blocklist" rows="2" class="field-textarea text-xs" placeholder="例如：某广告词, 引流词" />
               </div>
               <div>
-                <label class="field-label" for="ai-allow">白名单豁免词（误伤时填写）</label>
+                <label class="field-label" for="ai-allow">放行词（防止误拦）</label>
                 <textarea id="ai-allow" v-model="aiForm.ai_custom_allowlist" rows="2" class="field-textarea text-xs" placeholder="例如：代购研究, 特定术语" />
               </div>
             </div>
@@ -450,7 +450,7 @@ onMounted(load);
 
         <!-- 在线审核规则试测器 -->
         <div class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-4">
-          <div class="text-sm font-medium text-[var(--ink-soft)]">在线试测 AI 审核引擎</div>
+          <div class="text-sm font-medium text-[var(--ink-soft)]">试测审核规则</div>
           <div class="flex flex-col sm:flex-row gap-3">
             <input
               v-model="modSample"
@@ -459,7 +459,7 @@ onMounted(load);
               aria-label="审核测试文本"
             />
             <UiButton variant="outline" :disabled="modTesting || !modSample.trim()" @click="runModTest">
-              {{ modTesting ? '评估中…' : '运行审核测试' }}
+              {{ modTesting ? '测试中…' : '测一下' }}
             </UiButton>
           </div>
           <div v-if="modResult" class="flex flex-wrap items-center gap-3 text-xs pt-1">
@@ -503,7 +503,7 @@ onMounted(load);
               <UiButton variant="outline" size="sm" @click="revokeSession(String(s.jti))">吊销</UiButton>
             </li>
           </ul>
-          <p v-else class="text-xs text-[var(--ink-muted)] m-0">当前仅显示本次登录会话或暂无记录。</p>
+          <p v-else class="text-xs text-[var(--ink-muted)] m-0">暂时没有其他登录设备。</p>
         </div>
       </div>
 

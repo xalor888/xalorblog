@@ -75,7 +75,7 @@ onMounted(load);
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">工作台概览</h1>
+        <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">概览</h1>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <router-link :to="adminHref('notes/new')" class="no-underline">
@@ -123,7 +123,7 @@ onMounted(load);
           class="group p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] hover:border-[var(--rule-strong)] no-underline transition-colors"
         >
           <div class="flex items-center justify-between text-xs text-[var(--ink-muted)]">
-            <span>待审核事项</span>
+            <span>待审核</span>
             <MessageSquare class="w-4 h-4 opacity-60 group-hover:text-[var(--seal)] transition-colors" />
           </div>
           <div class="mt-3 flex items-baseline gap-2">
@@ -185,7 +185,7 @@ onMounted(load);
 
         <section class="lg:col-span-5 p-5 sm:p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)]">
           <div class="pb-3 border-b border-[var(--rule)]">
-            <h2 class="font-display text-lg font-normal m-0">审核队列</h2>
+            <h2 class="font-display text-lg font-normal m-0">待处理</h2>
           </div>
           <div class="divide-y divide-[var(--rule)]">
             <router-link :to="adminHref('comments')" class="flex items-center justify-between py-3.5 no-underline group">

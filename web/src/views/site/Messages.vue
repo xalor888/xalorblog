@@ -53,7 +53,7 @@ async function submit() {
       },
       { headers: { 'X-Hp-Field': info.hpField } },
     );
-    toast.success('留言已发出');
+    toast.success('已发送');
     content.value = '';
     refreshFormToken('/messages');
     await load();
@@ -89,7 +89,7 @@ onMounted(() => {
         required
         maxlength="1800"
         class="field-textarea"
-        placeholder="写点什么（Ctrl+Enter 提交）"
+        placeholder="想说点什么？（Ctrl+Enter 发送）"
         aria-label="留言内容"
         @keydown.ctrl.enter.prevent="submit"
         @keydown.meta.enter.prevent="submit"
@@ -102,7 +102,7 @@ onMounted(() => {
     <div class="mt-10">
       <XSkeleton v-if="loading" :rows="4" height="72px" />
       <XErrorState v-else-if="error" :message="error" @retry="load" />
-      <XEmptyState v-else-if="!items.length" title="还没有留言" description="留下第一句话吧。" />
+      <XEmptyState v-else-if="!items.length" title="还没人留言" description="欢迎先留一句。" />
       <ul v-else class="divide-y divide-[var(--rule)] p-0 m-0 list-none">
         <li v-for="m in items" :key="String(m.id)" class="py-5">
           <div class="flex items-baseline justify-between gap-4">

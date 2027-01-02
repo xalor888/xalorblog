@@ -105,8 +105,8 @@ onBeforeUnmount(() => {
           v-if="showAi"
           type="button"
           class="dock-icon-btn text-[var(--seal)]"
-          aria-label="问问 AI 助手"
-          title="AI 助手"
+          aria-label="问 AI"
+          title="问 AI"
           @click="emit('open-ai')"
         >
           <Sparkles class="w-[15px] h-[15px]" />

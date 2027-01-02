@@ -85,7 +85,7 @@ watch(homeUrl, () => {
 <template>
   <section class="editorial-container py-14 sm:py-24 flex flex-col items-center">
     <h1 class="section-heading mb-2">个人名片</h1>
-    <p class="text-sm text-[var(--ink-muted)] mb-10 m-0 text-center">点击或按空格翻面</p>
+    <p class="text-sm text-[var(--ink-muted)] mb-10 m-0 text-center">点一下翻面（也支持空格）</p>
 
     <div
       data-no-cursor
@@ -137,7 +137,7 @@ watch(homeUrl, () => {
               {{ authorName }}<span class="font-display text-[0.72em] text-[var(--seal)] not-italic ml-[0.04em]">.</span>
             </div>
             <p class="text-xs text-[var(--obsidian-soft)] m-0 leading-relaxed">
-              扫码打开主页
+              扫码看主页
             </p>
             <div class="flex flex-col gap-2 pt-1 text-xs">
               <button
@@ -183,7 +183,7 @@ watch(homeUrl, () => {
 
     <button type="button" class="btn-ghost mt-8" @click="flipped = !flipped">
       <RotateCw class="w-4 h-4" />
-      <span>{{ flipped ? '查看正面' : '翻至背面' }}</span>
+      <span>{{ flipped ? '翻回正面' : '翻到背面' }}</span>
     </button>
   </section>
 </template>

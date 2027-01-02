@@ -104,7 +104,7 @@ onMounted(load);
     <XErrorState v-else-if="error" :message="error" @retry="load" />
     <template v-else>
       <div v-if="rejectedSummary" role="alert" class="p-3.5 rounded-[var(--r-md)] border border-[var(--warn)]/30 bg-[var(--warn-soft)] text-[var(--warn)] text-sm">
-        以下字段未写入后端白名单：{{ rejectedSummary }}
+        这些字段没保存成功：{{ rejectedSummary }}
       </div>
 
       <UiTabs v-model="activeTab" :items="tabs" variant="underline" />
@@ -112,7 +112,7 @@ onMounted(load);
       <!-- 身份与文案 -->
       <section v-show="activeTab === 'identity'" class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-5">
         <div class="flex items-center gap-2 text-sm font-medium text-[var(--ink-soft)] pb-3 border-b border-[var(--rule)]">
-          <User class="w-4 h-4 text-[var(--ink-muted)]" /> 身份信息与开篇文案
+          <User class="w-4 h-4 text-[var(--ink-muted)]" /> 基本信息
         </div>
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
@@ -153,12 +153,12 @@ onMounted(load);
       <!-- 视觉素材 -->
       <section v-show="activeTab === 'visual'" class="p-6 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] space-y-6">
         <div class="flex items-center gap-2 text-sm font-medium text-[var(--ink-soft)] pb-3 border-b border-[var(--rule)]">
-          <ImageIcon class="w-4 h-4 text-[var(--ink-muted)]" /> 主视觉与头像预览
+          <ImageIcon class="w-4 h-4 text-[var(--ink-muted)]" /> 大图和头像
         </div>
 
         <div class="grid md:grid-cols-2 gap-6">
           <div class="space-y-3">
-            <label class="field-label" for="hs-hero">主视觉图片（留空使用默认 hero.webp）</label>
+            <label class="field-label" for="hs-hero">首页大图（留空用默认图）</label>
             <div class="flex gap-2">
               <input id="hs-hero" v-model="form.home_hero_image" class="field-input flex-1 text-xs font-mono min-w-0" placeholder="/uploads/..." />
               <label class="inline-flex h-9 px-3 shrink-0 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--rule-strong)] bg-[var(--paper-raised)] hover:bg-[var(--paper-wash)] text-xs cursor-pointer transition-colors">
@@ -170,10 +170,10 @@ onMounted(load);
               <img
                 v-if="safeCover(form.home_hero_image)"
                 :src="safeCover(form.home_hero_image)"
-                alt="主视觉预览"
+                alt="首页大图预览"
                 class="w-full h-full object-cover"
               />
-              <span v-else class="text-xs text-[var(--ink-muted)]">使用默认 hero.webp</span>
+              <span v-else class="text-xs text-[var(--ink-muted)]">默认大图</span>
             </div>
           </div>
 
@@ -225,11 +225,11 @@ onMounted(load);
           <Megaphone class="w-4 h-4 text-[var(--ink-muted)]" /> 公告条、页脚与备案
         </div>
         <div>
-          <label class="field-label" for="hs-ann">全站公告条（留空不显示）</label>
+          <label class="field-label" for="hs-ann">顶部公告（留空隐藏）</label>
           <textarea id="hs-ann" v-model="form.announcement" rows="2" class="field-textarea text-sm" />
         </div>
         <div>
-          <label class="field-label" for="hs-footer">页脚文案</label>
+          <label class="field-label" for="hs-footer">底部版权 / 文字</label>
           <textarea id="hs-footer" v-model="form.footer" rows="3" class="field-textarea text-sm" />
         </div>
         <div>

@@ -121,7 +121,7 @@ const current = computed(() => props.projects[activeIdx.value] || props.projects
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[var(--obsidian-ink)] text-[var(--obsidian)] text-sm font-medium no-underline hover:opacity-90 transition-opacity"
             >
-              <span>访问演示</span>
+              <span>在线看看</span>
               <ArrowUpRight class="w-4 h-4" />
             </a>
             <a
@@ -131,7 +131,7 @@ const current = computed(() => props.projects[activeIdx.value] || props.projects
               rel="noopener noreferrer"
               class="inline-flex items-center gap-1.5 text-sm text-[var(--obsidian-ink)] underline underline-offset-4 hover:opacity-70 transition-opacity"
             >
-              <span>源码仓库</span>
+              <span>看源码</span>
               <ArrowUpRight class="w-4 h-4" />
             </a>
           </div>

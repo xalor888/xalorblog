@@ -8,7 +8,7 @@ const html = ref('');
 let renderSeq = 0;
 
 watch(
-  () => String(site.settings.about_content || '这里正在整理中。'),
+  () => String(site.settings.about_content || '还没写自我介绍。'),
   async (raw) => {
     const seq = ++renderSeq;
     const md = raw.replace(/^\s*#\s+关于[^\n]*\n+/, '');

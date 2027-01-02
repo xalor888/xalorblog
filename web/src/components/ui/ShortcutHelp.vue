@@ -5,10 +5,10 @@ defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void }>();
 
 const items = [
-  { key: '/ 或 Cmd+K', label: '唤起全站文章搜索' },
-  { key: '?', label: '查看键盘快捷键说明' },
-  { key: 'Esc', label: '关闭当前弹窗或抽屉' },
-  { key: 'Ctrl + Enter', label: '在评论 / 留言中直接提交' },
+  { key: '/ 或 Cmd+K', label: '搜索文章' },
+  { key: '?', label: '快捷键列表' },
+  { key: 'Esc', label: '关闭弹窗' },
+  { key: 'Ctrl + Enter', label: '提交评论或留言' },
 ];
 </script>
 

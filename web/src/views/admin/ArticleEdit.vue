@@ -254,13 +254,13 @@ onBeforeUnmount(() => {
 
       <div v-if="!loading && !error" class="flex flex-wrap items-center gap-2">
         <UiTabs v-model="editorMode" :items="modeTabs" variant="pill" />
-        <UiTooltip text="显示 / 隐藏文章属性">
+        <UiTooltip text="文章设置">
           <UiButton
             v-if="editorMode === 'split'"
             :variant="showMetaInSplit ? 'secondary' : 'outline'"
             size="icon"
             class="!h-9 !w-9 hidden xl:inline-flex"
-            aria-label="切换文章属性栏"
+            aria-label="切换文章设置栏"
             @click="showMetaInSplit = !showMetaInSplit"
           >
             <SlidersHorizontal class="w-4 h-4" />
@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
               <span v-if="renderingPreview">更新中…</span>
             </div>
             <div v-if="previewHtml" class="prose-article text-[14.5px]" v-html="previewHtml" />
-            <p v-else class="text-sm text-[var(--ink-muted)] m-0">正文内容将在这里实时渲染…</p>
+            <p v-else class="text-sm text-[var(--ink-muted)] m-0">预览会显示在这里</p>
           </div>
         </div>
 
@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
         v-show="!(editorMode === 'split' && !showMetaInSplit)"
         class="space-y-4 p-5 rounded-[var(--r-md)] border border-[var(--rule)] bg-[var(--paper-raised)] h-fit"
       >
-        <div class="text-xs font-medium text-[var(--ink-muted)] pb-2 border-b border-[var(--rule)]">文章属性</div>
+        <div class="text-xs font-medium text-[var(--ink-muted)] pb-2 border-b border-[var(--rule)]">文章设置</div>
 
         <div class="grid sm:grid-cols-2 xl:grid-cols-1 gap-4">
           <div>
@@ -384,7 +384,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div>
-          <label class="field-label" for="art-slug">URL Slug（可选）</label>
+          <label class="field-label" for="art-slug">短链接 Slug（可选）</label>
           <input id="art-slug" v-model="slug" type="text" class="field-input font-mono text-xs" placeholder="my-article" />
         </div>
 

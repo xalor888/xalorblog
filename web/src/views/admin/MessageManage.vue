@@ -53,7 +53,7 @@ async function setStatus(id: number, s: string) {
 async function approveAll() {
   try {
     const res = await messageApi.approveAll();
-    toast.success(`已放行 ${res.affected} 条待审留言`);
+    toast.success(`已通过 ${res.affected} 条留言`);
     await load(1);
   } catch { /* handled */ }
 }
@@ -150,7 +150,7 @@ onMounted(() => load(1));
         <h1 class="font-display text-2xl sm:text-3xl font-normal tracking-tight">留言审核</h1>
         <span class="font-data text-xs text-[var(--ink-muted)] tabular-nums">{{ total }} 条</span>
       </div>
-      <UiButton variant="outline" size="sm" @click="approveAll"><Check class="w-4 h-4" /> 全部放行</UiButton>
+      <UiButton variant="outline" size="sm" @click="approveAll"><Check class="w-4 h-4" /> 全部通过</UiButton>
     </div>
 
     <XErrorState v-if="error" :message="error" @retry="load(page)" />

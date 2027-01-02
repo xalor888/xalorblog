@@ -118,7 +118,7 @@ async function copyUrl(url: string) {
 
 async function remove(img: MediaItem) {
   const target = img.rel || img.name;
-  if (!(await askConfirm({ title: '删除图片', message: `确认删除 ${target}？已引用它的页面将无法显示该图。`, destructive: true }))) return;
+  if (!(await askConfirm({ title: '删除图片', message: `删掉 ${target}？用到它的地方会裂图。`, destructive: true }))) return;
   try {
     await uploadApi.remove(target);
     if (previewItem.value?.url === img.url) previewItem.value = null;
@@ -130,7 +130,7 @@ async function remove(img: MediaItem) {
 async function cleanup() {
   try {
     const res = await uploadApi.cleanupOrphans();
-    toast.success(`已清理 ${res?.removed ?? 0} 个未引用文件`);
+    toast.success(`清掉了 ${res?.removed ?? 0} 张没用到的图`);
     await load();
   } catch { /* handled */ }
 }
@@ -147,7 +147,7 @@ onMounted(load);
       </div>
       <div class="flex items-center gap-2">
         <UiButton variant="outline" size="sm" @click="cleanup">
-          <Sparkles class="w-4 h-4" /> 清理孤儿文件
+          <Sparkles class="w-4 h-4" /> 清理没用到的图
         </UiButton>
         <label class="inline-flex h-9 px-4 items-center gap-2 rounded-[var(--r-sm)] bg-[var(--ink)] text-[var(--paper)] text-sm font-medium cursor-pointer hover:opacity-88 transition-opacity">
           <Upload class="w-4 h-4" /> {{ uploading ? '上传中…' : '上传图片' }}

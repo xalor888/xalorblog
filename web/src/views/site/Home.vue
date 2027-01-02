@@ -66,7 +66,7 @@ onMounted(() => {
           <HeadlineLines v-else :lines="[siteBrandParts.rest]" tag="span" />
         </h1>
         <p class="mt-4 font-editorial text-lg text-[var(--ink-soft)] max-w-2xl m-0">
-          {{ site.settings.site_desc || '记录代码、工具与日常想法。' }}
+          {{ site.settings.site_desc || '随便写点代码和日常。' }}
         </p>
       </div>
 
@@ -133,7 +133,7 @@ onMounted(() => {
           </div>
           <div>
             <div class="font-display text-3xl text-[var(--ink)] tabular-nums">{{ formatNumber(site.stats.views ?? 0) }}</div>
-            <div class="mt-1 text-xs text-[var(--ink-muted)]">累计阅读</div>
+            <div class="mt-1 text-xs text-[var(--ink-muted)]">总阅读</div>
           </div>
           <div>
             <div class="font-display text-3xl text-[var(--ink)] tabular-nums">{{ formatNumber(site.stats.comments ?? 0) }}</div>
@@ -141,12 +141,12 @@ onMounted(() => {
           </div>
           <div>
             <div class="font-display text-3xl text-[var(--ink)] tabular-nums">{{ formatNumber(site.stats.days ?? 0) }}</div>
-            <div class="mt-1 text-xs text-[var(--ink-muted)]">运行天数</div>
+            <div class="mt-1 text-xs text-[var(--ink-muted)]">建站天数</div>
           </div>
         </div>
 
         <div v-if="site.categories.length">
-          <h2 class="font-display text-lg font-normal pb-3 border-b border-[var(--rule)] m-0">分类索引</h2>
+          <h2 class="font-display text-lg font-normal pb-3 border-b border-[var(--rule)] m-0">分类</h2>
           <div class="mt-4 flex flex-wrap gap-2">
             <router-link
               v-for="c in site.categories"

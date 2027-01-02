@@ -22,31 +22,31 @@ const mode = ref('agent');
 const confirmDestructive = ref(true);
 
 const modeTabs = [
-  { value: 'agent', label: '全权控站' },
-  { value: 'draft', label: '文章起草' },
-  { value: 'rewrite', label: '润色去 AI 味' },
-  { value: 'summarize', label: '生成摘要' },
-  { value: 'review', label: '审核研判' },
+  { value: 'agent', label: '站点助手' },
+  { value: 'draft', label: '写草稿' },
+  { value: 'rewrite', label: '润色' },
+  { value: 'summarize', label: '写摘要' },
+  { value: 'review', label: '审核助手' },
 ];
 
 const modePlaceholders: Record<string, string> = {
-  agent: '直接下达后台指令：查看数据、发草稿、审评论、回留言、改设置、封禁 IP…',
-  draft: '输入主题或大纲，输出高质量 Markdown 或直接保存为草稿…',
-  rewrite: '粘贴段落，保持原意并去掉 AI 腔…',
-  summarize: '粘贴正文，提炼 2-3 句摘要与 SEO 描述…',
-  review: '输入“复核全部待审内容”或粘贴可疑文本进行研判…',
+  agent: '可以直接问数据、写草稿、审评论、回留言、改设置或封 IP…',
+  draft: '写个主题或大纲，生成草稿…',
+  rewrite: '贴一段话，帮我改自然点…',
+  summarize: '贴上正文，生成两三句摘要…',
+  review: '试试“复核待审”，或贴一段评论测一下…',
 };
 
 const modeSuggestions: Record<string, string[]> = {
   agent: [
-    '帮我查看站点统计和待审核队列',
-    '批量执行 AI 审核处理当前所有待审内容',
-    '创建一篇关于“博客 AI Agent 架构”的草稿文章',
+    '看看最近的数据和待审核队列',
+    '用 AI 扫一遍所有待审内容',
+    '新建一篇草稿文章',
   ],
-  draft: ['起草一篇《为什么把博客迁到 Fastify 5 + Drizzle》并保存为草稿', '写一段克制的个人主页简介'],
-  rewrite: ['帮我把下面这段文字改得更像真人口吻、更简洁：'],
-  summarize: ['请给这篇文章生成 100 字以内摘要：'],
-  review: ['预演一次待审评论/留言/友链的 AI 批量审核', '判断这条评论是否为变体引流垃圾：「加 微\u200b信 ｖｘ 日结」'],
+  draft: ['起草一篇《最近折腾博客的记录》并存为草稿', '帮我写一段自然点的个人简介'],
+  rewrite: ['把下面这段话改自然点，别有 AI 腔：'],
+  summarize: ['帮这篇文章写个 100 字以内的摘要：'],
+  review: ['先试跑一遍待审评论/留言/友链的 AI 审核', '看看这条是不是引流广告：「加 微\u200b信 ｖｘ 日结」'],
 };
 
 const status = ref<{ ready: boolean; model: string; baseUrl: string; moderation?: boolean; llmModeration?: boolean } | null>(null);
@@ -285,8 +285,8 @@ onMounted(loadMeta);
       <div class="flex flex-wrap items-center gap-2">
         <div class="inline-flex items-center gap-2 rounded-[var(--r-sm)] border border-[var(--rule)] bg-[var(--paper-raised)] px-2.5 h-8 text-xs text-[var(--ink-soft)]">
           <ShieldAlert class="w-3.5 h-3.5 text-[var(--warn)]" />
-          <span>高危操作确认</span>
-          <UiSwitch v-model="confirmDestructive" aria-label="高危操作二次确认" />
+          <span>删除/封禁前确认</span>
+          <UiSwitch v-model="confirmDestructive" aria-label="删除或封禁前确认" />
         </div>
         <UiButton variant="outline" size="sm" :disabled="testing" @click="testConn">
           <PlugZap class="w-3.5 h-3.5" /> {{ testing ? '测试中…' : '测试连接' }}
@@ -345,8 +345,8 @@ onMounted(loadMeta);
         <AiConversation
           :auto-scroll-key="scrollKey"
           :is-empty="!messages.length"
-          empty-title="管理助手已就绪"
-          empty-description="可管理文章、手记、审核队列与站点设置；高危操作执行前会弹出确认。"
+          empty-title="有什么要帮忙的？"
+          empty-description="可以改文章、审评论、调设置；删东西或封 IP 前会先问你。"
         >
           <AiMessage
             v-for="m in messages"
@@ -370,7 +370,7 @@ onMounted(loadMeta);
           >
             <template #tools>
               <span class="text-[11px] font-data text-[var(--ink-muted)] px-1">
-                {{ status?.moderation ? 'AI 审核已启用' : 'AI 审核已关闭' }} · {{ status?.llmModeration ? '含 LLM 二判' : '仅本地规则' }}
+                {{ status?.moderation ? 'AI 审核已开' : 'AI 审核已关' }} · {{ status?.llmModeration ? '含模型复判' : '仅词库规则' }}
               </span>
             </template>
           </AiPromptInput>

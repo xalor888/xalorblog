@@ -43,7 +43,7 @@ function cycleWidth() {
         <span>字号 {{ readingFontSize === 'sm' ? '小' : readingFontSize === 'lg' ? '大' : '中' }}</span>
       </button>
       <button type="button" class="btn-ghost !py-1.5 !px-3 !text-xs hidden sm:inline-flex" @click="cycleWidth">
-        <span>栏宽 {{ readingWidth === 'narrow' ? '窄' : readingWidth === 'wide' ? '宽' : '适中' }}</span>
+        <span>宽度 {{ readingWidth === 'narrow' ? '窄' : readingWidth === 'wide' ? '宽' : '适中' }}</span>
       </button>
     </div>
   </div>
