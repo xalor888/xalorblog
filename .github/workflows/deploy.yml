@@ -218,8 +218,9 @@ jobs:
           SNAP="/var/backups/xalor/releases/pre-$(date +%Y%m%d_%H%M%S).tgz"
           TARGETS=$(sudo bash -c 'cd "$1" && for d in web/dist server/dist shared/dist deploy server/package.json server/package-lock.json shared/package.json shared/package-lock.json; do [ -e "$d" ] && printf "%s\n" "$d"; done' _ "$APP")
           sudo tar -czf "$SNAP" -C "$APP" $TARGETS
-          ls -1t /var/backups/xalor/releases 2>/dev/null | grep -E '^pre-.*\.tgz$' | tail -n +11 \
-            | while read -r old; do sudo rm -f "/var/backups/xalor/releases/$old"; done
+          # 备份目录是 root 0700，必须用 sudo ls，否则 ubuntu 用户读不到目录、静默退出
+          sudo ls -1t /var/backups/xalor/releases 2>/dev/null | grep -E '^pre-.*\.tgz$' | tail -n +11 \
+            | while read -r old; do sudo rm -f "/var/backups/xalor/releases/$old"; done || true
           printf '%s\n' "$SNAP"
           REMOTE
           )
@@ -266,7 +267,7 @@ jobs:
           sudo install -d -m 0755 /var/lib/xalorblog
           for pkg in shared server; do
             dir="$APP/$pkg"
-            want=$(sha256sum "$dir/package-lock.json" | awk '{print $1}')
+            want=$(sudo sha256sum "$dir/package-lock.json" | awk '{print $1}')
             have=$(sudo cat "/var/lib/xalorblog/lock-$pkg.sha256" 2>/dev/null || true)
             if [ "$want" = "$have" ]; then
               echo "$pkg: package-lock 未变化，跳过 npm ci"
@@ -364,7 +365,7 @@ jobs:
           sudo journalctl -u xalor-blog -n 40 --no-pager || true
           echo "--- 开始回滚 ---"
           sudo tar -xzf "$SNAP" -C "$APP"
-          if [ -f "$APP/deploy/nginx-site.conf" ]; then
+          if sudo test -f "$APP/deploy/nginx-site.conf"; then
             sudo install -m 0644 -o root -g root "$APP/deploy/nginx-site.conf" /etc/nginx/sites-available/xalor.conf
             sudo nginx -t && sudo nginx -s reload \
               || echo "nginx 恢复旧配置失败，保留现状" >&2
