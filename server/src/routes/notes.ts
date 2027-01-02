@@ -8,6 +8,18 @@ import { report } from '../services/reputation.js';
 import { fail, notFound, ok, retryAfter } from '../services/response.js';
 import { logger } from '../logger.js';
 
+const likeGuard = new Map<string, number>();
+function canLike(ip: string, noteId: number): boolean {
+  const key = `${ip}:${noteId}`;
+  const now = Date.now();
+  if ((likeGuard.get(key) || 0) > now) return false;
+  likeGuard.set(key, now + 10_000);
+  if (likeGuard.size > 5000) {
+    for (const [k, exp] of likeGuard) if (exp < now) likeGuard.delete(k);
+  }
+  return true;
+}
+
 function parseId(raw: string): number {
   const n = Number(raw);
   return Number.isInteger(n) && n > 0 && n <= 4_294_967_295 ? n : 0;
@@ -43,8 +55,11 @@ export const noteRoutes: FastifyPluginAsync = async (app) => {
         .limit(pageSize)
         .offset((page - 1) * pageSize);
 
+      const list = rows.map((r) => noteSummary(r, false));
       return ok(reply, {
-        list: rows.map((r) => noteSummary(r, false)),
+        items: list,
+        total,
+        list,
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), has_more: page * pageSize < total },
       });
     } catch (err) {
@@ -91,6 +106,11 @@ export const noteRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { id: string } }>('/:id/like', async (req, reply) => {
     const id = parseId(req.params.id);
     if (!id) return fail(reply, '参数不合法');
+    if (!canLike(req.ip, id)) {
+      report(req.ip, 'rate', `LIKE-FLOOD /notes/${id}`);
+      retryAfter(reply, 10);
+      return fail(reply, '点赞太频繁了，请稍后再试', 429);
+    }
     const db = getDb();
     const [row] = await db
       .select({ id: schema.notes.id })

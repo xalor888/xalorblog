@@ -27,7 +27,10 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(asc(schema.categories.sort), asc(schema.categories.id));
       return ok(
         reply,
-        rows.map((r) => ({ ...r, article_count: Number(r.article_count || 0) })),
+        rows.map((r) => {
+          const n = Number(r.article_count || 0);
+          return { ...r, article_count: n, count: n };
+        }),
       );
     } catch (err) {
       logger.error({ err }, 'GET /categories failed');
@@ -57,7 +60,10 @@ export const tagRoutes: FastifyPluginAsync = async (app) => {
         .orderBy(sql`COUNT(${schema.articles.id}) DESC`, asc(schema.tags.id));
       return ok(
         reply,
-        rows.map((r) => ({ ...r, article_count: Number(r.article_count || 0) })),
+        rows.map((r) => {
+          const n = Number(r.article_count || 0);
+          return { ...r, article_count: n, count: n };
+        }),
       );
     } catch (err) {
       logger.error({ err }, 'GET /tags failed');

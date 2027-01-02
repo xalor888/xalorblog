@@ -19,3 +19,19 @@ export function parseNullableDateTime(raw: unknown): { valid: boolean; value: st
   if (Number.isNaN(d.getTime())) return { valid: false, value: null };
   return { valid: true, value: localDateTimeStr(d) };
 }
+
+export function clampDays(raw: unknown, fallback = 14, min = 1, max = 90): number {
+  const n = Math.floor(Number(raw));
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function calcRunningDays(sinceDate: unknown): number {
+  const raw = /^\d{4}-\d{2}-\d{2}$/.test(String(sinceDate || '').trim())
+    ? String(sinceDate).trim()
+    : '2024-01-01';
+  const start = new Date(`${raw}T00:00:00`).getTime();
+  if (!Number.isFinite(start)) return 1;
+  const diff = Math.floor((Date.now() - start) / 86_400_000);
+  return diff > 0 ? diff : 1;
+}

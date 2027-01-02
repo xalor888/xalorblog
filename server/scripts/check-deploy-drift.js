@@ -20,15 +20,16 @@
  * 只发 GET，不带票据，不打印任何密钥。
  */
 
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const https = require('https');
-const http = require('http');
-const {
+import fs from 'node:fs';
+import path from 'node:path';
+import https from 'node:https';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import {
   assetsFromHtml, cspFromHtml, assetDrift, contentDrift, cspCovers, sha256,
-} = require('./lib/deployDrift');
+} from './lib/deployDrift.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);

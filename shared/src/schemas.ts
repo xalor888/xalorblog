@@ -34,7 +34,7 @@ export const articleCreateSchema = z.object({
   content: z.string().max(100_000).default(''),
   cover: z.string().max(500).optional().nullable(),
   category_id: z.coerce.number().int().positive().nullable().optional(),
-  tags: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
+  tags: z.array(z.union([z.string().trim().min(1).max(50), z.coerce.number().int().positive()])).max(20).optional(),
   status: z.enum(ARTICLE_STATUS).default('draft'),
   is_top: z.boolean().optional(),
   allow_comment: z.boolean().optional(),
@@ -119,6 +119,7 @@ export const reviewStatusSchema = z.object({
 export const loginSchema = z.object({
   username: z.string().trim().min(1).max(50),
   password: z.string().min(1).max(200),
+  totp: z.string().trim().max(16).optional(),
   totp_code: z.string().trim().max(16).optional(),
 });
 

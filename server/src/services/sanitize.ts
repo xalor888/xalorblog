@@ -68,12 +68,8 @@ export function cleanMarkdown(input: unknown, maxLen = 100_000): string {
     exclusiveFilter: (frame) => BAD_MD_TAGS.includes(frame.tag),
   });
 
-  // 还原代码块 + 兜底移除任何残留的 HTML 实体转义影响
-  const restored = cleaned
-    .replace(/__XALOR_CODE_BLOCK_(\d+)__/g, (_, i) => blocks[Number(i)] ?? '')
-    .replace(/&gt;/g, '>')
-    .replace(/&lt;/g, '<')
-    .replace(/&amp;/g, '&');
+  // 还原代码块（严禁在 sanitizeHtml 之后把 &lt;/&gt; 反转回原始 HTML 标签）
+  const restored = cleaned.replace(/__XALOR_CODE_BLOCK_(\d+)__/g, (_, i) => blocks[Number(i)] ?? '');
 
   return sliceSafe(restored.trim(), maxLen);
 }

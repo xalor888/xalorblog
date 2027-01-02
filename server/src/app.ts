@@ -32,9 +32,14 @@ import { hitokotoRoutes } from './routes/hitokoto.js';
 import { authRoutes } from './routes/auth.js';
 import { adminRoutes } from './routes/admin/index.js';
 
-const GATE_SKIP = ['/anti', '/health', '/rss.xml', '/sitemap.xml', '/robots.txt', '/share/', '/share-page', '/home/summary'];
+const GATE_SKIP = ['/anti', '/health', '/rss.xml', '/sitemap.xml', '/robots.txt', '/share', '/share-page', '/home/summary'];
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+
+function matchesPathSegment(urlPath: string, prefix: string): boolean {
+  const clean = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
+  return urlPath === clean || urlPath.startsWith(`${clean}/`);
+}
 
 export async function buildApp(): Promise<FastifyInstance> {
   configureAntiSpam({ getCustomWords, isAllowedText });
@@ -96,7 +101,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     decorateReply: false,
     setHeaders: (res) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; sandbox");
       res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
     },
   });
@@ -113,7 +118,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       return reply.code(403).send({ code: 1, message: '访问被拒绝', data: null });
     }
     const urlPath = req.url.split('?')[0];
-    if (isBanned(req.ip) && !urlPath.startsWith('/health') && !urlPath.startsWith(`${api}/health`)) {
+    if (isBanned(req.ip) && !matchesPathSegment(urlPath, '/health') && !matchesPathSegment(urlPath, `${api}/health`)) {
       return reply.code(403).send({ code: 1, message: '访问被拒绝', data: null });
     }
     if (urlPath.startsWith(api)) {
@@ -125,7 +130,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   // WAF + Fetch Metadata + PoW 票据/签名闸门（Body 解析后执行）
   app.addHook('preHandler', async (req, reply) => {
     const urlPath = req.url.split('?')[0];
-    if (urlPath.startsWith('/uploads/') || urlPath.startsWith('/health') || urlPath.startsWith(`${api}/health`)) {
+    if (urlPath.startsWith('/uploads/') || matchesPathSegment(urlPath, '/health') || matchesPathSegment(urlPath, `${api}/health`)) {
       return;
     }
 
@@ -148,7 +153,9 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (req.method === 'OPTIONS') return;
 
     const subPath = urlPath.slice(api.length) || '/';
-    if (GATE_SKIP.some((p) => subPath.startsWith(p))) return;
+    if (GATE_SKIP.some((p) => matchesPathSegment(subPath, p))) {
+      return;
+    }
 
     // 2. Fetch Metadata 跨站写防护
     if (WRITE_METHODS.has(req.method)) {

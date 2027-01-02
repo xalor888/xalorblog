@@ -98,7 +98,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
         .limit(1);
       if (!article) return notFound(reply, '文章不存在');
 
-      const order = req.query.sort === 'desc' ? 'desc' : 'asc';
+      const order = req.query.sort === 'desc' || req.query.sort === 'newest' ? 'desc' : 'asc';
       const [rows, admins] = await Promise.all([
         db
           .select({
@@ -137,7 +137,7 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
     if (body[hpExpected] || (hpHeader && body[hpHeader])) {
       return fail(reply, '提交被拒绝', 403);
     }
-    const tokenVerdict = verifyFormToken(req.headers, body.form_token, '/comments');
+    const tokenVerdict = verifyFormToken(req.headers, body.form_token ?? body._form_token, '/comments');
     if (!tokenVerdict.ok) return fail(reply, tokenVerdict.reason || '令牌校验失败', 403);
 
     const parsed = commentSubmitSchema.safeParse(body);
@@ -278,6 +278,9 @@ export const commentRoutes: FastifyPluginAsync = async (app) => {
       return fail(reply, '点赞太频繁了，请稍后再试', 429);
     }
     likeGuard.set(key, now + 10_000);
+    if (likeGuard.size > 5000) {
+      for (const [k, exp] of likeGuard) if (exp < now) likeGuard.delete(k);
+    }
     const db = getDb();
     const [row] = await db
       .select({ id: schema.comments.id })

@@ -3,20 +3,53 @@ import type { FastifyPluginAsync } from 'fastify';
 import { count, desc, eq, sql } from 'drizzle-orm';
 import { countWords } from '@xalor/shared';
 import { getDb, schema } from '../db/client.js';
-import { localDateStr } from '../services/datetime.js';
+import { calcRunningDays, localDateStr } from '../services/datetime.js';
 import { fail, ok } from '../services/response.js';
+import { getAllSettings } from '../services/settings.js';
 import { logger } from '../logger.js';
+
+export interface ArchiveArticleRow {
+  id: number;
+  title: string;
+  slug: string;
+  published_at: unknown;
+  created_at: unknown;
+  category_name: string | null;
+  category_color: string | null;
+}
 
 const pvGuard = new Map<string, number>();
 let summaryCache: { data: unknown; at: number } | null = null;
 let readingCache: { data: unknown; at: number } | null = null;
-let archiveCache: { data: unknown; at: number } | null = null;
+let archiveRowsCache: { data: ArchiveArticleRow[]; at: number } | null = null;
 const CACHE_TTL = 60_000;
 
 export function invalidateStatsCaches(): void {
   summaryCache = null;
   readingCache = null;
-  archiveCache = null;
+  archiveRowsCache = null;
+}
+
+export async function fetchPublishedArchiveRows(): Promise<ArchiveArticleRow[]> {
+  if (archiveRowsCache && Date.now() - archiveRowsCache.at < CACHE_TTL * 2) {
+    return archiveRowsCache.data;
+  }
+  const rows = await getDb()
+    .select({
+      id: schema.articles.id,
+      title: schema.articles.title,
+      slug: schema.articles.slug,
+      published_at: schema.articles.published_at,
+      created_at: schema.articles.created_at,
+      category_name: schema.categories.name,
+      category_color: schema.categories.color,
+    })
+    .from(schema.articles)
+    .leftJoin(schema.categories, eq(schema.articles.category_id, schema.categories.id))
+    .where(eq(schema.articles.status, 'published'))
+    .orderBy(desc(schema.articles.published_at), desc(schema.articles.id));
+  archiveRowsCache = { data: rows, at: Date.now() };
+  return rows;
 }
 
 export const statsRoutes: FastifyPluginAsync = async (app) => {
@@ -27,7 +60,7 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
       }
       const db = getDb();
       const today = localDateStr();
-      const [visitAgg, todayRow, articleCnt, commentCnt] = await Promise.all([
+      const [visitAgg, todayRow, articleCnt, commentCnt, settings] = await Promise.all([
         db
           .select({
             total_pv: sql<number>`COALESCE(SUM(${schema.visits.pv}), 0)`,
@@ -37,14 +70,23 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
         db.select({ pv: schema.visits.pv, uv: schema.visits.uv }).from(schema.visits).where(eq(schema.visits.day, today)).limit(1),
         db.select({ cnt: count() }).from(schema.articles).where(eq(schema.articles.status, 'published')),
         db.select({ cnt: count() }).from(schema.comments).where(eq(schema.comments.status, 'approved')),
+        getAllSettings().catch(() => ({} as Record<string, unknown>)),
       ]);
+      const totalPv = Number(visitAgg[0]?.total_pv || 0);
+      const articleCount = Number(articleCnt[0]?.cnt || 0);
+      const commentCount = Number(commentCnt[0]?.cnt || 0);
+      const days = calcRunningDays(settings.home_since_date);
       const data = {
-        total_pv: Number(visitAgg[0]?.total_pv || 0),
+        total_pv: totalPv,
         total_uv: Number(visitAgg[0]?.total_uv || 0),
         today_pv: Number(todayRow[0]?.pv || 0),
         today_uv: Number(todayRow[0]?.uv || 0),
-        article_count: Number(articleCnt[0]?.cnt || 0),
-        comment_count: Number(commentCnt[0]?.cnt || 0),
+        article_count: articleCount,
+        comment_count: commentCount,
+        articles: articleCount,
+        comments: commentCount,
+        views: totalPv,
+        days,
       };
       summaryCache = { data, at: Date.now() };
       return ok(reply, data);
@@ -96,32 +138,15 @@ export const statsRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/archive', async (_req, reply) => {
     try {
-      if (archiveCache && Date.now() - archiveCache.at < CACHE_TTL * 2) {
-        return ok(reply, archiveCache.data);
-      }
-      const rows = await getDb()
-        .select({
-          id: schema.articles.id,
-          title: schema.articles.title,
-          slug: schema.articles.slug,
-          published_at: schema.articles.published_at,
-          category_name: schema.categories.name,
-          category_color: schema.categories.color,
-        })
-        .from(schema.articles)
-        .leftJoin(schema.categories, eq(schema.articles.category_id, schema.categories.id))
-        .where(eq(schema.articles.status, 'published'))
-        .orderBy(desc(schema.articles.published_at));
-
-      const grouped = new Map<string, typeof rows>();
+      const rows = await fetchPublishedArchiveRows();
+      const grouped = new Map<string, ArchiveArticleRow[]>();
       for (const r of rows) {
-        const year = String(r.published_at || '').slice(0, 4) || '未标注';
+        const year = String(r.published_at || r.created_at || '').slice(0, 4) || '未标注';
         const list = grouped.get(year) || [];
         list.push(r);
         grouped.set(year, list);
       }
       const data = [...grouped.entries()].map(([year, items]) => ({ year, articles: items }));
-      archiveCache = { data, at: Date.now() };
       return ok(reply, data);
     } catch (err) {
       logger.error({ err }, 'GET /stats/archive failed');

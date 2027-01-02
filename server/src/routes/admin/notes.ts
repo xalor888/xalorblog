@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { count, desc, eq, inArray } from 'drizzle-orm';
+import { count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { noteCreateSchema, noteUpdateSchema } from '@xalor/shared';
 import { getDb, schema } from '../../db/client.js';
 import { parseNullableDateTime } from '../../services/datetime.js';
@@ -9,22 +9,34 @@ import { cleanLine, cleanMarkdown, cleanText } from '../../services/sanitize.js'
 import { invalidateHomeSummaryCache } from '../home.js';
 
 export const adminNoteRoutes: FastifyPluginAsync = async (app) => {
-  app.get<{ Querystring: { page?: string; pageSize?: string } }>('/notes/admin/list', async (req, reply) => {
-    const db = getDb();
-    const page = Math.max(1, Number(req.query.page) || 1);
-    const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize) || 15));
-    const [{ cnt }] = await db.select({ cnt: count() }).from(schema.notes);
-    const rows = await db
-      .select()
-      .from(schema.notes)
-      .orderBy(desc(schema.notes.is_pinned), desc(schema.notes.published_at), desc(schema.notes.id))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize);
-    return ok(reply, {
-      list: rows.map((r) => ({ ...r, images: parseImages(r.images), is_pinned: Boolean(r.is_pinned) })),
-      pagination: { page, pageSize, total: Number(cnt || 0), totalPages: Math.max(1, Math.ceil(Number(cnt || 0) / pageSize)) },
-    });
-  });
+  app.get<{ Querystring: { page?: string; pageSize?: string; status?: string } }>(
+    '/notes/admin/list',
+    async (req, reply) => {
+      const db = getDb();
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize) || 15));
+      const whereClause =
+        req.query.status === 'draft' || req.query.status === 'published'
+          ? eq(schema.notes.status, req.query.status)
+          : undefined;
+      const [{ cnt }] = await db.select({ cnt: count() }).from(schema.notes).where(whereClause);
+      const total = Number(cnt || 0);
+      const rows = await db
+        .select()
+        .from(schema.notes)
+        .where(whereClause)
+        .orderBy(desc(schema.notes.is_pinned), desc(schema.notes.published_at), desc(schema.notes.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize);
+      const list = rows.map((r) => ({ ...r, images: parseImages(r.images), is_pinned: Boolean(r.is_pinned) }));
+      return ok(reply, {
+        items: list,
+        total,
+        list,
+        pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
+      });
+    },
+  );
 
   app.get<{ Params: { id: string } }>('/notes/admin/:id', async (req, reply) => {
     const id = Number(req.params.id);
@@ -97,10 +109,37 @@ export const adminNoteRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post<{ Body: { ids?: number[] } }>('/notes/batch-delete', async (req, reply) => {
-    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : [])
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 200);
     if (!ids.length) return fail(reply, '未选择手记');
     await getDb().delete(schema.notes).where(inArray(schema.notes.id, ids));
     invalidateHomeSummaryCache();
-    return ok(reply, { deleted: ids.length });
+    return ok(reply, { deleted: ids.length, affected: ids.length });
+  });
+
+  app.post<{ Body: { ids?: number[]; action?: string } }>('/notes/batch-update', async (req, reply) => {
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : [])
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 200);
+    const action = String(req.body?.action || '').trim().toLowerCase();
+    if (!ids.length) return fail(reply, '未选择手记');
+    let patch: Record<string, unknown> | null = null;
+    if (action === 'publish' || action === 'published') {
+      patch = { status: 'published', published_at: sql`COALESCE(${schema.notes.published_at}, NOW())` };
+    } else if (action === 'draft' || action === 'unpublish') {
+      patch = { status: 'draft' };
+    } else if (action === 'pin' || action === 'top') {
+      patch = { is_pinned: true };
+    } else if (action === 'unpin' || action === 'untop') {
+      patch = { is_pinned: false };
+    }
+    if (!patch) return fail(reply, '不支持的批量操作');
+    const [res] = await getDb().update(schema.notes).set(patch).where(inArray(schema.notes.id, ids));
+    const affected = Number((res as { affectedRows?: number })?.affectedRows ?? ids.length);
+    invalidateHomeSummaryCache();
+    return ok(reply, { updated: affected, affected });
   });
 };

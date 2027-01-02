@@ -4,7 +4,7 @@
 import { env } from '../env.js';
 import { getDb, schema } from '../db/client.js';
 import { logger } from '../logger.js';
-import { isUsableHttpsBase } from './netGuard.js';
+import { assertPublicUrl, isUsableHttpsBase } from './netGuard.js';
 import type { SiteSettings } from './settings.js';
 
 export interface ResolvedAiConfig {
@@ -53,6 +53,7 @@ export async function chatOnce(
   timeoutMs = 30_000,
 ): Promise<{ text: string; usage: { prompt: number; completion: number; total: number } }> {
   if (!cfg.ready) throw new Error('AI 未配置或地址不安全');
+  await assertPublicUrl(cfg.baseUrl);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -94,6 +95,7 @@ export async function streamChat(
   },
 ): Promise<void> {
   if (!cfg.ready) throw new Error('AI 未配置或地址不安全');
+  await assertPublicUrl(cfg.baseUrl);
   const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: {

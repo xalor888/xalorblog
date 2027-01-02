@@ -10,12 +10,10 @@
  * 这样离线测试可以直接喂字符串验证判据本身（见 test/deployScripts.test.js）。
  */
 
-'use strict';
-
-const crypto = require('crypto');
+import crypto from 'node:crypto';
 
 /** 从入口 HTML 里取 `/assets/*.js|css` 引用（去重、保序）。 */
-function assetsFromHtml(html) {
+export function assetsFromHtml(html) {
   const out = [];
   for (const m of String(html || '').matchAll(/["'](\/assets\/[^"']+\.(?:js|css))["']/g)) {
     if (!out.includes(m[1])) out.push(m[1]);
@@ -27,7 +25,7 @@ function assetsFromHtml(html) {
  * 取 HTML 里 `<meta http-equiv="Content-Security-Policy" content="...">` 的值。
  * 入口 HTML 里的 meta 是多行属性，所以先按标签切、再在标签内找属性。
  */
-function cspFromHtml(html) {
+export function cspFromHtml(html) {
   for (const tag of String(html || '').match(/<meta\b[^>]*>/gi) || []) {
     if (!/http-equiv\s*=\s*["']Content-Security-Policy["']/i.test(tag)) continue;
     const m = tag.match(/content\s*=\s*"([^"]*)"/i) || tag.match(/content\s*=\s*'([^']*)'/i);
@@ -37,7 +35,7 @@ function cspFromHtml(html) {
 }
 
 /** 把 CSP 拆成 { directive: [sources] }。 */
-function parseCsp(csp) {
+export function parseCsp(csp) {
   const out = {};
   for (const part of String(csp || '').split(';')) {
     const tokens = part.trim().split(/\s+/).filter(Boolean);
@@ -48,7 +46,7 @@ function parseCsp(csp) {
 }
 
 /** 某个指令里是否显式列出了该来源（不做通配符推导，故意从严）。 */
-function directiveAllows(csp, directive, source) {
+export function directiveAllows(csp, directive, source) {
   const list = parseCsp(csp)[String(directive).toLowerCase()] || [];
   return list.includes(source);
 }
@@ -57,7 +55,7 @@ function directiveAllows(csp, directive, source) {
  * 两个资源清单的差异。
  * @returns {{missingInLive: string[], extraInLive: string[], same: string[]}}
  */
-function assetDrift(localAssets, liveAssets) {
+export function assetDrift(localAssets, liveAssets) {
   const local = Array.isArray(localAssets) ? localAssets : [];
   const live = Array.isArray(liveAssets) ? liveAssets : [];
   return {
@@ -68,7 +66,7 @@ function assetDrift(localAssets, liveAssets) {
 }
 
 /** 内容 sha256（部署漂移只看字节，不看 mtime）。 */
-function sha256(buf) {
+export function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
@@ -77,7 +75,7 @@ function sha256(buf) {
  * @param {{path: string, sha256: string}[]} localFiles
  * @param {{path: string, sha256: string}[]} liveFiles
  */
-function contentDrift(localFiles, liveFiles) {
+export function contentDrift(localFiles, liveFiles) {
   const live = new Map((liveFiles || []).map((f) => [f.path, f.sha256]));
   const local = new Map((localFiles || []).map((f) => [f.path, f.sha256]));
   return {
@@ -94,7 +92,7 @@ function contentDrift(localFiles, liveFiles) {
  * 所以入口 HTML 故意不写它）。判据是「仓库里写的每条指令，线上都有且来源集合相同」，
  * 线上多出的指令（frame-ancestors）不算差异 —— 但少一条、或多放行一个来源都算。
  */
-function cspCovers(liveCsp, expectedCsp) {
+export function cspCovers(liveCsp, expectedCsp) {
   const live = parseCsp(liveCsp);
   const want = parseCsp(expectedCsp);
   const problems = [];
@@ -108,14 +106,3 @@ function cspCovers(liveCsp, expectedCsp) {
   }
   return { ok: problems.length === 0, problems };
 }
-
-module.exports = {
-  assetsFromHtml,
-  cspFromHtml,
-  parseCsp,
-  directiveAllows,
-  assetDrift,
-  contentDrift,
-  cspCovers,
-  sha256,
-};

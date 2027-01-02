@@ -21,8 +21,23 @@ export interface AuthUser {
 }
 
 const loginFails = new Map<string, { count: number; lockCycles: number; lockedUntil: number; lastAt: number }>();
+const LOGIN_FAILS_MAX = 10_000;
 const MAX_FAILS = 5;
 const LOCK_MS = 5 * 60 * 1000;
+
+function pruneLoginFails(now: number): void {
+  if (loginFails.size < LOGIN_FAILS_MAX) return;
+  for (const [k, rec] of loginFails) {
+    if ((!rec.lockedUntil || now >= rec.lockedUntil) && now - rec.lastAt > 3600_000) {
+      loginFails.delete(k);
+    }
+  }
+  while (loginFails.size > Math.floor(LOGIN_FAILS_MAX * 0.8)) {
+    const first = loginFails.keys().next().value;
+    if (first === undefined) break;
+    loginFails.delete(first);
+  }
+}
 
 export function checkLoginLock(key: string): number {
   const rec = loginFails.get(key);
@@ -39,6 +54,7 @@ export function checkLoginLock(key: string): number {
 
 export function recordLoginFail(key: string): { reachedLock: boolean; lockCycles: number; lockSec: number } {
   const now = Date.now();
+  pruneLoginFails(now);
   const rec = loginFails.get(key) || { count: 0, lockCycles: 0, lockedUntil: 0, lastAt: now };
   rec.count += 1;
   rec.lastAt = now;
@@ -147,6 +163,7 @@ export async function verifyAuthHeader(headers: Record<string, unknown>): Promis
   if (!token) return null;
   try {
     const payload = jwt.verify(token, env.jwt.secret, {
+      algorithms: ['HS256'],
       issuer: ISSUER,
       audience: AUDIENCE,
     }) as jwt.JwtPayload;

@@ -41,6 +41,8 @@ export const messageRoutes: FastifyPluginAsync = async (app) => {
       ]);
       const total = Number(cntRows[0]?.cnt || 0);
       return ok(reply, {
+        items: rows.map((r) => ({ ...r, is_admin: admins.has(r.nickname.trim().toLowerCase()) })),
+        total,
         list: rows.map((r) => ({ ...r, is_admin: admins.has(r.nickname.trim().toLowerCase()) })),
         pagination: { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) },
       });
@@ -55,7 +57,7 @@ export const messageRoutes: FastifyPluginAsync = async (app) => {
     const hpExpected = honeypotFieldName(req.headers, req.ip, '/messages');
     const hpHeader = String(req.headers['x-hp-field'] || '');
     if (body[hpExpected] || (hpHeader && body[hpHeader])) return fail(reply, '提交被拒绝', 403);
-    const tokenVerdict = verifyFormToken(req.headers, body.form_token, '/messages');
+    const tokenVerdict = verifyFormToken(req.headers, body.form_token ?? body._form_token, '/messages');
     if (!tokenVerdict.ok) return fail(reply, tokenVerdict.reason || '令牌校验失败', 403);
 
     const parsed = messageSubmitSchema.safeParse(body);
@@ -149,7 +151,7 @@ export const linkRoutes: FastifyPluginAsync = async (app) => {
     const hpExpected = honeypotFieldName(req.headers, req.ip, '/links');
     const hpHeader = String(req.headers['x-hp-field'] || '');
     if (body[hpExpected] || (hpHeader && body[hpHeader])) return fail(reply, '提交被拒绝', 403);
-    const tokenVerdict = verifyFormToken(req.headers, body.form_token, '/links');
+    const tokenVerdict = verifyFormToken(req.headers, body.form_token ?? body._form_token, '/links');
     if (!tokenVerdict.ok) return fail(reply, tokenVerdict.reason || '令牌校验失败', 403);
 
     const parsed = linkSubmitSchema.safeParse(body);

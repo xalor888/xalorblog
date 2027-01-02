@@ -102,7 +102,7 @@ export function verifyPow(
   puzzles.delete(id); // 一次性消费
   if (Date.now() - p.ts > env.security.puzzleTtl) return { ok: false, reason: '挑战已过期' };
   const fp = String(headers['x-fp'] || '').slice(0, 128);
-  if (p.fp && fp !== p.fp) return { ok: false, reason: '设备指纹不匹配' };
+  if (!p.fp || fp !== p.fp) return { ok: false, reason: '设备指纹不匹配' };
   const ua = normUa(headers['user-agent']);
   if (p.ua !== ua) return { ok: false, reason: '客户端环境变化' };
   const digest = crypto.createHash('sha256').update(`${p.prefix}:${nonce}`).digest('hex');
@@ -139,11 +139,15 @@ export function issueTicket(fp: string, ua: string, renews = 0, persist = true) 
 
   if (persist) {
     const expires = new Date(ts + env.security.ticketTtl);
-    void getDb()
-      .insert(schema.gateTickets)
-      .values({ jti, issued_at: ts, renews, expires_at: expires })
-      .onDuplicateKeyUpdate({ set: { issued_at: ts, renews, expires_at: expires } })
-      .catch((err) => logger.warn({ err }, 'Failed to persist gate ticket'));
+    try {
+      void getDb()
+        .insert(schema.gateTickets)
+        .values({ jti, issued_at: ts, renews, expires_at: expires })
+        .onDuplicateKeyUpdate({ set: { issued_at: ts, renews, expires_at: expires } })
+        .catch((err) => logger.warn({ err }, 'Failed to persist gate ticket'));
+    } catch (err) {
+      logger.warn({ err }, 'Failed to persist gate ticket');
+    }
   }
 
   return { token, jti, ts };
@@ -180,10 +184,14 @@ export function renewTicket(headers: Record<string, unknown>): { ok: boolean; re
   const renews = (verified.renews ?? 0) + 1;
   if (renews > MAX_RENEWS) return { ok: false, reason: '已达续期上限，请重新验证' };
   issuedJti.delete(verified.jti);
-  void getDb()
-    .delete(schema.gateTickets)
-    .where(eq(schema.gateTickets.jti, verified.jti))
-    .catch((err) => logger.warn({ err }, 'Failed to remove old gate ticket'));
+  try {
+    void getDb()
+      .delete(schema.gateTickets)
+      .where(eq(schema.gateTickets.jti, verified.jti))
+      .catch((err) => logger.warn({ err }, 'Failed to remove old gate ticket'));
+  } catch (err) {
+    logger.warn({ err }, 'Failed to remove old gate ticket');
+  }
   const issued = issueTicket(
     String(headers['x-fp'] || '').slice(0, 128),
     String(headers['user-agent'] || ''),
@@ -222,7 +230,15 @@ export function verifyRequestSignature(
   if (!timingSafeEqualStr(sig, expected)) {
     return { ok: false, reason: '签名校验失败' };
   }
-  pruneMap(usedNonces, NONCE_MAX, (exp) => exp < now);
+  // 仅清理已过期 nonce，绝不提前淘汰未过期记录；触达上限则 fail-closed 防重放绕过
+  if (usedNonces.size >= NONCE_MAX) {
+    for (const [k, exp] of usedNonces) {
+      if (exp < now) usedNonces.delete(k);
+    }
+    if (usedNonces.size >= NONCE_MAX) {
+      return { ok: false, reason: '系统繁忙，请稍后重试' };
+    }
+  }
   if (usedNonces.has(nonce)) {
     return { ok: false, reason: '请求重放' };
   }
