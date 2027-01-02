@@ -41,6 +41,15 @@ describe('aiModeration', () => {
     });
     expect(res.action).toBe('pending');
   });
+
+  it('catches curated mint-filter lexicon terms without false-positiving tech terms', () => {
+    expect(localModeration('JavaScript 里的 JS 和 BT 协议以及全套源码都很棒', '程序员').score).toBe(0);
+    expect(localModeration('把 U 盘拔出来再重新挂载即可', '读者').score).toBe(0);
+    expect(localModeration('同城楼凤包夜加群').score).toBeGreaterThanOrEqual(40);
+    expect(localModeration('这里有按摩棒促销').score).toBeGreaterThanOrEqual(30);
+    expect(localModeration('某自定义灰产词', '', '', { customBlocklist: '某自定义灰产词' }).score).toBeGreaterThanOrEqual(35);
+    expect(localModeration('代购评测', '', '', { customAllowlist: '代购' }).score).toBe(0);
+  });
 });
 
 describe('aiAgent (public anti-proxy & expanded tools)', () => {

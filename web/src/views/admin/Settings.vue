@@ -54,6 +54,8 @@ const aiForm = ref<Record<string, string>>({
   ai_reasoning_effort: '',
   ai_system_prompt: '',
   ai_visitor_daily_limit: '100',
+  ai_custom_blocklist: '',
+  ai_custom_allowlist: '',
   websearch_provider: 'tavily',
   websearch_base_url: '',
   websearch_api_key: '',
@@ -404,6 +406,16 @@ onMounted(load);
               <div class="flex items-center justify-between gap-3 rounded-[var(--r-sm)] border border-[var(--rule)] px-3.5 py-2.5 text-sm">
                 <span>访客每日总配额</span>
                 <input v-model="aiForm.ai_visitor_daily_limit" type="number" min="10" max="5000" class="field-input !h-8 !w-24 font-data text-xs text-right" aria-label="访客每日总配额" />
+              </div>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4 pt-1">
+              <div>
+                <label class="field-label" for="ai-block">自定义屏蔽词（换行或逗号分隔，内置 577 词库）</label>
+                <textarea id="ai-block" v-model="aiForm.ai_custom_blocklist" rows="2" class="field-textarea text-xs" placeholder="例如：某广告词, 引流词" />
+              </div>
+              <div>
+                <label class="field-label" for="ai-allow">白名单豁免词（误伤时填写）</label>
+                <textarea id="ai-allow" v-model="aiForm.ai_custom_allowlist" rows="2" class="field-textarea text-xs" placeholder="例如：代购研究, 特定术语" />
               </div>
             </div>
           </div>

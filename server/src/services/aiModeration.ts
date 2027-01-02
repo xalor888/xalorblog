@@ -11,6 +11,7 @@
 import { env } from '../env.js';
 import { logger } from '../logger.js';
 import { chatOnce, resolveAiConfig } from './aiService.js';
+import { matchLexicon, parseWordList } from './lexicon.js';
 import type { SiteSettings } from './settings.js';
 
 export const REJECT_SCORE = Number.isFinite(env.ai.rejectScore) ? env.ai.rejectScore : 60;
@@ -85,7 +86,12 @@ function countHits(text: string, words: string[]): number {
   return n;
 }
 
-export function localModeration(content: string, nickname = '', website = ''): LocalModerationResult {
+export function localModeration(
+  content: string,
+  nickname = '',
+  website = '',
+  opts: { customBlocklist?: string; customAllowlist?: string } = {},
+): LocalModerationResult {
   let score = 0;
   const reasons: string[] = [];
   const text = String(content || '');
@@ -93,27 +99,52 @@ export function localModeration(content: string, nickname = '', website = ''): L
   const web = String(website || '');
   const norm = normalizeForSpam(text);
   const normNick = normalizeForSpam(nick);
+  const allowSet = new Set(parseWordList(opts.customAllowlist || ''));
+  const stripAllowed = (arr: string[]) => (allowSet.size ? arr.filter((w) => !allowSet.has(w.toLowerCase())) : arr);
 
-  const ad = countHits(norm, AD_KEYWORDS) + countHits(normNick, AD_KEYWORDS);
+  const ad = countHits(norm, stripAllowed(AD_KEYWORDS)) + countHits(normNick, stripAllowed(AD_KEYWORDS));
   if (ad > 0) {
     score += ad * 20;
     reasons.push(`广告词×${ad}`);
   }
-  const abuse = countHits(norm, ABUSE_KEYWORDS) + countHits(normNick, ABUSE_KEYWORDS);
+  const abuse = countHits(norm, stripAllowed(ABUSE_KEYWORDS)) + countHits(normNick, stripAllowed(ABUSE_KEYWORDS));
   if (abuse > 0) {
     score += abuse * 30;
     reasons.push(`辱骂词×${abuse}`);
   }
-  const porn = countHits(norm, PORN_KEYWORDS);
+  const porn = countHits(norm, stripAllowed(PORN_KEYWORDS));
   if (porn > 0) {
     score += porn * 30;
     reasons.push(`敏感词×${porn}`);
   }
-  const attack = countHits(norm, ATTACK_KEYWORDS) + countHits(normNick, ATTACK_KEYWORDS);
+  const attack = countHits(norm, stripAllowed(ATTACK_KEYWORDS)) + countHits(normNick, stripAllowed(ATTACK_KEYWORDS));
   if (attack > 0) {
     // 重叠短语（如「教我怎么攻击」+「攻击网站」）只计一次 30 分，避免安全讨论误拒；叠加辱骂/注入/广告仍达拒绝阈值
     score += 30;
     reasons.push(`攻击意图×${attack}`);
+  }
+
+  // 开源敏感词库（mint-filter Aho-Corasick 自动机，konsheng/Sensitive-lexicon MIT 精简版 + 自定义黑/白名单）
+  const lex = matchLexicon(`${norm} ${normNick}`, opts);
+  const builtinAdSet = new Set(AD_KEYWORDS);
+  const builtinPornSet = new Set(PORN_KEYWORDS);
+  const extraAds = lex.ads.filter((w) => !builtinAdSet.has(w));
+  const extraPorn = lex.porn.filter((w) => !builtinPornSet.has(w));
+  if (lex.custom.length) {
+    score += Math.min(2, lex.custom.length) * 35;
+    reasons.push(`自定义屏蔽词×${lex.custom.length}`);
+  }
+  if (extraAds.length) {
+    score += Math.min(2, extraAds.length) * 20;
+    reasons.push(`词库推广×${extraAds.length}`);
+  }
+  if (extraPorn.length) {
+    score += Math.min(2, extraPorn.length) * 30;
+    reasons.push(`词库低俗×${extraPorn.length}`);
+  }
+  if (lex.terror.length) {
+    score += 35;
+    reasons.push(`词库暴恐×${lex.terror.length}`);
   }
 
   const links = (text.match(/https?:\/\/[^\s)'"<>]+/gi) || []).length;
@@ -187,8 +218,13 @@ export function localModeration(content: string, nickname = '', website = ''): L
   return { score, reasons: reasons.slice(0, 5) };
 }
 
-export function localModerationScore(content: string, nickname = '', website = ''): ModerationVerdict {
-  const { score, reasons } = localModeration(content, nickname, website);
+export function localModerationScore(
+  content: string,
+  nickname = '',
+  website = '',
+  opts: { customBlocklist?: string; customAllowlist?: string } = {},
+): ModerationVerdict {
+  const { score, reasons } = localModeration(content, nickname, website, opts);
   if (score >= REJECT_SCORE) return { action: 'rejected', score, reason: `AI 拦截：${reasons.join('、')}` };
   if (score >= PENDING_SCORE) return { action: 'pending', score, reason: `规则标记可疑：${reasons.join('、')}` };
   return { action: 'approved', score, reason: '规则通过' };
@@ -263,7 +299,10 @@ export async function moderateContent(
       : { action: 'approved', score: 0, reason: 'AI 审核已关闭（后台设置）' };
   }
 
-  const { score, reasons } = localModeration(content, nickname, website);
+  const { score, reasons } = localModeration(content, nickname, website, {
+    customBlocklist: String(settings.ai_custom_blocklist || ''),
+    customAllowlist: String(settings.ai_custom_allowlist || ''),
+  });
   if (score >= REJECT_SCORE) {
     return { action: 'rejected', score, reason: `AI 拦截：${reasons.join('、')}` };
   }

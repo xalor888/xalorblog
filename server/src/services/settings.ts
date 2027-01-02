@@ -38,6 +38,8 @@ export const DEFAULT_SETTINGS: Record<string, string | boolean | Array<{ label: 
   ai_price_currency: 'USD',
   ai_visitor_daily_limit: '100',
   ai_scope_guard: true,
+  ai_custom_blocklist: '',
+  ai_custom_allowlist: '',
   websearch_enabled: false,
   websearch_provider: 'tavily',
   websearch_api_key: '',

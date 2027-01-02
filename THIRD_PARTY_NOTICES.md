@@ -11,4 +11,6 @@
 - **Baskervville** (`@fontsource/baskervville`) — SIL OFL 1.1
 - **LXGW WenKai Lite** (`lxgw-wenkai-lite-webfont`) — SIL OFL 1.1 (self-hosted, unicode-range sliced, zero external CDN)
 - **JetBrains Mono** (`@fontsource/jetbrains-mono`) — SIL OFL 1.1
-- **Vue 3 / Vue Router / Pinia / Vite / Tailwind CSS / Fastify / Drizzle ORM / Zod / Pino / Reka UI / CodeMirror / ECharts / Lenis / Lucide / vue-sonner / qrcode** — MIT / Apache-2.0 / ISC per respective `node_modules` licenses.
+- **Vue 3 / Vue Router / Pinia / Vite / Tailwind CSS / Fastify / Drizzle ORM / Zod / Pino / Reka UI / `@tanstack/vue-table` / `class-variance-authority` / `clsx` / `tailwind-merge` / CodeMirror / ECharts / Lenis / Lucide / vue-sonner / qrcode / `mint-filter`** — MIT / Apache-2.0 / ISC per respective `node_modules` licenses.
+- **AI Elements Vue** (`https://github.com/vuepont/ai-elements-vue`) — MIT (UI patterns adapted in `web/src/components/ai-elements/`).
+- **Sensitive-lexicon** (`https://github.com/konsheng/Sensitive-lexicon`) — MIT (curated ads/porn/terror subset stored at `server/src/data/lexicon.json`).
